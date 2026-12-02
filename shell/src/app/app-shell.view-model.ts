@@ -16,7 +16,7 @@ export class AppShellViewModel {
 
   readonly brand = this.brandService.brand;
   readonly problem = this.brandService.problem;
-  readonly navigation = this.brandService.navigation;
+  readonly menu = this.brandService.menu;
   readonly logoMarkUrl = this.brandService.logoMarkUrl;
 
   readonly isDark = computed(() => (this.preferences.theme() ?? this.brand()?.defaultTheme ?? 'dark') === 'dark');

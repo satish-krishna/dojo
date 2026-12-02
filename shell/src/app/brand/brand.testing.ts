@@ -26,12 +26,19 @@ export function sampleBrand(): Brand {
       requests: module('Requests', 'icon:inbox'),
       gate: module('Reviews', 'seal:関'),
     },
+    groups: { daily: { label: 'Daily' }, setup: { label: 'Setup' } },
     terms: { gate: 'Review', run: 'Job', approver: 'Reviewer', flavor: 'Sample' },
   };
 }
 
 export function sampleModules(): ModuleList {
-  return { schemaVersion: 1, modules: ['home', 'requests', 'gate'] };
+  return {
+    schemaVersion: 1,
+    groups: [
+      { id: 'daily', modules: ['home', 'requests'] },
+      { id: 'setup', modules: ['gate'] },
+    ],
+  };
 }
 
 /**

@@ -136,6 +136,14 @@
       "icon": "seal:関"
     }
   },
+  "groups": {
+    "daily": {
+      "label": "Daily"
+    },
+    "setup": {
+      "label": "Setup"
+    }
+  },
   "terms": {
     "gate": "Gate",
     "run": "Run",

@@ -30,6 +30,10 @@ describe('App', () => {
       'Requests',
       'Reviews',
     ]);
+    expect([...page.querySelectorAll('[hlmSidebarGroupLabel]')].map((label) => label.textContent?.trim())).toEqual([
+      'Daily',
+      'Setup',
+    ]);
     expect(page.textContent).toContain('Sample Desk');
   });
 

@@ -16,8 +16,8 @@ npm start                                   # http://localhost:4200, the default
 
 A deployment is a folder holding two files and the assets they name:
 
-- `brand.json`: the product's name, short name and tagline; the mark and favicon; the fonts (and an optional stylesheet that loads them); the radius; every color token for both the light and dark themes; the default theme; a label, description and icon for each module; and the deployment's own words for a gate, a run, an approver and its flavor. An icon is `seal:<one character>` or `icon:<name>` from the shell's icon set (`src/app/brand/shell-icons.ts`).
-- `modules.json`: which modules the side menu shows, in order. Home comes first. This is data, not brand.
+- `brand.json`: the product's name, short name and tagline; the mark and favicon; the fonts (and an optional stylesheet that loads them); the radius; every color token for both the light and dark themes; the default theme; a label, description and icon for each module; the labels of the side menu's two groups (daily work, and setup that changes rarely); and the deployment's own words for a gate, a run, an approver and its flavor. An icon is `seal:<one character>` or `icon:<name>` from the shell's icon set (`src/app/brand/shell-icons.ts`).
+- `modules.json`: which modules the side menu shows, in which group and in what order. Home comes first. This is data, not brand. Both bundles put the modules used every day (Home, Gate, Runs, and Code or Requests) in the first group and the ones set up once (Workflows, Agent catalog, Domain knowledge) in the second.
 
 The schema for both files is `src/app/brand/brand.schema.ts`; it is the one definition the shell and the build check share.
 

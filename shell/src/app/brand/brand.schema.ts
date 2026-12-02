@@ -64,6 +64,10 @@ export const themeSchema = z.strictObject(
 export const MODULE_IDS = ['home', 'catalog', 'knowledge', 'workflows', 'runs', 'code', 'requests', 'gate'] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
+/** The side menu's groups: modules used every day, then the ones set up once and changed rarely. */
+export const GROUP_IDS = ['daily', 'setup'] as const;
+export type GroupId = (typeof GROUP_IDS)[number];
+
 /**
  * An icon is either a seal (one character drawn in the seal style) or a named icon from the shell's icon set, so a
  * brand chooses between them without code. Named icons are checked against the set when the bundle loads.
@@ -112,6 +116,12 @@ export const brandSchema = z.strictObject({
       MODULE_IDS.map((id) => [id, z.strictObject({ label: words, description: words, icon: iconSchema })]),
     ) as Record<ModuleId, z.ZodMiniObject<{ label: typeof words; description: typeof words; icon: typeof iconSchema }>>,
   ),
+  groups: z.strictObject(
+    Object.fromEntries(GROUP_IDS.map((id) => [id, z.strictObject({ label: words })])) as Record<
+      GroupId,
+      z.ZodMiniObject<{ label: typeof words }>
+    >,
+  ),
   terms: z.strictObject({
     gate: words,
     run: words,
@@ -123,14 +133,31 @@ export const brandSchema = z.strictObject({
 export type Brand = z.infer<typeof brandSchema>;
 export type BrandTheme = z.infer<typeof themeSchema>;
 
-/** The deployment's module list: which modules the side menu shows, in order. Home is always first. */
+/**
+ * The deployment's module list: which modules the side menu shows, in which group and in what order. Home is the first
+ * module of the first group. Which modules a deployment shows is data, not brand; the group labels are brand.
+ */
 export const moduleListSchema = z.strictObject({
   schemaVersion: z.literal(1),
-  modules: z.array(z.enum(MODULE_IDS)).check(
-    z.minLength(1, 'list at least one module'),
-    z.refine((modules: ModuleId[]) => modules[0] === 'home', 'the first module is home'),
-    z.refine((modules: ModuleId[]) => new Set(modules).size === modules.length, 'a module is listed once'),
-  ),
+  groups: z
+    .array(
+      z.strictObject({
+        id: z.enum(GROUP_IDS),
+        modules: z.array(z.enum(MODULE_IDS)).check(z.minLength(1, 'a group lists at least one module')),
+      }),
+    )
+    .check(
+      z.minLength(1, 'list at least one group'),
+      z.refine((groups: { modules: ModuleId[] }[]) => groups[0]?.modules[0] === 'home', 'the first module is home'),
+      z.refine(
+        (groups: { id: GroupId }[]) => new Set(groups.map((g) => g.id)).size === groups.length,
+        'a group is listed once',
+      ),
+      z.refine((groups: { modules: ModuleId[] }[]) => {
+        const all = groups.flatMap((g) => g.modules);
+        return new Set(all).size === all.length;
+      }, 'a module is listed once'),
+    ),
 });
 
 export type ModuleList = z.infer<typeof moduleListSchema>;

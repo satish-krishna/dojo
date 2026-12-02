@@ -3,7 +3,10 @@
     <hlm-card>
       <hlm-card-header>
         <h1 hlmCardTitle>This deployment's brand bundle cannot be used</h1>
-        <p hlmCardDescription>The shell shows nothing branded until the bundle is fixed. Run <code hlmCode>npm run check:brand</code> to see the same problems before a deploy.</p>
+        <p hlmCardDescription>
+          The shell shows nothing branded until the bundle is fixed. Run
+          <code hlmCode>npm run check:brand</code> to see the same problems before a deploy.
+        </p>
       </hlm-card-header>
       <div hlmCardContent class="app__problem-body">
         <p hlmSmall>{{ problem.source }}</p>
@@ -27,27 +30,30 @@
         </div>
 
         <div hlmSidebarContent>
-          <div hlmSidebarGroup>
-            <ul hlmSidebarMenu>
-              @for (module of vm.navigation(); track module.id) {
-                <li hlmSidebarMenuItem>
-                  <a
-                    hlmSidebarMenuButton
-                    size="md"
-                    [routerLink]="module.path"
-                    routerLinkActive
-                    #active="routerLinkActive"
-                    [routerLinkActiveOptions]="{ exact: true }"
-                    [isActive]="active.isActive"
-                    [attr.aria-current]="active.isActive ? 'page' : null"
-                  >
-                    <app-module-icon [icon]="module.icon" />
-                    <span>{{ module.label }}</span>
-                  </a>
-                </li>
-              }
-            </ul>
-          </div>
+          @for (group of vm.menu(); track group.id) {
+            <div hlmSidebarGroup>
+              <div hlmSidebarGroupLabel>{{ group.label }}</div>
+              <ul hlmSidebarMenu>
+                @for (module of group.modules; track module.id) {
+                  <li hlmSidebarMenuItem>
+                    <a
+                      hlmSidebarMenuButton
+                      size="md"
+                      [routerLink]="module.path"
+                      routerLinkActive
+                      #active="routerLinkActive"
+                      [routerLinkActiveOptions]="{ exact: true }"
+                      [isActive]="active.isActive"
+                      [attr.aria-current]="active.isActive ? 'page' : null"
+                    >
+                      <app-module-icon [icon]="module.icon" />
+                      <span>{{ module.label }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
         </div>
 
         <div hlmSidebarFooter>

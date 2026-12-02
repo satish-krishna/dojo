@@ -135,6 +135,14 @@
       "icon": "icon:shield-check"
     }
   },
+  "groups": {
+    "daily": {
+      "label": "Every day"
+    },
+    "setup": {
+      "label": "Configure"
+    }
+  },
   "terms": {
     "gate": "Review",
     "run": "Job",

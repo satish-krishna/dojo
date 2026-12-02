@@ -6,7 +6,7 @@ import { deploymentFolder } from '../contracts/registry';
 import { DeploymentOperations } from '../operations/deployment.operations';
 import type { AppError } from '../transport';
 import { brandCss } from './brand-css';
-import { brandSchema, moduleListSchema, type Brand, type ModuleId, type ModuleList } from './brand.schema';
+import { brandSchema, moduleListSchema, type Brand, type GroupId, type ModuleId, type ModuleList } from './brand.schema';
 
 /** One entry of the side menu: a module the deployment switched on, named and drawn the way its brand says. */
 export interface ShellModule {
@@ -15,6 +15,13 @@ export interface ShellModule {
   description: string;
   icon: string;
   path: string;
+}
+
+/** One group of the side menu. */
+export interface ShellGroup {
+  id: GroupId;
+  label: string;
+  modules: ShellModule[];
 }
 
 /** Where the bundle came from, and what was wrong with it when it could not be used. */
@@ -42,16 +49,23 @@ export class BrandService {
   readonly brand = computed(() => this.loaded()?.brand ?? null);
   readonly problem = this.failure.asReadonly();
 
-  /** The side menu, in the order the deployment's module list gives. */
-  readonly navigation = computed<ShellModule[]>(() => {
+  /** The side menu: the deployment's groups, labelled by the brand, each holding its modules in order. */
+  readonly menu = computed<ShellGroup[]>(() => {
     const state = this.loaded();
     if (!state) return [];
-    return state.modules.modules.map((id) => ({
-      id,
-      ...state.brand.modules[id],
-      path: id === 'home' ? '/' : `/${id}`,
+    return state.modules.groups.map((group) => ({
+      id: group.id,
+      label: state.brand.groups[group.id].label,
+      modules: group.modules.map((id) => ({
+        id,
+        ...state.brand.modules[id],
+        path: id === 'home' ? '/' : `/${id}`,
+      })),
     }));
   });
+
+  /** Every module the deployment switched on, in menu order. */
+  readonly navigation = computed<ShellModule[]>(() => this.menu().flatMap((group) => group.modules));
 
   /** The brand's mark, resolved against the bundle folder. */
   readonly logoMarkUrl = computed(() => {
