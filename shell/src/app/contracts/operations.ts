@@ -1,0 +1,21 @@
+/**
+ * The operation registry: the single source of truth for every request and response crossing the transport seam,
+ * carried over from jig. Both wires key off this map, so TypeScript forces parity between HTTP and IPC.
+ *
+ * The shell's first operations read the deployment's configuration. Their responses are `unknown` on purpose: a bundle
+ * is written by whoever deploys the shell, not generated from an API, so it is validated against the zod schemas in
+ * `brand/brand.schema.ts` on arrival rather than trusted as a typed DTO. `deployment` is null for the active
+ * deployment and a folder name under `deployments/` for a preview.
+ *
+ * @capability contracts.operation-registry
+ * @intent One typed map of operations so HTTP and IPC cannot disagree about a shape.
+ * @reuse Add an operation here first, then its ROUTES and COMMANDS entry in registry.ts.
+ */
+export interface Operations {
+  'deployment.brand': { req: { deployment: string | null }; res: unknown };
+  'deployment.modules': { req: { deployment: string | null }; res: unknown };
+}
+
+export type OperationName = keyof Operations;
+export type Req<K extends OperationName> = Operations[K]['req'];
+export type Res<K extends OperationName> = Operations[K]['res'];

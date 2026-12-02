@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": [
+    "home",
+    "requests",
+    "catalog",
+    "knowledge",
+    "workflows",
+    "runs",
+    "gate"
+  ]
+}

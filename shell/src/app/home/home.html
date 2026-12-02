@@ -1,0 +1,24 @@
+<section class="home">
+  @if (vm.product(); as product) {
+    <header class="home__header">
+      <h1 hlmH1 variant="compact">{{ product.name }}</h1>
+      <p hlmLead>{{ product.tagline }}</p>
+    </header>
+  }
+  <div class="home__tiles">
+    @for (tile of vm.tiles(); track tile.id) {
+      <hlm-card class="home__tile">
+        <hlm-card-header>
+          <div class="home__tile-title">
+            <app-module-icon [icon]="tile.icon" size="default" />
+            <h2 hlmCardTitle>{{ tile.label }}</h2>
+          </div>
+          <p hlmCardDescription>{{ tile.description }}</p>
+        </hlm-card-header>
+        <hlm-card-footer>
+          <a hlmBtn variant="outline" [routerLink]="tile.path" [attr.aria-label]="'Open ' + tile.label">Open</a>
+        </hlm-card-footer>
+      </hlm-card>
+    }
+  </div>
+</section>

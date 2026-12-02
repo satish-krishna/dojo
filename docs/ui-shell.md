@@ -1,6 +1,6 @@
 # UI shell
 
-Status: recommendation, November 29, 2026. Not yet built. A clickable concept prototype exists (a Claude design canvas with sample data only); it is a picture of the direction, not code to copy.
+Status: the shell frame is built in `shell/` (December 2, 2026): the console layout, white-labelling from a brand bundle, and jig's contract layer for HTTP and IPC. Native Federation, the .NET host, sign-in, the event bus and the gated-save helper are not built yet, and each module still shows an empty frame. A clickable concept prototype exists (a Claude design canvas with sample data only); it is a picture of the direction, not code to copy.
 
 ## Recommendation
 

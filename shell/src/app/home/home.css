@@ -1,0 +1,21 @@
+@reference "../../styles.css";
+
+.home {
+  @apply grid gap-6 p-6;
+}
+
+.home__header {
+  @apply grid gap-2;
+}
+
+.home__tiles {
+  @apply grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3;
+}
+
+.home__tile {
+  @apply h-full;
+}
+
+.home__tile-title {
+  @apply flex items-center gap-3;
+}

@@ -14,6 +14,7 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/at-a-glance.md](docs/at-a-glance.md): the one-page picture ([PDF](docs/assets/dojo-at-a-glance.pdf)).
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
+- [shell/README.md](shell/README.md): the Angular shell, how a deployment is branded, and how it reaches its backends.
 
 ## White-labelling is a first-class requirement
 
@@ -29,7 +30,7 @@ Dojo comes in two flavors that are the same system: an **engineering Dojo** that
 
 ## Status
 
-Concept stage. No code yet. Decisions and open questions are in the documents above.
+The Angular shell is in `shell/`: the console frame, white-labelling from a brand bundle, and jig's contract layer for HTTP and IPC. The modules, the .NET host and the runner are not built yet. Decisions and open questions are in the documents above.
 
 ## Conventions
 

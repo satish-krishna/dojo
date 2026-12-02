@@ -1,0 +1,21 @@
+@reference "../../styles.css";
+
+.module-page {
+  @apply grid content-start gap-6 p-6;
+}
+
+.module-page__crumbs {
+  @apply flex flex-wrap items-center gap-1;
+}
+
+.module-page__crumb {
+  @apply flex items-center;
+}
+
+.module-page__header {
+  @apply flex items-start gap-3;
+}
+
+.module-page__heading {
+  @apply grid gap-1;
+}

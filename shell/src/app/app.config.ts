@@ -1,0 +1,23 @@
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideHttpClient, withFetch } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { provideSpartanHlm } from '@spartan-ng/helm/utils';
+import { routes } from './app.routes';
+import { BrandService } from './brand/brand.service';
+import { provideShellIcons } from './brand/shell-icons';
+import { provideTransport } from './transport';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideRouter(routes),
+    provideSpartanHlm(),
+    provideShellIcons(),
+    provideHttpClient(withFetch()),
+    // jig's contract layer: IPC under a Tauri wrapper, HTTP in the browser, chosen once here. HTTP paths are relative
+    // to the base href, so the base URL is empty.
+    provideTransport(''),
+    // The brand is applied before the first render, so no screen ever shows the unbranded fallback for long.
+    provideAppInitializer(() => inject(BrandService).load()),
+  ],
+};
