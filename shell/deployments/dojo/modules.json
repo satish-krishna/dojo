@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "modules": [
     "home",
-    "catalog",
-    "knowledge",
-    "workflows",
+    "gate",
     "runs",
     "code",
-    "gate"
+    "workflows",
+    "catalog",
+    "knowledge"
   ]
 }

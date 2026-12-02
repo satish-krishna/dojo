@@ -3,10 +3,10 @@
   "modules": [
     "home",
     "requests",
-    "catalog",
+    "gate",
+    "runs",
     "knowledge",
     "workflows",
-    "runs",
-    "gate"
+    "catalog"
   ]
 }
