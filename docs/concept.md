@@ -8,7 +8,7 @@ Dojo is a network of AI agents that do real work for the organisation, where eve
 
 An agent in Dojo is a packaged set of skills and tools for one role, such as a code reviewer, a release coordinator or a policy analyst. It carries no knowledge of its own. The domain knowledge for a task is handed to it as context when it runs, so the same agent can serve many teams.
 
-This document asks leadership for three things: agreement on the operating principles below, a named owner for the first system Dojo will build (the failed payment recovery and non-pay cancel pilot), and a mandate for a single gatekeeper role that admits agents and workflows into the network.
+This document asks leadership for three things: agreement on the operating principles below, a named owner for the first business system Dojo will build, and a mandate for a single gatekeeper role that admits agents and workflows into the network.
 
 ## Why now
 
@@ -115,17 +115,17 @@ Dojo separates the people who build agents, the people who own outcomes and the 
 
 ## Rollout and open questions
 
-The proposal is to make Dojo ready inside engineering first, then roll it out by building the CIO's first agentic pilot with it, and grow Dojo one gated workflow at a time, each phase starting only when the last one's exit test is met. No dates are set yet.
+The proposal is to make Dojo ready inside engineering first, then roll it out by building a first business system with it, and grow Dojo one gated workflow at a time, each phase starting only when the last one's exit test is met. No dates are set yet.
 
 1. **Prove the gate on software changes.** One engineering team uses one workflow: intent, specification, plan, build with tests proven to fail then pass, review, human approval, publish. Exit when real changes have gone end to end with a real model and the audit trail answers "who decided, on what evidence" for each.
 2. **Make workflows data.** Express that same software workflow as a versioned definition, and show it behaves identically to the first. Exit when a second definition can be added without new code.
-3. **Build the first system.** Dojo's rollout is building the failed payment recovery and non-pay cancel pilot, with the CIO's pilot document as its intent. Agents write the specification, plan, code and reviews; a compliance reviewer and a security reviewer check every step against the pilot's guardrails; the business owner accepts the intent and Compliance accepts any specification that touches notices, state rules or customer messaging. Building it needs no live customer data. Exit when the pilot's shadow phase is built through every gate and the audit trail shows who accepted each step, on what evidence.
+3. **Build the first system.** Dojo's rollout is building a real business system, with its owner's brief as the intent. Agents write the specification, plan, code and reviews; specialist reviewer agents (for example security) check every step against the system's guardrails; the business owner accepts the intent and the relevant specialists accept the specifications that touch their area. Building it needs no live customer data. Exit when the system's first slice is built through every gate and the audit trail shows who accepted each step, on what evidence.
 4. **Open admission.** Publish the agent template and the admission workflow so other teams can propose roles. Exit when a role written outside the core team is admitted through the gate.
 
 **Open questions for leadership**
 
-- Who owns the payment recovery build: who accepts its intent, and who in Compliance accepts its specifications?
-- Who are the named approvers for the pilot, and what is the expected turnaround on a decision?
+- Which business system does Dojo build first, who accepts its intent, and who accepts its specifications?
+- Who are the named approvers for that build, and what is the expected turnaround on a decision?
 - How strictly must each unit of work be isolated: a separate copy on a shared machine, or a separate machine per unit?
 - Which external systems may agents write to after a deciding gate, and who approves adding one?
 - What should the audit trail be retained for, and who may read it?

@@ -36,7 +36,7 @@ An Azure-portal-style console: a top bar with the flavor switch, a collapsible s
 
 Modules in the engineering flavor: Home, Agent catalog, Domain knowledge, Workflows, Runs, Code, Gate.
 
-Modules in a personal lines flavor: the same shell with domain products (Valuables, Renters, Pets, Travel; Renters is the pilot), "Code" replaced by "State rules", and a Partners module (Profile, Analytics, Support, with a partner support agent that drafts replies for a person to approve).
+Modules in a domain flavor, using a customer support Dojo as the example: the same shell and the same Home, Agent catalog, Domain knowledge, Workflows, Runs and Gate, with "Code" switched off and a domain module switched on in its place (for example a Requests module where a support agent drafts replies for a person to approve). Which modules a flavor shows is data, not code.
 
 ## Look
 

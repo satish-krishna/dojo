@@ -16,9 +16,9 @@ White-labelling is a first-class requirement, not a theme feature added later. D
 Two flavors exist today, and they are the same system:
 
 - **Engineering Dojo** builds systems: software change workflows, code review, the agent catalog.
-- **Domain Dojos**, such as personal lines (Valuables, Renters, Pets, Travel), hold the business agents and workflows for one line of business, and add modules such as State rules and Partners.
+- **Domain Dojos**, for example a customer support Dojo, hold the business agents and workflows for one team, and may switch on domain modules of their own.
 
-A flavor differs from another only by **data** (which modules are switched on, which agents and workflows are in its catalog, which domain knowledge it reads) and by **brand** (name, colors, icons; a personal lines deployment uses domain icons such as a gem, a house, a paw and a plane rather than kanji seals). There is no flavor-specific code path.
+A flavor differs from another only by **data** (which modules are switched on, which agents and workflows are in its catalog, which domain knowledge it reads) and by **brand** (name, colors, icons; a domain deployment might use plain named icons rather than kanji seals). There is no flavor-specific code path.
 
 ## Shape of a brand bundle
 
