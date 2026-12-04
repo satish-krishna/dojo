@@ -304,6 +304,7 @@ When an external module has a backend service:
 Consistent with Dojo's principle that admission is itself a gated workflow, an external module enters a deployment's `modules.json` only after passing:
 
 - **Federation & contract check**: valid `./manifest` and `./routes`, compatible `@satish-krishna/dojo-shell-contract` semver range, clean load and teardown.
+- **Lazy loading & bundle budgets**: every module route uses `loadComponent` or `loadChildren` (enforced for shell routes by `app.routes.spec.ts` and `npm run check:bundles`); lazy module chunks stay within `120 kB` raw warning / `150 kB` raw error per chunk, and component CSS stays within `2 kB` warning / `4 kB` error.
 - **White-labelling check**: passes ESLint (`seal`/`layout`/`shape`) and Stylelint (`declaration-strict-value`) with zero hardcoded colors, fonts, or product names; passes `npm run check:brand` (schema, assets, WCAG AA 4.5:1 text and 3:1 focus ring in both themes) against at least two brand bundles (such as `deployments/dojo` and `deployments/support-example`).
 - **Gated-save invariant**: every mutating UI flow goes through `DOJO_GATED_SAVE`; module backend rejects unapproved external effects and verifies `draftHash` on execution callbacks.
 - **Security & CSP**: no `eval`, no external font/script CDNs, no global CSS leakage, and no client-side approval spoofing.

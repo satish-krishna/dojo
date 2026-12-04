@@ -44,6 +44,7 @@ describe('ActivityPage', () => {
     const logger = createDojoLogger(TestBed.inject(DOJO_EVENT_BUS), 'requests');
     logger.action('Reviewed refund policy');
     logger.failure('Draft submission failed', new Error('Network timeout'));
+    await TestBed.inject(OtelActivityLoggerService).whenReady();
     await fixture.whenStable();
 
     expect(page.textContent).toContain('Reviewed refund policy');

@@ -33,7 +33,8 @@ describe('OpenTelemetry in-process activity logger', () => {
     });
 
     await TestBed.inject(BrandService).load();
-    TestBed.inject(OtelActivityLoggerService).start();
+    const loggerService = TestBed.inject(OtelActivityLoggerService);
+    loggerService.start();
     TestBed.inject(ShellAuthService).setUser({
       subject: 'user-alex',
       displayName: 'Alex Rivera',
@@ -48,6 +49,8 @@ describe('OpenTelemetry in-process activity logger', () => {
     logger.action('Opened customer ticket #101', { 'ticket.id': '101' });
     logger.result('Drafted reply for ticket #101', { 'draft.tokens': 142 });
     logger.failure('Failed to reach upstream CRM', new Error('503 Service Unavailable'), { 'http.status': 503 });
+
+    await loggerService.whenReady();
 
     const entries = store.entries();
     expect(entries).toHaveLength(3);

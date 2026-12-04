@@ -26,7 +26,8 @@
     "build:digest": "node harness/driver/build-house-digest.mjs",
     "check:brand": "vitest run --config scripts/vitest.config.mjs",
     "build:packages": "node scripts/build-packages.mjs",
-    "check:packages": "node scripts/check-packages.mjs"
+    "check:packages": "node scripts/check-packages.mjs",
+    "check:bundles": "node scripts/check-bundles.mjs"
   },
   "private": true,
   "packageManager": "npm@11.0.0",

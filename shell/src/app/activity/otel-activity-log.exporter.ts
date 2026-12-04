@@ -1,15 +1,10 @@
-import { InjectionToken } from '@angular/core';
 import { SeverityNumber } from '@opentelemetry/api';
 import { ExportResultCode, hrTimeToMilliseconds, type ExportResult } from '@opentelemetry/core';
-import type { LogRecordExporter, LogRecordProcessor, ReadableLogRecord } from '@opentelemetry/sdk-logs';
+import type { LogRecordExporter, ReadableLogRecord } from '@opentelemetry/sdk-logs';
 import type { DojoLogCategory, DojoLogSeverity } from '@satish-krishna/dojo-shell-contract';
 import type { ActivityLogStore, DojoActivityLogEntry } from './activity-log.store';
 
-/**
- * Optional additional OpenTelemetry `LogRecordProcessor`s (for example `BatchLogRecordProcessor` with an
- * `OTLPLogExporter`) composed onto the shell's `LoggerProvider` alongside the in-session activity store.
- */
-export const DOJO_OTEL_LOG_PROCESSORS = new InjectionToken<readonly LogRecordProcessor[]>('DOJO_OTEL_LOG_PROCESSORS');
+export { DOJO_OTEL_LOG_PROCESSORS } from './otel-activity-log.tokens';
 
 /**
  * OpenTelemetry `LogRecordExporter` that adapts `ReadableLogRecord`s into the abstracted `ActivityLogStore`.

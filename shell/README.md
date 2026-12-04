@@ -62,12 +62,13 @@ npm run check:wiring
 npm run typecheck:harness
 npm run test:harness      # the rules' own tests
 npm run test:schematics
-npm run build
+npm run build             # production build enforcing Angular bundle budgets (initial, styles, allScript, anyComponentStyle)
+npm run check:bundles     # verifies lazy chunks stay within budget and no feature routes, @angular/forms, or @opentelemetry/* leak into initial chunks
 npm run check:boot        # every route renders, both bundles included
 npm run check:interaction
 ```
 
-`check:brand` renders each bundle to the exact stylesheet the shell injects and runs the template's contrast check over it, so a brand is held to the same floors as the shell's own tokens.
+`check:brand` renders each bundle to the exact stylesheet the shell injects and runs the template's contrast check over it, so a brand is held to the same floors as the shell's own tokens. Every route in `src/app/app.routes.ts` (`home`, `activity`, `:module`) and the OpenTelemetry runtime (`otel-runtime`) are lazy-loaded; `app.routes.spec.ts` and `check:bundles` enforce this in CI alongside the `angular.json` budgets (`660 kB` warn / `750 kB` error initial, `110 kB` / `130 kB` styles, `780 kB` / `900 kB` allScript, `2 kB` / `4 kB` component CSS, `120 kB` / `150 kB` per lazy chunk).
 
 ## Working with coding agents
 

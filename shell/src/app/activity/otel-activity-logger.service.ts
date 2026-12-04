@@ -1,32 +1,22 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
-import { SeverityNumber, logs, type Attributes } from '@opentelemetry/api';
-import { resourceFromAttributes } from '@opentelemetry/resources';
-import { LoggerProvider, SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import {
   DOJO_EVENT_TOPICS,
   createDojoLogger,
   type DojoBusEvent,
   type DojoLogRecord,
-  type DojoLogSeverity,
   type DojoLogger,
 } from '@satish-krishna/dojo-shell-contract';
 import { ShellAuthService, ShellBrandService, ShellEventBusService } from '../shell-contract';
 import { ACTIVITY_LOG_STORE } from './activity-log.store';
-import { ActivityLogExporter, DOJO_OTEL_LOG_PROCESSORS } from './otel-activity-log.exporter';
-
-const SEVERITY_MAP: Record<DojoLogSeverity, { readonly number: SeverityNumber; readonly text: string }> = {
-  debug: { number: SeverityNumber.DEBUG, text: 'DEBUG' },
-  info: { number: SeverityNumber.INFO, text: 'INFO' },
-  warn: { number: SeverityNumber.WARN, text: 'WARN' },
-  error: { number: SeverityNumber.ERROR, text: 'ERROR' },
-};
+import { DOJO_OTEL_LOG_PROCESSORS } from './otel-activity-log.tokens';
+import type { OtelEmitPayload, OtelRuntime } from './otel-runtime';
 
 /**
  * In-process OpenTelemetry logger bridge for the console shell.
  *
- * Subscribes to `DOJO_EVENT_TOPICS.logRecord` on `DOJO_EVENT_BUS` so every federated module (and shell service) logs
- * user actions, results, and failures into one shared OTel `LoggerProvider` pipeline backed by `ACTIVITY_LOG_STORE`
- * and any additional `DOJO_OTEL_LOG_PROCESSORS` (such as a future OTLP sink).
+ * Subscribes to `DOJO_EVENT_TOPICS.logRecord` on `DOJO_EVENT_BUS` immediately at startup, while lazy-loading the
+ * `@opentelemetry/sdk-logs` runtime chunk on the first emitted record so OpenTelemetry never inflates the initial
+ * shell bundle. Records emitted while the runtime chunk is loading are queued and flushed in exact order once ready.
  */
 @Injectable({ providedIn: 'root' })
 export class OtelActivityLoggerService {
@@ -37,8 +27,11 @@ export class OtelActivityLoggerService {
   private readonly extraProcessors = inject(DOJO_OTEL_LOG_PROCESSORS, { optional: true }) ?? [];
   private readonly destroyRef = inject(DestroyRef);
 
-  private provider: LoggerProvider | null = null;
+  private runtime: OtelRuntime | null = null;
+  private runtimeLoad: Promise<OtelRuntime> | null = null;
+  private readonly pending: OtelEmitPayload[] = [];
   private started = false;
+  private destroyed = false;
 
   /** Subscribes to `log.record` events on the shared event bus immediately. */
   start(): void {
@@ -55,42 +48,40 @@ export class OtelActivityLoggerService {
     );
 
     this.destroyRef.onDestroy(() => {
-      void this.provider?.shutdown();
-      this.provider = null;
+      this.destroyed = true;
+      this.pending.length = 0;
+      void this.runtime?.shutdown();
+      this.runtime = null;
+      this.runtimeLoad = null;
       this.started = false;
     });
   }
 
-  /** Emits an OpenTelemetry `LogRecord` directly through the shell's `LoggerProvider`. */
+  /** Emits an OpenTelemetry `LogRecord` through the lazy-loaded `LoggerProvider`. */
   emit(sourceModule: string, record: DojoLogRecord, correlationId?: string): void {
     if (!this.started) this.start();
-    const provider = this.ensureProvider();
+    if (this.destroyed) return;
 
-    const severity = SEVERITY_MAP[record.severity] ?? SEVERITY_MAP.info;
-    const attributes: Attributes = {
-      'dojo.module': sourceModule,
-      'dojo.category': record.category,
-      ...(correlationId ? { 'dojo.correlation_id': correlationId } : {}),
+    const payload: OtelEmitPayload = {
+      sourceModule,
+      record,
+      correlationId,
+      subject: this.auth.user()?.subject,
     };
 
-    const subject = this.auth.user()?.subject;
-    if (subject) {
-      attributes['enduser.id'] = subject;
+    if (this.runtime) {
+      this.runtime.emit(payload);
+      return;
     }
 
-    if (record.attributes) {
-      for (const [key, value] of Object.entries(record.attributes)) {
-        attributes[key] = Array.isArray(value) ? [...value] : value;
-      }
-    }
+    this.pending.push(payload);
+    void this.ensureRuntime();
+  }
 
-    provider.getLogger(sourceModule).emit({
-      severityNumber: severity.number,
-      severityText: severity.text,
-      body: record.body,
-      ...(record.eventName ? { eventName: record.eventName } : {}),
-      attributes,
-    });
+  /** Resolves once the lazy OpenTelemetry runtime chunk has loaded and flushed any queued records. */
+  async whenReady(): Promise<void> {
+    if (this.runtime || !this.runtimeLoad) return;
+    await this.runtimeLoad;
   }
 
   /** Convenience factory for shell services logging via the shared `DOJO_EVENT_BUS` topic. */
@@ -98,22 +89,28 @@ export class OtelActivityLoggerService {
     return createDojoLogger(this.bus, sourceModule);
   }
 
-  private ensureProvider(): LoggerProvider {
-    if (this.provider) return this.provider;
+  private ensureRuntime(): Promise<OtelRuntime> {
+    if (this.runtime) return Promise.resolve(this.runtime);
+    if (this.runtimeLoad) return this.runtimeLoad;
 
-    const serviceName = this.brand.product().shortName.toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'console';
-    const exporter = new ActivityLogExporter(this.store);
-    const processor = new SimpleLogRecordProcessor({ exporter });
+    this.runtimeLoad = import('./otel-runtime').then(({ createOtelRuntime }) => {
+      const serviceName = this.brand.product().shortName.toLowerCase().replace(/[^a-z0-9-]+/g, '-') || 'console';
+      const runtime = createOtelRuntime(serviceName, this.store, this.extraProcessors);
 
-    this.provider = new LoggerProvider({
-      resource: resourceFromAttributes({
-        'service.name': serviceName,
-      }),
-      processors: [processor, ...this.extraProcessors],
+      if (this.destroyed) {
+        void runtime.shutdown();
+        return runtime;
+      }
+
+      this.runtime = runtime;
+      while (this.pending.length > 0) {
+        const next = this.pending.shift();
+        if (next) runtime.emit(next);
+      }
+      return runtime;
     });
 
-    logs.setGlobalLoggerProvider(this.provider);
-    return this.provider;
+    return this.runtimeLoad;
   }
 }
 
