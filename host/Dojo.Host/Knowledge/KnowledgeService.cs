@@ -71,7 +71,15 @@ public sealed partial class KnowledgeService
         var kbOpts = hostOptions.Value.Knowledge;
         _templatesRoot = ResolvePath(env.ContentRootPath, kbOpts.TemplatesRootPath ?? "../../knowledge");
 
-        if (!string.IsNullOrWhiteSpace(kbOpts.SampleFixturesPath))
+        if (!string.IsNullOrWhiteSpace(kbOpts.CatalogPath))
+        {
+            var catalogPath = ResolvePath(env.ContentRootPath, kbOpts.CatalogPath);
+            if (Directory.Exists(catalogPath))
+            {
+                LoadFixtures(catalogPath);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(kbOpts.SampleFixturesPath))
         {
             var fixturesPath = ResolvePath(env.ContentRootPath, kbOpts.SampleFixturesPath);
             if (Directory.Exists(fixturesPath))

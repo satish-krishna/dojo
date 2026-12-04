@@ -4,14 +4,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, RunEvent, State};
 use urlencoding::encode;
 
-use crate::sidecar::{extract_zip_safely, slugify, spawn_sidecar, SidecarState};
+use crate::sidecar::{
+    extract_zip_safely, slugify, spawn_sidecar, validate_settings, DesktopSettings,
+    DesktopSettingsSnapshot, SidecarState, SidecarTestResult,
+};
 
 async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> {
-    let url = format!("{}{}", state.base_url, path);
+    let url = format!("{}{}", state.base_url(), path);
     let resp = state
         .client
         .get(&url)
@@ -33,7 +37,7 @@ async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> 
 }
 
 async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
-    let url = format!("{}{}", state.base_url, path);
+    let url = format!("{}{}", state.base_url(), path);
     let resp = state
         .client
         .post(&url)
@@ -171,11 +175,82 @@ async fn knowledge_draft(request: Request<'_>, state: State<'_, SidecarState>) -
     forward_post(&state, "/api/modules/knowledge/drafts", body).await
 }
 
+// --- Desktop settings commands (sidecar URL & Knowledge Base folder configuration) ---
+
+#[tauri::command]
+fn desktop_get_settings(state: State<'_, SidecarState>) -> DesktopSettingsSnapshot {
+    state.snapshot()
+}
+
+#[tauri::command]
+fn desktop_save_settings(
+    settings: DesktopSettings,
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<DesktopSettingsSnapshot, String> {
+    state.apply_settings(&app, settings)
+}
+
+#[tauri::command]
+fn desktop_reset_settings(
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<DesktopSettingsSnapshot, String> {
+    state.apply_settings(&app, DesktopSettings::default())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn desktop_test_sidecar(
+    url: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<SidecarTestResult, String> {
+    let candidate = match url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        Some(custom) => {
+            let validated = validate_settings(&DesktopSettings {
+                sidecar_url: custom,
+                ..Default::default()
+            })?;
+            validated.sidecar_url
+        }
+        None => state.base_url(),
+    };
+
+    let health_url = format!("{candidate}/healthz");
+    match state
+        .client
+        .get(&health_url)
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            let status = resp.status();
+            let reachable = status.is_success();
+            Ok(SidecarTestResult {
+                reachable,
+                url: candidate,
+                status_code: Some(status.as_u16()),
+                detail: if reachable {
+                    format!("Healthy ({status}) at {health_url}")
+                } else {
+                    format!("Endpoint responded with {status} at {health_url}")
+                },
+            })
+        }
+        Err(err) => Ok(SidecarTestResult {
+            reachable: false,
+            url: candidate,
+            status_code: None,
+            detail: format!("Could not reach {health_url}: {err}"),
+        }),
+    }
+}
+
 // --- Desktop-native Knowledge Base commands (direct local folder sync for Claude Desktop / Code) ---
 
 #[tauri::command]
 fn knowledge_sidecar_url(state: State<'_, SidecarState>) -> String {
-    state.base_url.clone()
+    state.base_url()
 }
 
 #[derive(Deserialize)]
@@ -198,10 +273,9 @@ struct SyncWorkspaceResult {
 #[tauri::command]
 async fn knowledge_sync_workspace(
     args: SyncWorkspaceArgs,
-    app: AppHandle,
     state: State<'_, SidecarState>,
 ) -> Result<SyncWorkspaceResult, String> {
-    let url = format!("{}/api/modules/knowledge/bundles/download", state.base_url);
+    let url = format!("{}/api/modules/knowledge/bundles/download", state.base_url());
     let resp = state
         .client
         .post(&url)
@@ -225,14 +299,7 @@ async fn knowledge_sync_workspace(
 
     let target_path = match args.target_dir.filter(|s| !s.trim().is_empty()) {
         Some(custom) => PathBuf::from(custom),
-        None => {
-            let base = app
-                .path()
-                .document_dir()
-                .or_else(|_| app.path().app_data_dir())
-                .map_err(|e| format!("Could not resolve user Documents directory: {e}"))?;
-            base.join("KnowledgeBase").join(slugify(&args.workspace_name))
-        }
+        None => state.effective_workspace_root().join(slugify(&args.workspace_name)),
     };
 
     let file_count = extract_zip_safely(&bytes, &target_path)?;
@@ -305,6 +372,10 @@ pub fn run() {
             knowledge_search,
             knowledge_freshness,
             knowledge_draft,
+            desktop_get_settings,
+            desktop_save_settings,
+            desktop_reset_settings,
+            desktop_test_sidecar,
             knowledge_sidecar_url,
             knowledge_sync_workspace,
             knowledge_check_local_dir,

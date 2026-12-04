@@ -14,6 +14,7 @@ const FORBIDDEN_INITIAL_INPUTS = [
   'src/app/module-page/',
   'src/app/activity/activity-page',
   'src/app/activity/otel-runtime',
+  'src/app/settings/settings-page',
   'node_modules/@opentelemetry/',
   'node_modules/@angular/forms/',
 ];
@@ -23,6 +24,7 @@ const EXPECTED_LAZY_CHUNKS = [
   { label: 'module-page', inputHint: 'src/app/module-page/module-page.ts' },
   { label: 'activity-page', inputHint: 'src/app/activity/activity-page.ts' },
   { label: 'otel-runtime', inputHint: 'src/app/activity/otel-runtime.ts' },
+  { label: 'settings-page', inputHint: 'src/app/settings/settings-page.ts' },
 ];
 
 if (!existsSync(STATS_PATH)) {

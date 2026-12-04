@@ -39,7 +39,7 @@ export class KnowledgeOperations {
 
   async overview(): Promise<{ data: KnowledgeOverviewResponse; isLiveHost: boolean }> {
     try {
-      if (this.wire === 'ipc' && this.invokeFn && !this.sidecarBaseUrl) {
+      if (this.wire === 'ipc' && this.invokeFn) {
         this.sidecarBaseUrl = await this.invokeFn<string>('knowledge_sidecar_url');
       }
       const res = await firstValueFrom(this.transport.request('knowledge.overview', undefined));

@@ -30,7 +30,7 @@ public sealed class KnowledgeBaseTests
         return Path.Combine([dir!.FullName, .. segments]);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory()
+    private static WebApplicationFactory<Program> CreateFactory(string? catalogPath = null, string? sampleFixturesPath = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -42,7 +42,8 @@ public sealed class KnowledgeBaseTests
                     ["Host:DeploymentPath"] = RepoPath("shell", "deployments", "dojo"),
                     ["Host:DeploymentsRootPath"] = RepoPath("shell", "deployments"),
                     ["Host:ValidateBrandOnStartup"] = "true",
-                    ["Host:Knowledge:SampleFixturesPath"] = RepoPath("knowledge", "samples"),
+                    ["Host:Knowledge:CatalogPath"] = catalogPath,
+                    ["Host:Knowledge:SampleFixturesPath"] = sampleFixturesPath ?? RepoPath("knowledge", "samples"),
                     ["Host:Knowledge:TemplatesRootPath"] = RepoPath("knowledge"),
                 });
             });
@@ -215,6 +216,20 @@ public sealed class KnowledgeBaseTests
         // 4. Third system is now live in the Knowledge Base!
         var afterApprove = await client.GetFromJsonAsync<KnowledgeOverviewResponse>("/api/modules/knowledge/overview");
         Assert.Contains(afterApprove!.Systems, s => s.SystemId == "acme-notifications" && s.LatestVersion == "1.0.0");
+    }
+
+    [Fact]
+    public async Task LoadsFromConfiguredCatalogPathWithoutSampleFixtures()
+    {
+        using var factory = CreateFactory(
+            catalogPath: RepoPath("knowledge", "samples"),
+            sampleFixturesPath: "");
+        using var client = factory.CreateClient();
+
+        var overview = await client.GetFromJsonAsync<KnowledgeOverviewResponse>("/api/modules/knowledge/overview");
+        Assert.NotNull(overview);
+        Assert.Equal(2, overview!.Systems.Count);
+        Assert.Contains(overview.Systems, s => s.SystemId == "acme-billing");
     }
 
     private sealed class KbTestAuthHandler(
