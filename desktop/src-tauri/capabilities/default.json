@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Minimal desktop capability allowlist: window defaults and executing only the bundled .NET Dojo.Host sidecar.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/dojo-host",
+          "sidecar": true,
+          "args": true
+        }
+      ]
+    }
+  ]
+}

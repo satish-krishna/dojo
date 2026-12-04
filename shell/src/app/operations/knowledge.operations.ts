@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Transport } from '../transport';
+import { INVOKE, Transport, WIRE } from '../transport';
 import type {
   KnowledgeDiffResponse,
   KnowledgeDraftRequest,
@@ -20,14 +20,18 @@ import {
 
 /**
  * Operations facade for the Knowledge Base module over jig's transport seam.
- * When running behind the `.NET` Dojo host, every call reaches `/api/modules/knowledge/*`.
- * When running standalone (static preview or boot/responsive gates without a backend), it
- * returns clearly marked fictional sample fixtures cleanly with zero console errors.
+ * When running behind the `.NET` Dojo host (or Tauri with the `.NET` sidecar), every call reaches
+ * `/api/modules/knowledge/*`. Under Tauri IPC, bundle downloads sync directly to a local folder.
+ * When running standalone (static preview or boot/responsive gates without a backend), it returns
+ * clearly marked fictional sample fixtures cleanly with zero console errors.
  */
 @Injectable({ providedIn: 'root' })
 export class KnowledgeOperations {
   private readonly transport = inject(Transport);
+  private readonly wire = inject(WIRE, { optional: true }) ?? 'http';
+  private readonly invokeFn = inject(INVOKE, { optional: true });
   private liveHostAvailable: boolean | null = null;
+  private sidecarBaseUrl = '';
   private readonly fallbackDownloadedVersions = new Map<string, string>([
     ['acme-billing', '1.0.0'],
     ['acme-claims', '1.0.0'],
@@ -35,6 +39,9 @@ export class KnowledgeOperations {
 
   async overview(): Promise<{ data: KnowledgeOverviewResponse; isLiveHost: boolean }> {
     try {
+      if (this.wire === 'ipc' && this.invokeFn && !this.sidecarBaseUrl) {
+        this.sidecarBaseUrl = await this.invokeFn<string>('knowledge_sidecar_url');
+      }
       const res = await firstValueFrom(this.transport.request('knowledge.overview', undefined));
       if (res && Array.isArray(res.systems)) {
         this.liveHostAvailable = true;
@@ -205,6 +212,14 @@ export class KnowledgeOperations {
     systemIds: readonly string[],
     articleIds: readonly string[],
   ): Promise<{ fileName: string; fromLiveHost: boolean }> {
+    if (this.wire === 'ipc' && this.invokeFn) {
+      const synced = await this.invokeFn<{ targetDir: string; fileCount: number }>('knowledge_sync_workspace', {
+        args: { workspaceName, systemIds, articleIds },
+      });
+      await this.invokeFn<void>('knowledge_open_folder', { targetDir: synced.targetDir }).catch(() => undefined);
+      return { fileName: `${synced.targetDir} (${synced.fileCount} files synced)`, fromLiveHost: true };
+    }
+
     if (this.liveHostAvailable) {
       const response = await fetch('api/modules/knowledge/bundles/download', {
         method: 'POST',
@@ -251,7 +266,8 @@ export class KnowledgeOperations {
   screenshotUrl(systemId: string, file: string, previewDataUrl?: string): string {
     if (this.liveHostAvailable) {
       const name = file.split('/').pop() ?? file;
-      return `api/modules/knowledge/systems/${encodeURIComponent(systemId)}/screenshots/${encodeURIComponent(name)}`;
+      const prefix = this.sidecarBaseUrl ? `${this.sidecarBaseUrl}/` : '';
+      return `${prefix}api/modules/knowledge/systems/${encodeURIComponent(systemId)}/screenshots/${encodeURIComponent(name)}`;
     }
     return previewDataUrl ?? '';
   }

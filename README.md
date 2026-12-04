@@ -19,6 +19,7 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
 - [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, and MVP Gate/audit API).
+- [desktop/README.md](desktop/README.md): the Tauri v2 desktop wrapper over `shell/` bundled with a self-contained `.NET 10` `Dojo.Host` sidecar and native local Claude workspace sync.
 - [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
 - [AGENTS.md](AGENTS.md): repository layout, rules, and verification commands for coding agents and contributors.
 
