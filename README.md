@@ -14,7 +14,9 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/at-a-glance.md](docs/at-a-glance.md): the one-page picture ([PDF](docs/assets/dojo-at-a-glance.pdf)).
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
+- [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
 - [shell/README.md](shell/README.md): the Angular shell, how a deployment is branded, and how it reaches its backends.
+- [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
 
 ## White-labelling is a first-class requirement
 
@@ -36,4 +38,4 @@ The Angular shell is in `shell/`: the console frame, white-labelling from a bran
 
 - Markdown has no hard wraps: each paragraph is one line.
 - Diagrams are Mermaid.
-- Every change goes on a branch and through a pull request.
+- Every change goes on a `<type>/<kebab-case>` branch and through a pull request with Conventional Commits (`CONTRIBUTING.md`), enforced in CI.
