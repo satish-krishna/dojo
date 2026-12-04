@@ -1,6 +1,6 @@
 {
   "name": "dojo-desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Tauri v2 desktop wrapper over the white-labelled Angular shell with a self-contained .NET 10 Dojo.Host sidecar.",
