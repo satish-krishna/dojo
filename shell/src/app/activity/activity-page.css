@@ -25,7 +25,7 @@
 }
 
 .activity-page__filters {
-  @apply grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4;
+  @apply grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5;
 }
 
 .activity-page__search-field {

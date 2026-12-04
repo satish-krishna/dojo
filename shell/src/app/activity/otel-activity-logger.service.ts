@@ -1,4 +1,6 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import {
   DOJO_EVENT_TOPICS,
   createDojoLogger,
@@ -6,6 +8,7 @@ import {
   type DojoLogRecord,
   type DojoLogger,
 } from '@satish-krishna/dojo-shell-contract';
+import { filter } from 'rxjs';
 import { ShellAuthService, ShellBrandService, ShellEventBusService } from '../shell-contract';
 import { ACTIVITY_LOG_STORE } from './activity-log.store';
 import { DOJO_OTEL_LOG_PROCESSORS } from './otel-activity-log.tokens';
@@ -24,6 +27,7 @@ export class OtelActivityLoggerService {
   private readonly store = inject(ACTIVITY_LOG_STORE);
   private readonly auth = inject(ShellAuthService);
   private readonly brand = inject(ShellBrandService);
+  private readonly router = inject(Router, { optional: true });
   private readonly extraProcessors = inject(DOJO_OTEL_LOG_PROCESSORS, { optional: true }) ?? [];
   private readonly destroyRef = inject(DestroyRef);
 
@@ -33,7 +37,7 @@ export class OtelActivityLoggerService {
   private started = false;
   private destroyed = false;
 
-  /** Subscribes to `log.record` events on the shared event bus immediately. */
+  /** Subscribes to `log.record` events on the shared event bus and records route transitions automatically. */
   start(): void {
     if (this.started) return;
     this.started = true;
@@ -47,6 +51,15 @@ export class OtelActivityLoggerService {
       this.destroyRef,
     );
 
+    this.router?.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        this.logNavigation(event.urlAfterRedirects);
+      });
+
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.pending.length = 0;
@@ -55,6 +68,19 @@ export class OtelActivityLoggerService {
       this.runtimeLoad = null;
       this.started = false;
     });
+  }
+
+  private logNavigation(rawUrl: string): void {
+    const path = (rawUrl.split('?')[0] ?? '/').split('#')[0] || '/';
+    const segments = path.split('/').filter(Boolean);
+    const first = segments[0]?.toLowerCase() ?? 'home';
+    // Viewing the activity log itself should not clutter the activity log being inspected.
+    if (first === 'activity') return;
+
+    const sourceModule = first === 'home' ? 'shell' : first;
+    const metaLabel = this.brand.moduleMeta(first)()?.label;
+    const label = metaLabel ?? (first === 'settings' ? 'Settings' : first === 'home' ? 'Home' : first);
+    this.createLogger(sourceModule).action(`Opened ${label}`, { 'ui.route': path });
   }
 
   /** Emits an OpenTelemetry `LogRecord` through the lazy-loaded `LoggerProvider`. */

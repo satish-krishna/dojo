@@ -4,6 +4,7 @@ using Dojo.Host.Brand;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
 using Dojo.Host.Knowledge;
+using Dojo.Host.Logging;
 using Dojo.Host.Options;
 using Dojo.Host.Proxy;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -88,6 +89,8 @@ if (app.Services.GetService<Microsoft.AspNetCore.Authentication.IAuthenticationS
     app.UseAuthentication();
     app.UseAuthorization();
 }
+
+app.UseMiddleware<ApiActivityLoggingMiddleware>();
 
 if (Directory.Exists(validatedDeployment.FolderPath))
 {

@@ -29,13 +29,40 @@ export interface DojoLogRecord {
 /** Ergonomic module-scoped logger backed by `DOJO_EVENT_BUS` (`log.record`). */
 export interface DojoLogger {
   log(record: DojoLogRecord, correlationId?: string): void;
-  debug(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory): void;
-  info(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory): void;
-  warn(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory): void;
-  error(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory): void;
-  action(body: string, attributes?: DojoLogAttributes): void;
-  result(body: string, attributes?: DojoLogAttributes): void;
-  failure(body: string, error?: unknown, attributes?: DojoLogAttributes): void;
+  debug(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory, correlationId?: string): void;
+  info(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory, correlationId?: string): void;
+  warn(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory, correlationId?: string): void;
+  error(body: string, attributes?: DojoLogAttributes, category?: DojoLogCategory, correlationId?: string): void;
+  action(body: string, attributes?: DojoLogAttributes, correlationId?: string): void;
+  result(body: string, attributes?: DojoLogAttributes, correlationId?: string): void;
+  failure(body: string, error?: unknown, attributes?: DojoLogAttributes, correlationId?: string): void;
+  /**
+   * Executes a sync or async unit of work with a shared correlation ID, automatically logging
+   * `action` before execution and `result` or `failure` with `duration_ms` upon completion.
+   */
+  track<T>(label: string, work: () => Promise<T>, attributes?: DojoLogAttributes): Promise<T>;
+  track<T>(label: string, work: () => T, attributes?: DojoLogAttributes): T;
+}
+
+let correlationSequence = 0;
+
+/** Generates a URL- and header-safe correlation ID for linking frontend activity logs with backend requests. */
+export function createCorrelationId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid;
+  return `corr-${Date.now().toString(36)}-${(++correlationSequence).toString(36)}`;
+}
+
+function nowMs(): number {
+  return typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now();
+}
+
+function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
+  return (
+    value !== null &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  );
 }
 
 /**
@@ -52,28 +79,88 @@ export function createDojoLogger(bus: DojoEventBusPort, sourceModule: string): D
     });
   };
 
-  return {
-    log,
-    debug: (body, attributes, category = 'system') => log({ severity: 'debug', category, body, attributes }),
-    info: (body, attributes, category = 'system') => log({ severity: 'info', category, body, attributes }),
-    warn: (body, attributes, category = 'system') => log({ severity: 'warn', category, body, attributes }),
-    error: (body, attributes, category = 'failure') => log({ severity: 'error', category, body, attributes }),
-    action: (body, attributes) => log({ severity: 'info', category: 'action', body, attributes }),
-    result: (body, attributes) => log({ severity: 'info', category: 'result', body, attributes }),
-    failure: (body, error, attributes) => {
-      const errorAttributes: Record<string, DojoLogAttributeValue> = { ...(attributes ?? {}) };
-      if (error !== undefined) {
-        errorAttributes['exception.message'] = error instanceof Error ? error.message : String(error);
-        if (error instanceof Error && error.name) {
-          errorAttributes['exception.type'] = error.name;
-        }
+  const action = (body: string, attributes?: DojoLogAttributes, correlationId?: string): void =>
+    log({ severity: 'info', category: 'action', body, attributes }, correlationId);
+
+  const result = (body: string, attributes?: DojoLogAttributes, correlationId?: string): void =>
+    log({ severity: 'info', category: 'result', body, attributes }, correlationId);
+
+  const failure = (
+    body: string,
+    error?: unknown,
+    attributes?: DojoLogAttributes,
+    correlationId?: string,
+  ): void => {
+    const errorAttributes: Record<string, DojoLogAttributeValue> = { ...(attributes ?? {}) };
+    if (error !== undefined) {
+      errorAttributes['exception.message'] = error instanceof Error ? error.message : String(error);
+      if (error instanceof Error && error.name) {
+        errorAttributes['exception.type'] = error.name;
       }
-      log({
+    }
+    log(
+      {
         severity: 'error',
         category: 'failure',
         body,
         attributes: Object.keys(errorAttributes).length > 0 ? errorAttributes : undefined,
-      });
-    },
+      },
+      correlationId,
+    );
+  };
+
+  function track<T>(label: string, work: () => Promise<T>, attributes?: DojoLogAttributes): Promise<T>;
+  function track<T>(label: string, work: () => T, attributes?: DojoLogAttributes): T;
+  function track<T>(label: string, work: () => T | Promise<T>, attributes?: DojoLogAttributes): T | Promise<T> {
+    const correlationId = createCorrelationId();
+    const startedAt = nowMs();
+    action(label, attributes, correlationId);
+
+    const recordSuccess = (): void => {
+      const durationMs = Math.max(0, Math.round(nowMs() - startedAt));
+      result(`${label} completed`, { ...(attributes ?? {}), duration_ms: durationMs }, correlationId);
+    };
+
+    const recordFailure = (error: unknown): void => {
+      const durationMs = Math.max(0, Math.round(nowMs() - startedAt));
+      failure(`${label} failed`, error, { ...(attributes ?? {}), duration_ms: durationMs }, correlationId);
+    };
+
+    try {
+      const outcome = work();
+      if (isPromiseLike<T>(outcome)) {
+        return Promise.resolve(outcome).then(
+          (resolved) => {
+            recordSuccess();
+            return resolved;
+          },
+          (error: unknown) => {
+            recordFailure(error);
+            throw error;
+          },
+        );
+      }
+      recordSuccess();
+      return outcome;
+    } catch (error) {
+      recordFailure(error);
+      throw error;
+    }
+  }
+
+  return {
+    log,
+    debug: (body, attributes, category = 'system', correlationId) =>
+      log({ severity: 'debug', category, body, attributes }, correlationId),
+    info: (body, attributes, category = 'system', correlationId) =>
+      log({ severity: 'info', category, body, attributes }, correlationId),
+    warn: (body, attributes, category = 'system', correlationId) =>
+      log({ severity: 'warn', category, body, attributes }, correlationId),
+    error: (body, attributes, category = 'failure', correlationId) =>
+      log({ severity: 'error', category, body, attributes }, correlationId),
+    action,
+    result,
+    failure,
+    track,
   };
 }

@@ -40,6 +40,25 @@
     </div>
 
     <div class="activity-page__select">
+      <label hlmLabel for="activity-module" class="activity-page__sr-label">Module</label>
+      <hlm-select
+        [value]="vm.sourceModule()"
+        [itemToString]="vm.moduleLabel"
+        (valueChange)="vm.setSourceModule($event)"
+      >
+        <hlm-select-trigger buttonId="activity-module" width="full">
+          <hlm-select-value placeholder="All modules" />
+        </hlm-select-trigger>
+        <hlm-select-content *hlmSelectPortal>
+          <hlm-select-item value="all">All modules</hlm-select-item>
+          @for (mod of vm.availableModules(); track mod) {
+            <hlm-select-item [value]="mod">{{ mod }}</hlm-select-item>
+          }
+        </hlm-select-content>
+      </hlm-select>
+    </div>
+
+    <div class="activity-page__select">
       <label hlmLabel for="activity-severity" class="activity-page__sr-label">Severity</label>
       <hlm-select [value]="vm.severity()" [itemToString]="vm.severityLabel" (valueChange)="vm.setSeverity($event)">
         <hlm-select-trigger buttonId="activity-severity" width="full">

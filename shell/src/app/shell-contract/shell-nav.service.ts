@@ -1,6 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { DojoBreadcrumb, DojoCommandAction, DojoNavIntent, DojoNavPort } from '@satish-krishna/dojo-shell-contract';
+import {
+  createDojoLogger,
+  type DojoBreadcrumb,
+  type DojoCommandAction,
+  type DojoNavIntent,
+  type DojoNavPort,
+} from '@satish-krishna/dojo-shell-contract';
+import { ShellEventBusService } from './shell-event-bus.service';
 
 /**
  * Shell navigation coordinator (`DOJO_NAV`): lets mounted modules project sub-breadcrumbs and page command bar
@@ -9,6 +16,7 @@ import type { DojoBreadcrumb, DojoCommandAction, DojoNavIntent, DojoNavPort } fr
 @Injectable({ providedIn: 'root' })
 export class ShellNavService implements DojoNavPort {
   private readonly router = inject(Router);
+  private readonly bus = inject(ShellEventBusService);
 
   private readonly crumbs = signal<readonly DojoBreadcrumb[]>([]);
   private readonly actions = signal<readonly DojoCommandAction[]>([]);
@@ -21,12 +29,29 @@ export class ShellNavService implements DojoNavPort {
   }
 
   setCommandBar(actions: readonly DojoCommandAction[]): void {
-    this.actions.set([...actions]);
+    this.actions.set(
+      actions.map((action) => ({
+        ...action,
+        execute: () => {
+          const sourceModule = this.activeModuleId();
+          createDojoLogger(this.bus, sourceModule).action(`Executed command "${action.label}"`, {
+            'ui.command_id': action.id,
+          });
+          action.execute();
+        },
+      })),
+    );
   }
 
   resetPageChrome(): void {
     this.crumbs.set([]);
     this.actions.set([]);
+  }
+
+  private activeModuleId(): string {
+    const path = (this.router.url.split('?')[0] ?? '/').split('#')[0] ?? '/';
+    const first = path.split('/').filter(Boolean)[0]?.toLowerCase();
+    return first && first !== 'home' ? first : 'shell';
   }
 
   navigate(intent: DojoNavIntent): Promise<boolean> {

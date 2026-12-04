@@ -20,13 +20,22 @@ export class ActivityPageViewModel {
 
   readonly home = computed(() => this.brandService.navigation().find((module) => module.id === 'home') ?? null);
   readonly search = signal('');
+  readonly sourceModule = signal<string>('all');
   readonly severity = signal<DojoLogSeverity | 'all'>('all');
   readonly category = signal<DojoLogCategory | 'all'>('all');
 
   readonly totalCount = computed(() => this.store.entries().length);
+  readonly availableModules = computed<readonly string[]>(() => {
+    const names = new Set<string>();
+    for (const entry of this.store.entries()) {
+      if (entry.sourceModule) names.add(entry.sourceModule);
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  });
   readonly entries = computed(() =>
     this.store.query({
       search: this.search(),
+      sourceModule: this.sourceModule() === 'all' ? undefined : this.sourceModule(),
       severity: this.severity(),
       category: this.category(),
     }),
@@ -34,6 +43,12 @@ export class ActivityPageViewModel {
 
   setSearch(value: string): void {
     this.search.set(value);
+  }
+
+  setSourceModule(value: unknown): void {
+    if (typeof value === 'string' && value.trim()) {
+      this.sourceModule.set(value);
+    }
   }
 
   setSeverity(value: unknown): void {
@@ -50,7 +65,10 @@ export class ActivityPageViewModel {
 
   clear(): void {
     this.store.clear();
+    this.sourceModule.set('all');
   }
+
+  readonly moduleLabel = (value: string): string => (value === 'all' ? 'All modules' : value);
 
   readonly severityLabel = (value: string): string => {
     switch (value) {
