@@ -26,6 +26,22 @@ Dojo must deploy under a different name, colors, branding, logo and icons throug
 
 Dojo comes in two flavors that are the same system: an **engineering Dojo** that builds systems, and **domain Dojos** that hold one business team's agents and workflows (for example, a customer support Dojo). A flavor differs only by data (modules switched on, catalog, domain knowledge) and by brand. There is no flavor-specific code. See [docs/white-labelling.md](docs/white-labelling.md) for the rules, the shape of a brand bundle and the acceptance test.
 
+## Screenshots
+
+The same compiled `shell/` bundle rendered under two deployment configurations—the default engineering brand (`shell/deployments/dojo/`, dark theme) and the sample customer support brand (`shell/deployments/support-example/`, light theme)—plus the topbar notifications flyout backed by `DOJO_EVENT_BUS`.
+
+### Default brand — Dojo (Engineering flavor, dark theme)
+
+![Dojo shell rendered with the default dark engineering brand bundle](docs/assets/shell-dojo-dark.png)
+
+### Sample brand — Harbor Support Desk (Domain flavor, light theme, same build)
+
+![Same Dojo shell build rendered with the sample Harbor Support Desk light brand bundle](docs/assets/shell-support-light.png)
+
+### Module frame and notifications flyout (`DOJO_EVENT_BUS`)
+
+![Gate module frame with the right-hand notifications flyout sheet open](docs/assets/shell-notifications-flyout.png)
+
 ## Stack
 
 - **Backend (`host/`):** `.NET 10` (Dojo host BFF, startup brand validator, YARP reverse proxy, SSE event relay, MVP Gate and audit API), with sign-in through Keycloak OIDC.
