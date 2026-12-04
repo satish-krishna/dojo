@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "systemId": "acme-billing",
+  "version": "1.1.0",
+  "capabilities": [
+    {
+      "id": "cap.acme-billing.invoice-issuance",
+      "name": "Issue itemized customer invoice",
+      "domain": "Invoicing",
+      "status": "supported",
+      "summary": "Creates a numbered invoice with one or more line items, tax calculation, and due date in USD.",
+      "actors": ["Billing Specialist", "Automated Scheduler"],
+      "rules": ["Every invoice requires a valid Customer ID", "Due date defaults to Net-30"],
+      "limits": ["Single currency per invoice (USD only)", "Maximum 200 line items per invoice"],
+      "relatedSystems": ["acme-claims"],
+      "sharedConcepts": ["Customer ID", "Invoice ID"],
+      "screenshotIds": ["invoice-overview"]
+    },
+    {
+      "id": "cap.acme-billing.full-refund",
+      "name": "Full invoice refund",
+      "domain": "Refunds",
+      "status": "supported",
+      "summary": "Refunds 100% of a settled invoice back to the original payment card.",
+      "actors": ["Billing Specialist", "Finance Approver"],
+      "rules": ["Original invoice must be settled", "Requires a structured refund reason"],
+      "limits": ["Must be requested within 90 days of settlement"],
+      "relatedSystems": ["acme-claims"],
+      "sharedConcepts": ["Invoice ID"],
+      "screenshotIds": ["invoice-overview"]
+    },
+    {
+      "id": "cap.acme-billing.partial-refund",
+      "name": "Partial line-item refund",
+      "domain": "Refunds",
+      "status": "supported",
+      "summary": "Refunds one or more individual line items on a settled invoice without voiding the full invoice.",
+      "actors": ["Billing Specialist", "Finance Approver"],
+      "rules": ["Cannot exceed remaining unsettled balance", "Requires a structured refund reason", "Notifies Claims when linked to an open claim"],
+      "limits": ["Must be requested within 90 days of settlement", "Maximum 5 partial refunds per invoice"],
+      "relatedSystems": ["acme-claims"],
+      "sharedConcepts": ["Customer ID", "Invoice ID"],
+      "screenshotIds": ["partial-refund-modal"]
+    }
+  ],
+  "knownGaps": [
+    {
+      "id": "gap.acme-billing.split-tender",
+      "name": "Split payment across multiple cards",
+      "summary": "An invoice can only be paid using one payment instrument.",
+      "workaround": "Split the order into two separate invoices manually.",
+      "relatedSystems": []
+    },
+    {
+      "id": "gap.acme-billing.multi-currency",
+      "name": "Multi-currency invoicing and refunds",
+      "summary": "Invoices and refunds only operate in USD today.",
+      "workaround": "Process non-USD customers through regional manual billing.",
+      "relatedSystems": ["acme-claims"]
+    }
+  ],
+  "integrations": [
+    {
+      "targetSystemId": "acme-claims",
+      "direction": "bidirectional",
+      "mechanism": "Webhook + REST query",
+      "sharedIdentifiers": ["Customer ID", "Invoice ID"],
+      "summary": "Exposes invoice status to Claims, emits partial-refund settlement webhooks, and receives approved claim credit notifications."
+    }
+  ],
+  "concepts": [
+    {
+      "name": "Customer ID",
+      "identifier": "CUST-XXXXXX",
+      "definition": "Canonical account identifier shared across Billing and Claims."
+    },
+    {
+      "name": "Invoice ID",
+      "identifier": "INV-YYYY-NNNNN",
+      "definition": "Unique billing statement identifier referenced when filing billing-related claims."
+    }
+  ]
+}

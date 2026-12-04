@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "systemId": "acme-claims",
+  "version": "1.0.0",
+  "capabilities": [
+    {
+      "id": "cap.acme-claims.intake",
+      "name": "Submit customer claim with evidence",
+      "domain": "Intake",
+      "status": "supported",
+      "summary": "Allows a customer or support specialist to log a claim with structured reason and supporting attachments.",
+      "actors": ["Customer", "Support Specialist"],
+      "rules": ["Every claim must reference a valid Customer ID", "Billing disputes require an Invoice ID"],
+      "limits": ["Up to 5 attachments per claim, maximum 10 MB each"],
+      "relatedSystems": ["acme-billing"],
+      "sharedConcepts": ["Customer ID", "Invoice ID"],
+      "screenshotIds": ["claim-intake-form"]
+    },
+    {
+      "id": "cap.acme-claims.invoice-verification",
+      "name": "Automatic invoice status verification",
+      "domain": "Verification",
+      "status": "supported",
+      "summary": "Queries Sample Billing Core in real time to verify invoice settlement status and remaining refundable balance.",
+      "actors": ["Support Specialist", "Claims Engine"],
+      "rules": ["Blocks duplicate billing claim if invoice is already fully refunded"],
+      "limits": ["Read-only lookup; cannot trigger a refund directly without Billing approval"],
+      "relatedSystems": ["acme-billing"],
+      "sharedConcepts": ["Invoice ID"],
+      "screenshotIds": ["claim-intake-form"]
+    }
+  ],
+  "knownGaps": [
+    {
+      "id": "gap.acme-claims.bulk-csv-intake",
+      "name": "Bulk claim upload via CSV",
+      "summary": "Enterprise partners cannot upload multiple claims in one batch.",
+      "workaround": "Log each claim individually through the intake form.",
+      "relatedSystems": []
+    }
+  ],
+  "integrations": [
+    {
+      "targetSystemId": "acme-billing",
+      "direction": "bidirectional",
+      "mechanism": "REST query + Webhook listener",
+      "sharedIdentifiers": ["Customer ID", "Invoice ID"],
+      "summary": "Reads invoice settlement details from Billing and receives refund settlement updates to auto-close resolved billing claims."
+    }
+  ],
+  "concepts": [
+    {
+      "name": "Customer ID",
+      "identifier": "CUST-XXXXXX",
+      "definition": "Canonical account identifier used to look up customer history and invoices."
+    },
+    {
+      "name": "Invoice ID",
+      "identifier": "INV-YYYY-NNNNN",
+      "definition": "Invoice reference required when submitting a billing dispute claim."
+    },
+    {
+      "name": "Claim Case ID",
+      "identifier": "CLM-YYYY-NNNN",
+      "definition": "Unique tracking identifier for a customer claim from intake to closure."
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dojo.local/schemas/knowledge/workspace-manifest.schema.json",
+  "title": "Dojo Knowledge Base Workspace Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "workspaceName", "generatedAt", "systems"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "workspaceId": { "type": "string", "maxLength": 120 },
+    "workspaceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "portalUrl": { "type": "string", "maxLength": 500 },
+    "freshnessEndpoint": { "type": "string", "maxLength": 500 },
+    "systems": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["systemId", "name", "version", "sha256", "generatedAt"],
+        "properties": {
+          "systemId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "generatedAt": { "type": "string", "format": "date-time" },
+          "freshnessSlaDays": { "type": "integer", "minimum": 1, "maximum": 365 },
+          "sharePointUrl": { "type": "string" }
+        }
+      }
+    },
+    "articles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["articleId", "title", "version", "sha256"],
+        "properties": {
+          "articleId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "title": { "type": "string" },
+          "version": { "type": "string" },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        }
+      }
+    }
+  }
+}

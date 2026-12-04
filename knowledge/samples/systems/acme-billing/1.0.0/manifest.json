@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "systemId": "acme-billing",
+  "name": "Sample Billing Core",
+  "version": "1.0.0",
+  "owner": "Sample Payments Team",
+  "domain": "Finance (Sample)",
+  "summary": "Fictional fixture: manages customer invoices, single-instrument card payments, and full invoice refunds.",
+  "tags": ["sample", "billing", "invoices", "payments"],
+  "sourceCommit": "a1b2c3d",
+  "sourceRef": "v1.0.0",
+  "generatedAt": "2026-10-15T10:00:00Z",
+  "freshnessSlaDays": 30,
+  "sharePointUrl": "https://example.sharepoint.com/sites/sample-kb/Shared%20Documents/acme-billing",
+  "screenshots": [
+    {
+      "id": "invoice-overview",
+      "file": "screenshots/invoice-overview.svg",
+      "title": "Invoice Detail & Refund Screen (Sample)",
+      "caption": "Fictional billing screen showing invoice status, line items, and full refund action.",
+      "capabilityIds": ["cap.acme-billing.invoice-issuance", "cap.acme-billing.full-refund"]
+    }
+  ]
+}

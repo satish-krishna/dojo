@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dojo.local/schemas/knowledge/system-manifest.schema.json",
+  "title": "Dojo Knowledge Base System Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "systemId",
+    "name",
+    "version",
+    "owner",
+    "summary",
+    "generatedAt",
+    "freshnessSlaDays"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "systemId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "description": "Stable kebab-case identifier for the target system."
+    },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$",
+      "description": "Semantic version of this Knowledge Base context snapshot."
+    },
+    "owner": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "domain": { "type": "string", "maxLength": 80 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 40 }
+    },
+    "sourceCommit": { "type": "string", "maxLength": 64 },
+    "sourceRef": { "type": "string", "maxLength": 120 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "freshnessSlaDays": { "type": "integer", "minimum": 1, "maximum": 365 },
+    "sharePointUrl": { "type": "string", "maxLength": 500 },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "screenshots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "file", "title", "caption"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "file": { "type": "string", "pattern": "^screenshots/[a-zA-Z0-9._-]+\\.(?:png|jpg|jpeg|webp|svg)$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "caption": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "capabilityIds": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
