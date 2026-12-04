@@ -1,0 +1,111 @@
+<section class="activity-page">
+  <nav aria-label="Breadcrumb">
+    <ol class="activity-page__crumbs">
+      <li class="activity-page__crumb">
+        <a hlmSmall variant="link" routerLink="/">{{ vm.home()?.label }}</a>
+      </li>
+      <li class="activity-page__crumb" aria-hidden="true">
+        <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+      </li>
+      <li class="activity-page__crumb" aria-current="page">
+        <span hlmSmall>User activity</span>
+      </li>
+    </ol>
+  </nav>
+
+  <header class="activity-page__header">
+    <div class="activity-page__heading">
+      <h1 hlmH1 variant="compact">User activity</h1>
+      <p hlmMuted>In-session OpenTelemetry log of actions, results, and failures across active modules.</p>
+    </div>
+    <div class="activity-page__actions">
+      <span hlmBadge variant="outline">{{ vm.entries().length }} of {{ vm.totalCount() }}</span>
+      <button hlmBtn size="sm" variant="outline" [disabled]="vm.totalCount() === 0" (click)="vm.clear()">
+        Clear session log
+      </button>
+    </div>
+  </header>
+
+  <div class="activity-page__filters">
+    <div class="activity-page__search-field">
+      <label hlmLabel for="activity-search" class="activity-page__sr-label">Search activity</label>
+      <input
+        hlmInput
+        id="activity-search"
+        type="search"
+        placeholder="Search messages, modules, or attributes"
+        [value]="vm.search()"
+        (input)="vm.setSearch($any($event.target).value)"
+      />
+    </div>
+
+    <div class="activity-page__select">
+      <label hlmLabel for="activity-severity" class="activity-page__sr-label">Severity</label>
+      <hlm-select [value]="vm.severity()" [itemToString]="vm.severityLabel" (valueChange)="vm.setSeverity($event)">
+        <hlm-select-trigger buttonId="activity-severity" width="full">
+          <hlm-select-value placeholder="All severities" />
+        </hlm-select-trigger>
+        <hlm-select-content *hlmSelectPortal>
+          <hlm-select-item value="all">All severities</hlm-select-item>
+          <hlm-select-item value="debug">Debug</hlm-select-item>
+          <hlm-select-item value="info">Info</hlm-select-item>
+          <hlm-select-item value="warn">Warning</hlm-select-item>
+          <hlm-select-item value="error">Error</hlm-select-item>
+        </hlm-select-content>
+      </hlm-select>
+    </div>
+
+    <div class="activity-page__select">
+      <label hlmLabel for="activity-category" class="activity-page__sr-label">Category</label>
+      <hlm-select [value]="vm.category()" [itemToString]="vm.categoryLabel" (valueChange)="vm.setCategory($event)">
+        <hlm-select-trigger buttonId="activity-category" width="full">
+          <hlm-select-value placeholder="All categories" />
+        </hlm-select-trigger>
+        <hlm-select-content *hlmSelectPortal>
+          <hlm-select-item value="all">All categories</hlm-select-item>
+          <hlm-select-item value="action">Action</hlm-select-item>
+          <hlm-select-item value="result">Result</hlm-select-item>
+          <hlm-select-item value="failure">Failure</hlm-select-item>
+          <hlm-select-item value="system">System</hlm-select-item>
+        </hlm-select-content>
+      </hlm-select>
+    </div>
+  </div>
+
+  @if (vm.entries().length === 0) {
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>No activity recorded yet</h2>
+        <p hlmCardDescription>
+          User actions, results, and failures logged by the shell or federated modules appear here for the current
+          session only.
+        </p>
+      </hlm-card-header>
+    </hlm-card>
+  } @else {
+    <div class="activity-page__list" role="log" aria-live="polite" aria-label="Session user activity">
+      @for (entry of vm.entries(); track entry.id) {
+        <hlm-card>
+          <hlm-card-header>
+            <div class="activity-page__entry-meta">
+              <div class="activity-page__entry-badges">
+                <span hlmBadge [variant]="vm.severityVariant(entry.severity)">{{ entry.severityText }}</span>
+                <span hlmBadge variant="outline">{{ entry.category }}</span>
+                <code hlmCode>{{ entry.sourceModule }}</code>
+              </div>
+              <span hlmMuted>{{ vm.formatTimestamp(entry.timestamp) }}</span>
+            </div>
+            <p hlmSmall>{{ entry.body }}</p>
+            @if (vm.attributePairs(entry).length > 0) {
+              <div class="activity-page__attributes">
+                @for (attr of vm.attributePairs(entry); track attr.key) {
+                  <span hlmBadge variant="ghost">{{ attr.key }}={{ attr.value }}</span>
+                }
+              </div>
+            }
+          </hlm-card-header>
+        </hlm-card>
+      }
+    </div>
+  }
+</section>

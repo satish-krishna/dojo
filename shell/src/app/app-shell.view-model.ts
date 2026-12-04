@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject } from '@angular/core';
-import type { DojoEventSeverity } from '@satish-krishna/dojo-shell-contract';
+import { createDojoLogger, type DojoEventSeverity } from '@satish-krishna/dojo-shell-contract';
 import type { BadgeVariants } from '@spartan-ng/helm/badge';
 import { BrandService } from './brand/brand.service';
 import { PreferencesService } from './preferences/preferences.service';
@@ -18,6 +18,7 @@ export class AppShellViewModel {
   private readonly preferences = inject(PreferencesService);
   private readonly eventBus = inject(ShellEventBusService);
   private readonly nav = inject(ShellNavService);
+  private readonly logger = createDojoLogger(this.eventBus, 'shell');
 
   readonly brand = this.brandService.brand;
   readonly problem = this.brandService.problem;
@@ -41,7 +42,9 @@ export class AppShellViewModel {
   }
 
   toggleTheme(): void {
-    this.preferences.setTheme(this.isDark() ? 'light' : 'dark');
+    const next = this.isDark() ? 'light' : 'dark';
+    this.preferences.setTheme(next);
+    this.logger.action(`Switched theme to ${next}`, { 'ui.theme': next });
   }
 
   severityVariant(severity: DojoEventSeverity): BadgeVariants['variant'] {
