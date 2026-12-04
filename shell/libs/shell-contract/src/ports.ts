@@ -100,6 +100,7 @@ export const DOJO_EVENT_TOPICS = {
   gateDecisionRecorded: 'gate.decision.recorded',
   runStatusChanged: 'run.status.changed',
   moduleNotification: 'module.notification',
+  logRecord: 'log.record',
 } as const;
 
 /** 4. In-app event bus port: scoped reactive UI coordination and notifications flyout feed. */

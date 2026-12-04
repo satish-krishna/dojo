@@ -24,6 +24,7 @@ import {
   type DojoGateProposal,
   type DojoGateSubmissionResult,
   type DojoGatedSavePort,
+  type DojoLogRecord,
   type DojoNavIntent,
   type DojoNavPort,
   type DojoThemeMode,
@@ -70,6 +71,7 @@ export interface ModuleHarnessOptions {
 
 export interface ModuleHarnessController {
   readonly publishedEvents: () => readonly DojoBusEvent[];
+  readonly logs: () => readonly DojoBusEvent<DojoLogRecord>[];
   readonly submittedProposals: () => readonly DojoGateProposal[];
   readonly navigations: () => readonly DojoNavIntent[];
   readonly breadcrumbs: () => readonly DojoBreadcrumb[];
@@ -180,6 +182,8 @@ export function provideModuleHarness(options: ModuleHarnessOptions = {}): Enviro
 
   const controller: ModuleHarnessController = {
     publishedEvents: () => [...eventLog],
+    logs: () =>
+      eventLog.filter((event): event is DojoBusEvent<DojoLogRecord> => event.type === DOJO_EVENT_TOPICS.logRecord),
     submittedProposals: () => [...gateLog],
     navigations: () => [...navLog],
     breadcrumbs: () => crumbs(),
