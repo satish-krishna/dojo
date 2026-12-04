@@ -75,12 +75,24 @@ function parseArgs(argv) {
   return { rid, brand, skipSamples, debug, skipFrontend, skipSidecar, outDir };
 }
 
+const WIN_SHELL_CMDS = new Set(['npm', 'npx']);
+
 function run(cmd, args, cwd) {
-  execFileSync(cmd, args, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  if (process.platform === 'win32' && WIN_SHELL_CMDS.has(cmd)) {
+    const npmExecPath = process.env.npm_execpath;
+    if (cmd === 'npm' && npmExecPath && /\.[cm]?js$/i.test(npmExecPath) && existsSync(npmExecPath)) {
+      execFileSync(process.execPath, [npmExecPath, ...args], { cwd, stdio: 'inherit' });
+      return;
+    }
+    const quotedArgs = args.map((arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg));
+    execFileSync(cmd, quotedArgs, { cwd, stdio: 'inherit', shell: true });
+    return;
+  }
+  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
+}
+
+function psQuote(value) {
+  return `'${value.replace(/'/g, "''")}'`;
 }
 
 function readProductName(resourcesDir) {
@@ -104,7 +116,7 @@ function createArchive(parentDir, folderName) {
       [
         '-NoProfile',
         '-Command',
-        `Compress-Archive -Path '${join(parentDir, folderName)}' -DestinationPath '${zipPath}' -Force`,
+        `Compress-Archive -Path ${psQuote(join(parentDir, folderName))} -DestinationPath ${psQuote(zipPath)} -Force`,
       ],
       parentDir,
     );
@@ -149,9 +161,10 @@ if (!opts.skipSidecar) {
 
 console.log(`3/4 Building Tauri desktop binary (${profile}, --no-bundle)...`);
 ensureNpmDeps(DESKTOP_ROOT, '@tauri-apps/cli');
-const tauriArgs = ['tauri', 'build', '--no-bundle'];
+const tauriCliJs = join(DESKTOP_ROOT, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+const tauriArgs = [tauriCliJs, 'build', '--no-bundle'];
 if (opts.debug) tauriArgs.push('--debug');
-run('npx', tauriArgs, DESKTOP_ROOT);
+run(process.execPath, tauriArgs, DESKTOP_ROOT);
 
 const desktopBin = join(TAURI_ROOT, 'target', profile, `dojo-desktop${target.ext}`);
 const sidecarBin = join(TAURI_ROOT, 'binaries', `dojo-host-${target.triple}${target.ext}`);

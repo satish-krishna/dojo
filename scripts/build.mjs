@@ -24,12 +24,20 @@ const SHELL_DIR = join(REPO_ROOT, 'shell');
 const HOST_DIR = join(REPO_ROOT, 'host');
 const DESKTOP_DIR = join(REPO_ROOT, 'desktop');
 
+const WIN_SHELL_CMDS = new Set(['npm', 'npx']);
+
 function run(cmd, args, cwd) {
-  execFileSync(cmd, args, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
+  if (process.platform === 'win32' && WIN_SHELL_CMDS.has(cmd)) {
+    const npmExecPath = process.env.npm_execpath;
+    if (cmd === 'npm' && npmExecPath && /\.[cm]?js$/i.test(npmExecPath) && existsSync(npmExecPath)) {
+      execFileSync(process.execPath, [npmExecPath, ...args], { cwd, stdio: 'inherit' });
+      return;
+    }
+    const quotedArgs = args.map((arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg));
+    execFileSync(cmd, quotedArgs, { cwd, stdio: 'inherit', shell: true });
+    return;
+  }
+  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 }
 
 function ensureNpmDeps(dir, markerPackage, force = false) {
