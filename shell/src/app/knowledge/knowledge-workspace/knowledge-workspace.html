@@ -1,95 +1,90 @@
 <section class="knowledge-workspace" aria-label="Knowledge Base workspace">
-  @if (!vm.isLiveHost() && !vm.loading()) {
+  @if (!vm.focusMode() && !vm.isLiveHost() && !vm.loading()) {
     <hlm-card>
       <hlm-card-header>
         <div class="knowledge-workspace__row">
           <div class="knowledge-workspace__inline">
             <ng-icon hlmIcon tone="muted" name="lucideBookOpen" />
-            <h2 hlmCardTitle>Sample fixture mode</h2>
+            <span hlmSmall>Sample fixture mode</span>
+            <span hlmMuted>Fictional sample systems (connect host for live ZIP bundles &amp; {{ vm.gateTerm() }} approvals).</span>
           </div>
           <span hlmBadge variant="outline">Fictional fixtures</span>
         </div>
-        <p hlmCardDescription>
-          Showing clearly marked fictional sample systems while running without a connected host API. Connect the host
-          to download full ZIP bundles with CLAUDE.md, skills, screenshots, and live {{ vm.gateTerm() }} approvals.
-        </p>
       </hlm-card-header>
     </hlm-card>
   }
 
-  @if (vm.outdatedSystems().length > 0) {
+  @if (!vm.focusMode() && vm.outdatedSystems().length > 0) {
     <hlm-card>
       <hlm-card-header>
         <div class="knowledge-workspace__row">
           <div class="knowledge-workspace__inline">
             <ng-icon hlmIcon tone="warning" name="lucideAlertTriangle" />
-            <h2 hlmCardTitle>Updated context available for download</h2>
-          </div>
-          <span hlmBadge variant="warning">{{ vm.outdatedSystems().length }} update available</span>
-        </div>
-        <p hlmCardDescription>
-          @for (sys of vm.outdatedSystems(); track sys.systemId; let last = $last) {
-            <span>{{ sys.name }} (your copy v{{ sys.userDownloadedVersion }} -> latest v{{ sys.latestVersion }})</span>
-            @if (!last) {
-              <span>, </span>
-            }
-          }
-        </p>
-      </hlm-card-header>
-      <hlm-card-footer>
-        <div class="knowledge-workspace__actions">
-          <button hlmBtn size="sm" [disabled]="vm.busy()" (click)="vm.downloadSelectedBundle()">
-            <ng-icon hlmIcon name="lucideDownload" />
-            Download updated bundle
-          </button>
-          <hlm-dialog #diffBannerDialog="hlmDialog">
-            <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>View changes</button>
-            <hlm-dialog-content *hlmDialogPortal>
-              <hlm-dialog-header>
-                <h2 hlmDialogTitle>What changed since your last download</h2>
-                @if (vm.selectedDiff(); as diff) {
-                  <p hlmDialogDescription>
-                    Comparing {{ diff.systemId }} v{{ diff.fromVersion }} to v{{ diff.toVersion }}.
-                  </p>
+            <span hlmSmall>Updated context available for download</span>
+            <span hlmBadge variant="warning">{{ vm.outdatedSystems().length }} update available</span>
+            <span hlmMuted>
+              @for (sys of vm.outdatedSystems(); track sys.systemId; let last = $last) {
+                <span>{{ sys.name }} (v{{ sys.userDownloadedVersion }} -> v{{ sys.latestVersion }})</span>
+                @if (!last) {
+                  <span>, </span>
                 }
-              </hlm-dialog-header>
-              @if (vm.selectedDiff(); as diff) {
-                <div class="knowledge-workspace__stack">
-                  <app-markdown-doc [markdown]="diff.changelogMarkdown" />
-                  @if (diff.addedCapabilities.length > 0) {
-                    <div class="knowledge-workspace__stack-tight">
-                      <h3 hlmH3>Added capabilities</h3>
-                      @for (cap of diff.addedCapabilities; track cap.id) {
-                        <div class="knowledge-workspace__inline">
-                          <span hlmBadge variant="success">Added</span>
-                          <span hlmSmall>{{ cap.name }}</span>
-                          <code hlmCode>{{ cap.id }}</code>
-                        </div>
-                      }
-                    </div>
-                  }
-                  @if (diff.closedGaps.length > 0) {
-                    <div class="knowledge-workspace__stack-tight">
-                      <h3 hlmH3>Closed gaps</h3>
-                      @for (gap of diff.closedGaps; track gap.id) {
-                        <div class="knowledge-workspace__inline">
-                          <span hlmBadge variant="default">Closed</span>
-                          <span hlmSmall>{{ gap.name }}</span>
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
-              } @else {
-                <p hlmMuted>Select a system with multiple versions to inspect its diff.</p>
               }
-              <hlm-dialog-footer>
-                <button hlmBtn variant="outline" (click)="diffBannerDialog.close()">Close</button>
-              </hlm-dialog-footer>
-            </hlm-dialog-content>
-          </hlm-dialog>
+            </span>
+          </div>
+          <div class="knowledge-workspace__inline">
+            <button hlmBtn size="sm" [disabled]="vm.busy()" (click)="vm.downloadSelectedBundle()">
+              <ng-icon hlmIcon name="lucideDownload" />
+              Update bundle
+            </button>
+            <hlm-dialog #diffBannerDialog="hlmDialog">
+              <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>View changes</button>
+              <hlm-dialog-content *hlmDialogPortal>
+                <hlm-dialog-header>
+                  <h2 hlmDialogTitle>What changed since your last download</h2>
+                  @if (vm.selectedDiff(); as diff) {
+                    <p hlmDialogDescription>
+                      Comparing {{ diff.systemId }} v{{ diff.fromVersion }} to v{{ diff.toVersion }}.
+                    </p>
+                  }
+                </hlm-dialog-header>
+                @if (vm.selectedDiff(); as diff) {
+                  <div class="knowledge-workspace__stack">
+                    <app-markdown-doc [markdown]="diff.changelogMarkdown" />
+                    @if (diff.addedCapabilities.length > 0) {
+                      <div class="knowledge-workspace__stack-tight">
+                        <h3 hlmH3>Added capabilities</h3>
+                        @for (cap of diff.addedCapabilities; track cap.id) {
+                          <div class="knowledge-workspace__inline">
+                            <span hlmBadge variant="success">Added</span>
+                            <span hlmSmall>{{ cap.name }}</span>
+                            <code hlmCode>{{ cap.id }}</code>
+                          </div>
+                        }
+                      </div>
+                    }
+                    @if (diff.closedGaps.length > 0) {
+                      <div class="knowledge-workspace__stack-tight">
+                        <h3 hlmH3>Closed gaps</h3>
+                        @for (gap of diff.closedGaps; track gap.id) {
+                          <div class="knowledge-workspace__inline">
+                            <span hlmBadge variant="default">Closed</span>
+                            <span hlmSmall>{{ gap.name }}</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <p hlmMuted>Select a system with multiple versions to inspect its diff.</p>
+                }
+                <hlm-dialog-footer>
+                  <button hlmBtn variant="outline" (click)="diffBannerDialog.close()">Close</button>
+                </hlm-dialog-footer>
+              </hlm-dialog-content>
+            </hlm-dialog>
+          </div>
         </div>
-      </hlm-card-footer>
+      </hlm-card-header>
     </hlm-card>
   }
 
@@ -112,352 +107,275 @@
     </hlm-card>
   }
 
-  <div class="knowledge-workspace__toolbar">
-    <div class="knowledge-workspace__inline">
-      <span hlmBadge variant="secondary">{{ vm.systemsCountLabel() }}</span>
-      <span hlmBadge variant="outline">{{ vm.selectedBundleCount() }} selected for bundle</span>
-    </div>
-    <div class="knowledge-workspace__actions">
-      <button
-        hlmBtn
-        size="sm"
-        type="button"
-        [disabled]="vm.selectedBundleCount() === 0 || vm.busy()"
-        (click)="vm.launchSelectedAssistant()"
-      >
-        <ng-icon hlmIcon name="lucideTerminal" />
-        Launch {{ vm.assistantName() }}
-      </button>
-
-      <hlm-dialog #sourceDialog="hlmDialog">
-        <button hlmBtn size="sm" variant="outline" hlmDialogTrigger (click)="vm.prepareNewRuntimeSource()">
-          <ng-icon hlmIcon name="lucideLink2" />
-          Add KB source
-        </button>
-        <hlm-dialog-content *hlmDialogPortal>
-          <hlm-dialog-header>
-            <h2 hlmDialogTitle>Add or configure Knowledge Base source</h2>
-            <p hlmDialogDescription>
-              Register a new Knowledge Base module at runtime or update a system's distribution source (GitHub Release,
-              Confluence attachment, shared folder, SharePoint link, or HTTP index).
-            </p>
-          </hlm-dialog-header>
-          <form class="knowledge-workspace__stack">
-            <hlm-field>
-              <label hlmFieldLabel for="kb-src-id">System ID (kebab-case)</label>
-              <input hlmInput id="kb-src-id" placeholder="e.g. billing-core" [formField]="vm.runtimeSourceForm.systemId" />
-              @for (err of vm.runtimeSourceForm.systemId().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-src-name">Display name</label>
-              <input hlmInput id="kb-src-name" placeholder="e.g. Billing Core" [formField]="vm.runtimeSourceForm.name" />
-              @for (err of vm.runtimeSourceForm.name().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <div class="knowledge-workspace__grid">
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-owner">Owner</label>
-                <input hlmInput id="kb-src-owner" placeholder="Owning team" [formField]="vm.runtimeSourceForm.owner" />
-              </hlm-field>
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-domain">Domain</label>
-                <input hlmInput id="kb-src-domain" placeholder="Platform / Finance" [formField]="vm.runtimeSourceForm.domain" />
-              </hlm-field>
-            </div>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-src-type">Distribution provider</label>
-              <hlm-select
-                [value]="vm.runtimeSourceForm.distributionType().value()"
-                (valueChange)="vm.setDistributionType($event)"
-              >
-                <hlm-select-trigger buttonId="kb-src-type" width="full">
-                  <hlm-select-value placeholder="Choose distribution provider" />
-                </hlm-select-trigger>
-                <hlm-select-content *hlmSelectPortal>
-                  @for (opt of vm.distributionOptions; track opt.value) {
-                    <hlm-select-item [value]="opt.value">{{ opt.label }}</hlm-select-item>
-                  }
-                </hlm-select-content>
-              </hlm-select>
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-src-location">Base location</label>
-              <input
-                hlmInput
-                id="kb-src-location"
-                placeholder="GitHub repo URL, Confluence page URL, folder path, or HTTP URL"
-                [formField]="vm.runtimeSourceForm.baseLocation"
-              />
-              @for (err of vm.runtimeSourceForm.baseLocation().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <div class="knowledge-workspace__grid">
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-asset">Asset filename (optional)</label>
-                <input
-                  hlmInput
-                  id="kb-src-asset"
-                  placeholder="e.g. dojo-knowledge-workspace.zip"
-                  [formField]="vm.runtimeSourceForm.assetName"
-                />
-              </hlm-field>
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-pointer">Pointer JSON (optional)</label>
-                <input
-                  hlmInput
-                  id="kb-src-pointer"
-                  placeholder="e.g. dojo-latest.json"
-                  [formField]="vm.runtimeSourceForm.pointerAsset"
-                />
-              </hlm-field>
-            </div>
-            <div class="knowledge-workspace__grid">
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-page">Confluence page ID (optional)</label>
-                <input hlmInput id="kb-src-page" placeholder="e.g. 12345678" [formField]="vm.runtimeSourceForm.pageId" />
-              </hlm-field>
-              <hlm-field>
-                <label hlmFieldLabel for="kb-src-auth">Auth profile ref (optional)</label>
-                <input
-                  hlmInput
-                  id="kb-src-auth"
-                  placeholder="e.g. github-private (token in host env)"
-                  [formField]="vm.runtimeSourceForm.authProfileRef"
-                />
-              </hlm-field>
-            </div>
-          </form>
-          <hlm-dialog-footer>
-            <button hlmBtn size="sm" variant="outline" type="button" (click)="sourceDialog.close()">Cancel</button>
-            <button
-              hlmBtn
-              size="sm"
-              type="button"
-              [disabled]="vm.busy()"
-              (click)="vm.submitRuntimeSource(sourceDialog.close.bind(sourceDialog))"
-            >
-              Save source
-            </button>
-          </hlm-dialog-footer>
-        </hlm-dialog-content>
-      </hlm-dialog>
-
-      <hlm-dialog #freshnessDialog="hlmDialog">
-        <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>
-          <ng-icon hlmIcon name="lucideFileCheck" />
-          Check local folder
-        </button>
-        <hlm-dialog-content *hlmDialogPortal>
-          <hlm-dialog-header>
-            <h2 hlmDialogTitle>Check local context freshness</h2>
-            <p hlmDialogDescription>
-              Paste your downloaded workspace-manifest.json to check whether any system has a newer approved version.
-            </p>
-          </hlm-dialog-header>
-          <form class="knowledge-workspace__stack">
-            <hlm-field>
-              <label hlmFieldLabel for="kb-freshness-json">workspace-manifest.json</label>
-              <textarea
-                hlmTextarea
-                id="kb-freshness-json"
-                rows="6"
-                [formField]="vm.freshnessForm.manifestJson"
-              ></textarea>
-              @for (err of vm.freshnessForm.manifestJson().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            @if (vm.freshnessError(); as err) {
-              <p hlmSmall>{{ err }}</p>
-            }
-            @if (vm.freshnessResult(); as check) {
-              <div class="knowledge-workspace__stack-tight">
-                @for (item of check.systems; track item.systemId) {
-                  <div class="knowledge-workspace__row">
-                    <span hlmSmall>{{ item.name }}</span>
-                    <span hlmBadge [variant]="item.status === 'current' ? 'success' : 'warning'">
-                      {{ item.detail }}
-                    </span>
-                  </div>
-                }
-              </div>
-            }
-          </form>
-          <hlm-dialog-footer>
-            <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.loadSampleOutdatedManifest()">
-              Load sample manifest
-            </button>
-            <button hlmBtn size="sm" variant="outline" type="button" (click)="freshnessDialog.close()">Close</button>
-            <button hlmBtn size="sm" type="button" (click)="vm.checkLocalFreshness()">Check updates</button>
-          </hlm-dialog-footer>
-        </hlm-dialog-content>
-      </hlm-dialog>
-
-      <hlm-dialog #addSystemDialog="hlmDialog">
-        <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>
-          <ng-icon hlmIcon name="lucidePlus" />
-          Add system
-        </button>
-        <hlm-dialog-content *hlmDialogPortal>
-          <hlm-dialog-header>
-            <h2 hlmDialogTitle>Add a system to Knowledge Base</h2>
-            <p hlmDialogDescription>
-              New systems are validated and submitted to {{ vm.gateTerm() }} for human sign-off before publication.
-            </p>
-          </hlm-dialog-header>
-          <form class="knowledge-workspace__stack">
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-id">System ID (kebab-case)</label>
-              <input hlmInput id="kb-sys-id" placeholder="order-fulfillment" [formField]="vm.addSystemForm.systemId" />
-              @for (err of vm.addSystemForm.systemId().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-name">Display name</label>
-              <input hlmInput id="kb-sys-name" placeholder="Order Fulfillment" [formField]="vm.addSystemForm.name" />
-              @for (err of vm.addSystemForm.name().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-owner">Owning team</label>
-              <input hlmInput id="kb-sys-owner" placeholder="Fulfillment Platform" [formField]="vm.addSystemForm.owner" />
-              @for (err of vm.addSystemForm.owner().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-domain">Domain</label>
-              <input hlmInput id="kb-sys-domain" placeholder="Operations" [formField]="vm.addSystemForm.domain" />
-              @for (err of vm.addSystemForm.domain().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-version">Initial version</label>
-              <input hlmInput id="kb-sys-version" [formField]="vm.addSystemForm.version" />
-              @for (err of vm.addSystemForm.version().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-summary">Business summary</label>
-              <textarea hlmTextarea id="kb-sys-summary" rows="3" [formField]="vm.addSystemForm.summary"></textarea>
-              @for (err of vm.addSystemForm.summary().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-sys-sp">SharePoint / Teams folder link (optional)</label>
-              <input
-                hlmInput
-                id="kb-sys-sp"
-                placeholder="https://contoso.sharepoint.com/..."
-                [formField]="vm.addSystemForm.sharePointUrl"
-              />
-            </hlm-field>
-          </form>
-          <hlm-dialog-footer>
-            <button hlmBtn size="sm" variant="outline" type="button" (click)="addSystemDialog.close()">Cancel</button>
-            <button
-              hlmBtn
-              size="sm"
-              type="button"
-              [disabled]="vm.busy()"
-              (click)="vm.submitNewSystem(addSystemDialog.close.bind(addSystemDialog))"
-            >
-              Submit to {{ vm.gateTerm() }}
-            </button>
-          </hlm-dialog-footer>
-        </hlm-dialog-content>
-      </hlm-dialog>
-
-      <hlm-dialog #intentDialog="hlmDialog">
-        <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>
-          <ng-icon hlmIcon name="lucideFilePlus" />
-          Draft intent
-        </button>
-        <hlm-dialog-content *hlmDialogPortal>
-          <hlm-dialog-header>
-            <h2 hlmDialogTitle>Submit a grounded intent or spec</h2>
-            <p hlmDialogDescription>
-              Paste an intent drafted in Claude from your downloaded Knowledge Base folder to route it to
-              {{ vm.gateTerm() }}.
-            </p>
-          </hlm-dialog-header>
-          <form class="knowledge-workspace__stack">
-            <hlm-field>
-              <label hlmFieldLabel for="kb-intent-title">Intent title</label>
-              <input
-                hlmInput
-                id="kb-intent-title"
-                placeholder="Support multi-currency partial refunds"
-                [formField]="vm.draftIntentForm.title"
-              />
-              @for (err of vm.draftIntentForm.title().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-intent-systems">Target systems</label>
-              <input hlmInput id="kb-intent-systems" [formField]="vm.draftIntentForm.targetSystems" />
-              @for (err of vm.draftIntentForm.targetSystems().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-            <hlm-field>
-              <label hlmFieldLabel for="kb-intent-body">Intent Markdown</label>
-              <textarea
-                hlmTextarea
-                id="kb-intent-body"
-                rows="5"
-                placeholder="Business problem, existing capabilities, and identified gaps..."
-                [formField]="vm.draftIntentForm.bodyMarkdown"
-              ></textarea>
-              @for (err of vm.draftIntentForm.bodyMarkdown().errors(); track err.kind) {
-                <hlm-field-error>{{ err.message }}</hlm-field-error>
-              }
-            </hlm-field>
-          </form>
-          <hlm-dialog-footer>
-            <button hlmBtn size="sm" variant="outline" type="button" (click)="intentDialog.close()">Cancel</button>
-            <button
-              hlmBtn
-              size="sm"
-              type="button"
-              [disabled]="vm.busy()"
-              (click)="vm.submitDraftIntent(intentDialog.close.bind(intentDialog))"
-            >
-              Submit to {{ vm.gateTerm() }}
-            </button>
-          </hlm-dialog-footer>
-        </hlm-dialog-content>
-      </hlm-dialog>
-    </div>
-  </div>
-
   <hlm-tabs [tab]="vm.activeTab()" (tabActivated)="vm.setActiveTab($event)">
-    <hlm-tabs-list>
-      <button hlmTabsTrigger="systems">Systems &amp; Context</button>
-      <button hlmTabsTrigger="docs">Context Docs &amp; Diagrams</button>
-      <button hlmTabsTrigger="explore">Cross-System Explorer</button>
-      <button hlmTabsTrigger="articles">Articles &amp; Bundles</button>
-    </hlm-tabs-list>
+    @if (!vm.focusMode()) {
+      <header class="knowledge-workspace__strip">
+        <div class="knowledge-workspace__inline">
+          <app-module-icon [icon]="vm.moduleIcon()" size="xs" />
+          <h1 hlmSmall>{{ vm.moduleLabel() }}</h1>
+
+          @if (vm.systems().length > 0) {
+            <hlm-select
+              [value]="vm.selectedSystemId() ?? undefined"
+              (valueChange)="vm.onSystemSelect($event)"
+            >
+              <hlm-select-trigger buttonId="kb-system-picker" size="sm">
+                <hlm-select-value placeholder="Select system" />
+              </hlm-select-trigger>
+              <hlm-select-content *hlmSelectPortal>
+                @for (sys of vm.systems(); track sys.systemId) {
+                  <hlm-select-item [value]="sys.systemId">
+                    {{ sys.name }} (v{{ sys.latestVersion }})
+                  </hlm-select-item>
+                }
+              </hlm-select-content>
+            </hlm-select>
+          }
+
+          <hlm-tabs-list>
+            <button hlmTabsTrigger="docs">Docs &amp; Diagrams</button>
+            <button hlmTabsTrigger="systems">Systems ({{ vm.systems().length }})</button>
+            <button hlmTabsTrigger="explore">Explorer</button>
+            <button hlmTabsTrigger="articles">Articles</button>
+          </hlm-tabs-list>
+        </div>
+
+        <div class="knowledge-workspace__inline">
+          <button
+            hlmBtn
+            size="sm"
+            type="button"
+            [disabled]="vm.selectedBundleCount() === 0 || vm.busy()"
+            (click)="vm.launchSelectedAssistant()"
+          >
+            <ng-icon hlmIcon name="lucideTerminal" />
+            Launch {{ vm.assistantName() }}
+          </button>
+
+          <hlm-sheet #actionsSheet="hlmSheet" side="right">
+            <button hlmBtn hlmSheetTrigger side="right" size="sm" variant="outline" type="button">
+              <ng-icon hlmIcon name="lucideSlidersHorizontal" />
+              Actions
+            </button>
+            <hlm-sheet-content *hlmSheetPortal>
+              <hlm-sheet-header>
+                <h2 hlmSheetTitle>Knowledge Base actions</h2>
+                <p hlmSheetDescription>
+                  Bundle sync, upstream checks, runtime sources, and {{ vm.gateTerm() }} submissions.
+                </p>
+              </hlm-sheet-header>
+
+              <div class="knowledge-workspace__sheet-actions">
+                <span hlmMuted>Workspace &amp; sync ({{ vm.selectedBundleCount() }} selected)</span>
+                <button
+                  hlmBtn
+                  size="sm"
+                  type="button"
+                  [disabled]="vm.selectedBundleCount() === 0 || vm.busy()"
+                  (click)="actionsSheet.close(); vm.downloadSelectedBundle()"
+                >
+                  <ng-icon hlmIcon name="lucideDownload" />
+                  Download Claude bundle (.zip)
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  [disabled]="vm.busy()"
+                  (click)="actionsSheet.close(); vm.checkAllUpstream()"
+                >
+                  <ng-icon hlmIcon name="lucideRefreshCw" />
+                  Check upstream updates
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  [disabled]="vm.busy()"
+                  (click)="actionsSheet.close(); vm.refresh()"
+                >
+                  <ng-icon hlmIcon name="lucideRefreshCw" />
+                  Refresh catalog
+                </button>
+
+                <hlm-separator />
+                <span hlmMuted>Manage Knowledge Base</span>
+
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  (click)="actionsSheet.close(); vm.prepareNewRuntimeSource(); sourceDialog.open()"
+                >
+                  <ng-icon hlmIcon name="lucideLink2" />
+                  Add KB source…
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  (click)="actionsSheet.close(); freshnessDialog.open()"
+                >
+                  <ng-icon hlmIcon name="lucideFileCheck" />
+                  Check local folder…
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  (click)="actionsSheet.close(); addSystemDialog.open()"
+                >
+                  <ng-icon hlmIcon name="lucidePlus" />
+                  Add system…
+                </button>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  (click)="actionsSheet.close(); intentDialog.open()"
+                >
+                  <ng-icon hlmIcon name="lucideFilePlus" />
+                  Draft intent…
+                </button>
+              </div>
+
+              <hlm-sheet-footer>
+                <button hlmBtn size="sm" variant="outline" type="button" (click)="actionsSheet.close()">Close</button>
+              </hlm-sheet-footer>
+            </hlm-sheet-content>
+          </hlm-sheet>
+        </div>
+      </header>
+    }
+
+    <div hlmTabsContent="docs">
+      @if (vm.selectedDetail(); as detail) {
+        <div [class]="vm.focusMode() ? 'knowledge-workspace__docs-layout--focus' : 'knowledge-workspace__docs-layout'">
+          @if (!vm.focusMode()) {
+            <hlm-card>
+              <hlm-card-header>
+                <div class="knowledge-workspace__row">
+                  <span hlmSmall>{{ detail.current.name }}</span>
+                  <span hlmBadge variant="secondary">v{{ detail.current.version }}</span>
+                </div>
+                <p hlmCardDescription>{{ detail.current.owner }}</p>
+              </hlm-card-header>
+              <div hlmCardContent class="knowledge-workspace__stack-tight">
+                <hlm-field>
+                  <label hlmFieldLabel for="kb-doc-filter">Filter docs</label>
+                  <input
+                    hlmInput
+                    id="kb-doc-filter"
+                    type="search"
+                    placeholder="Filter by file or keyword..."
+                    [value]="vm.docFilterQuery()"
+                    (input)="vm.onDocFilterInput($any($event.target).value)"
+                  />
+                </hlm-field>
+
+                <div class="knowledge-workspace__docs-nav" role="navigation" aria-label="System context documents">
+                  @for (doc of vm.filteredDocEntries(); track doc.file) {
+                    <button
+                      hlmBtn
+                      size="sm"
+                      type="button"
+                      [variant]="vm.activeDocEntry()?.file === doc.file ? 'default' : 'ghost'"
+                      (click)="vm.selectDocFile(doc.file)"
+                    >
+                      <span class="knowledge-workspace__docs-item">
+                        <span>{{ doc.label }}</span>
+                        @if (doc.hasDiagram) {
+                          <span hlmBadge variant="outline">Mermaid</span>
+                        }
+                      </span>
+                    </button>
+                  } @empty {
+                    <p hlmMuted>No context documents match that filter.</p>
+                  }
+                </div>
+              </div>
+            </hlm-card>
+          }
+
+          <div class="knowledge-workspace__reader">
+            @if (vm.activeDocEntry(); as activeDoc) {
+              <hlm-card>
+                <hlm-card-header>
+                  <div class="knowledge-workspace__row">
+                    <div class="knowledge-workspace__inline">
+                      <ng-icon hlmIcon tone="muted" name="lucideFileText" />
+                      <code hlmCode>systems/{{ detail.current.systemId }}/{{ activeDoc.file }}</code>
+                      @if (activeDoc.hasDiagram) {
+                        <span hlmBadge variant="secondary">Mermaid</span>
+                      }
+                    </div>
+                    <div class="knowledge-workspace__inline">
+                      <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.toggleFocusMode()">
+                        <ng-icon hlmIcon [name]="vm.focusMode() ? 'lucideMinimize2' : 'lucideMaximize2'" />
+                        {{ vm.focusMode() ? 'Exit focus' : 'Focus view' }}
+                      </button>
+                      <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.toggleRawMarkdown()">
+                        <ng-icon hlmIcon name="lucideCode2" />
+                        {{ vm.showRawMarkdown() ? 'Rendered' : 'Raw Markdown' }}
+                      </button>
+                      <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.copyActiveDoc()">
+                        <ng-icon hlmIcon [name]="vm.docCopied() ? 'lucideCheck' : 'lucideCopy'" />
+                        {{ vm.docCopied() ? 'Copied' : 'Copy' }}
+                      </button>
+                    </div>
+                  </div>
+                </hlm-card-header>
+                <div hlmCardContent>
+                  <app-markdown-doc [markdown]="activeDoc.markdown" [showRaw]="vm.showRawMarkdown()" />
+                </div>
+              </hlm-card>
+            } @else {
+              <hlm-card>
+                <hlm-card-header>
+                  <h2 hlmCardTitle>No Markdown files published yet</h2>
+                  <p hlmCardDescription>
+                    Pull the latest kit from upstream or publish system context documents to browse them here.
+                  </p>
+                </hlm-card-header>
+              </hlm-card>
+            }
+          </div>
+        </div>
+      }
+    </div>
 
     <div hlmTabsContent="systems">
       <div class="knowledge-workspace__stack">
         <hlm-card>
           <hlm-card-header>
-            <h2 hlmCardTitle>Registered systems</h2>
-            <p hlmCardDescription>
-              Select one or more systems to combine into a Claude Desktop / Claude Code workspace folder, read their
-              Markdown docs &amp; Mermaid diagrams in-app, or browse capabilities, known gaps, and UI screenshots below.
-            </p>
+            <div class="knowledge-workspace__row">
+              <div>
+                <h2 hlmCardTitle>Registered systems</h2>
+                <p hlmCardDescription>
+                  Select systems to include in your Claude workspace bundle, read their docs, or inspect capabilities
+                  and screenshots below.
+                </p>
+              </div>
+              <div class="knowledge-workspace__inline">
+                <span hlmBadge variant="outline">{{ vm.selectedBundleCount() }} in bundle</span>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="outline"
+                  type="button"
+                  (click)="vm.prepareNewRuntimeSource(); sourceDialog.open()"
+                >
+                  <ng-icon hlmIcon name="lucideLink2" />
+                  Add KB source
+                </button>
+              </div>
+            </div>
           </hlm-card-header>
           <div hlmCardContent>
             <div hlmTableContainer>
@@ -510,7 +428,7 @@
                         </span>
                       </td>
                       <td hlmTd>
-                        <div class="knowledge-workspace__actions">
+                        <div class="knowledge-workspace__inline">
                           <button
                             hlmBtn
                             size="sm"
@@ -605,7 +523,7 @@
                       </span>
                     }
                   </div>
-                  <div class="knowledge-workspace__actions">
+                  <div class="knowledge-workspace__inline">
                     <button
                       hlmBtn
                       size="sm"
@@ -697,7 +615,7 @@
                     <ng-icon hlmIcon tone="muted" name="lucideImage" />
                     <h3 hlmH3>Captured UI screenshots</h3>
                   </div>
-                  <div class="knowledge-workspace__shots">
+                  <div class="knowledge-workspace__grid">
                     @for (shot of detail.current.screenshots; track shot.id) {
                       <hlm-card>
                         <hlm-card-header>
@@ -720,114 +638,6 @@
               }
             </div>
           </hlm-card>
-        }
-      </div>
-    </div>
-
-    <div hlmTabsContent="docs">
-      <div class="knowledge-workspace__stack">
-        @if (vm.systems().length > 1) {
-          <div class="knowledge-workspace__inline">
-            @for (sys of vm.systems(); track sys.systemId) {
-              <button
-                hlmBtn
-                size="sm"
-                type="button"
-                [variant]="vm.selectedSystemId() === sys.systemId ? 'default' : 'outline'"
-                (click)="vm.selectSystem(sys.systemId)"
-              >
-                {{ sys.name }} (v{{ sys.latestVersion }})
-              </button>
-            }
-          </div>
-        }
-
-        @if (vm.selectedDetail(); as detail) {
-          <div class="knowledge-workspace__docs-layout">
-            <hlm-card>
-              <hlm-card-header>
-                <div class="knowledge-workspace__row">
-                  <h2 hlmCardTitle>{{ detail.current.name }}</h2>
-                  <span hlmBadge variant="secondary">v{{ detail.current.version }}</span>
-                </div>
-                <p hlmCardDescription>{{ detail.current.owner }}</p>
-              </hlm-card-header>
-              <div hlmCardContent class="knowledge-workspace__stack-tight">
-                <hlm-field>
-                  <label hlmFieldLabel for="kb-doc-filter">Filter context docs</label>
-                  <input
-                    hlmInput
-                    id="kb-doc-filter"
-                    type="search"
-                    placeholder="Filter by file or keyword..."
-                    [value]="vm.docFilterQuery()"
-                    (input)="vm.onDocFilterInput($any($event.target).value)"
-                  />
-                </hlm-field>
-
-                <div class="knowledge-workspace__docs-nav" role="navigation" aria-label="System context documents">
-                  @for (doc of vm.filteredDocEntries(); track doc.file) {
-                    <button
-                      hlmBtn
-                      size="sm"
-                      type="button"
-                      [variant]="vm.activeDocEntry()?.file === doc.file ? 'default' : 'ghost'"
-                      (click)="vm.selectDocFile(doc.file)"
-                    >
-                      <span class="knowledge-workspace__docs-item">
-                        <span>{{ doc.label }}</span>
-                        @if (doc.hasDiagram) {
-                          <span hlmBadge variant="outline">Mermaid</span>
-                        }
-                      </span>
-                    </button>
-                  } @empty {
-                    <p hlmMuted>No context documents match that filter.</p>
-                  }
-                </div>
-              </div>
-            </hlm-card>
-
-            <div class="knowledge-workspace__reader">
-              @if (vm.activeDocEntry(); as activeDoc) {
-                <hlm-card>
-                  <hlm-card-header>
-                    <div class="knowledge-workspace__row">
-                      <div class="knowledge-workspace__inline">
-                        <ng-icon hlmIcon tone="muted" name="lucideFileText" />
-                        <code hlmCode>systems/{{ detail.current.systemId }}/{{ activeDoc.file }}</code>
-                        @if (activeDoc.hasDiagram) {
-                          <span hlmBadge variant="secondary">Mermaid diagram</span>
-                        }
-                      </div>
-                      <div class="knowledge-workspace__actions">
-                        <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.toggleRawMarkdown()">
-                          <ng-icon hlmIcon name="lucideCode2" />
-                          {{ vm.showRawMarkdown() ? 'Rendered view' : 'Raw Markdown' }}
-                        </button>
-                        <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.copyActiveDoc()">
-                          <ng-icon hlmIcon [name]="vm.docCopied() ? 'lucideCheck' : 'lucideCopy'" />
-                          {{ vm.docCopied() ? 'Copied' : 'Copy' }}
-                        </button>
-                      </div>
-                    </div>
-                  </hlm-card-header>
-                  <div hlmCardContent>
-                    <app-markdown-doc [markdown]="activeDoc.markdown" [showRaw]="vm.showRawMarkdown()" />
-                  </div>
-                </hlm-card>
-              } @else {
-                <hlm-card>
-                  <hlm-card-header>
-                    <h2 hlmCardTitle>No Markdown files published yet</h2>
-                    <p hlmCardDescription>
-                      Pull the latest kit from upstream or publish system context documents to browse them here.
-                    </p>
-                  </hlm-card-header>
-                </hlm-card>
-              }
-            </div>
-          </div>
         }
       </div>
     </div>
@@ -967,7 +777,7 @@
                   <p hlmCardDescription>{{ ws.description }}</p>
                 </hlm-card-header>
                 <hlm-card-footer>
-                  <div class="knowledge-workspace__actions">
+                  <div class="knowledge-workspace__inline">
                     <button
                       hlmBtn
                       size="sm"
@@ -1017,4 +827,299 @@
       </div>
     </div>
   </hlm-tabs>
+
+  <!-- Portalled dialogs triggered from the Actions sheet or Systems view -->
+  <hlm-dialog #sourceDialog="hlmDialog">
+    <hlm-dialog-content *hlmDialogPortal>
+      <hlm-dialog-header>
+        <h2 hlmDialogTitle>Add or configure Knowledge Base source</h2>
+        <p hlmDialogDescription>
+          Register a new Knowledge Base module at runtime or update a system's distribution source (GitHub Release,
+          Confluence attachment, shared folder, SharePoint link, or HTTP index).
+        </p>
+      </hlm-dialog-header>
+      <form class="knowledge-workspace__stack">
+        <hlm-field>
+          <label hlmFieldLabel for="kb-src-id">System ID (kebab-case)</label>
+          <input hlmInput id="kb-src-id" placeholder="e.g. billing-core" [formField]="vm.runtimeSourceForm.systemId" />
+          @for (err of vm.runtimeSourceForm.systemId().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-src-name">Display name</label>
+          <input hlmInput id="kb-src-name" placeholder="e.g. Billing Core" [formField]="vm.runtimeSourceForm.name" />
+          @for (err of vm.runtimeSourceForm.name().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <div class="knowledge-workspace__grid">
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-owner">Owner</label>
+            <input hlmInput id="kb-src-owner" placeholder="Owning team" [formField]="vm.runtimeSourceForm.owner" />
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-domain">Domain</label>
+            <input hlmInput id="kb-src-domain" placeholder="Platform / Finance" [formField]="vm.runtimeSourceForm.domain" />
+          </hlm-field>
+        </div>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-src-type">Distribution provider</label>
+          <hlm-select
+            [value]="vm.runtimeSourceForm.distributionType().value()"
+            (valueChange)="vm.setDistributionType($event)"
+          >
+            <hlm-select-trigger buttonId="kb-src-type" width="full">
+              <hlm-select-value placeholder="Choose distribution provider" />
+            </hlm-select-trigger>
+            <hlm-select-content *hlmSelectPortal>
+              @for (opt of vm.distributionOptions; track opt.value) {
+                <hlm-select-item [value]="opt.value">{{ opt.label }}</hlm-select-item>
+              }
+            </hlm-select-content>
+          </hlm-select>
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-src-location">Base location</label>
+          <input
+            hlmInput
+            id="kb-src-location"
+            placeholder="GitHub repo URL, Confluence page URL, folder path, or HTTP URL"
+            [formField]="vm.runtimeSourceForm.baseLocation"
+          />
+          @for (err of vm.runtimeSourceForm.baseLocation().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <div class="knowledge-workspace__grid">
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-asset">Asset filename (optional)</label>
+            <input
+              hlmInput
+              id="kb-src-asset"
+              placeholder="e.g. dojo-knowledge-workspace.zip"
+              [formField]="vm.runtimeSourceForm.assetName"
+            />
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-pointer">Pointer JSON (optional)</label>
+            <input
+              hlmInput
+              id="kb-src-pointer"
+              placeholder="e.g. dojo-latest.json"
+              [formField]="vm.runtimeSourceForm.pointerAsset"
+            />
+          </hlm-field>
+        </div>
+        <div class="knowledge-workspace__grid">
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-page">Confluence page ID (optional)</label>
+            <input hlmInput id="kb-src-page" placeholder="e.g. 12345678" [formField]="vm.runtimeSourceForm.pageId" />
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-auth">Auth profile ref (optional)</label>
+            <input
+              hlmInput
+              id="kb-src-auth"
+              placeholder="e.g. github-private (token in host env)"
+              [formField]="vm.runtimeSourceForm.authProfileRef"
+            />
+          </hlm-field>
+        </div>
+      </form>
+      <hlm-dialog-footer>
+        <button hlmBtn size="sm" variant="outline" type="button" (click)="sourceDialog.close()">Cancel</button>
+        <button
+          hlmBtn
+          size="sm"
+          type="button"
+          [disabled]="vm.busy()"
+          (click)="vm.submitRuntimeSource(sourceDialog.close.bind(sourceDialog))"
+        >
+          Save source
+        </button>
+      </hlm-dialog-footer>
+    </hlm-dialog-content>
+  </hlm-dialog>
+
+  <hlm-dialog #freshnessDialog="hlmDialog">
+    <hlm-dialog-content *hlmDialogPortal>
+      <hlm-dialog-header>
+        <h2 hlmDialogTitle>Check local context freshness</h2>
+        <p hlmDialogDescription>
+          Paste your downloaded workspace-manifest.json to check whether any system has a newer approved version.
+        </p>
+      </hlm-dialog-header>
+      <form class="knowledge-workspace__stack">
+        <hlm-field>
+          <label hlmFieldLabel for="kb-freshness-json">workspace-manifest.json</label>
+          <textarea
+            hlmTextarea
+            id="kb-freshness-json"
+            rows="6"
+            [formField]="vm.freshnessForm.manifestJson"
+          ></textarea>
+          @for (err of vm.freshnessForm.manifestJson().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        @if (vm.freshnessError(); as err) {
+          <p hlmSmall>{{ err }}</p>
+        }
+        @if (vm.freshnessResult(); as check) {
+          <div class="knowledge-workspace__stack-tight">
+            @for (item of check.systems; track item.systemId) {
+              <div class="knowledge-workspace__row">
+                <span hlmSmall>{{ item.name }}</span>
+                <span hlmBadge [variant]="item.status === 'current' ? 'success' : 'warning'">
+                  {{ item.detail }}
+                </span>
+              </div>
+            }
+          </div>
+        }
+      </form>
+      <hlm-dialog-footer>
+        <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.loadSampleOutdatedManifest()">
+          Load sample manifest
+        </button>
+        <button hlmBtn size="sm" variant="outline" type="button" (click)="freshnessDialog.close()">Close</button>
+        <button hlmBtn size="sm" type="button" (click)="vm.checkLocalFreshness()">Check updates</button>
+      </hlm-dialog-footer>
+    </hlm-dialog-content>
+  </hlm-dialog>
+
+  <hlm-dialog #addSystemDialog="hlmDialog">
+    <hlm-dialog-content *hlmDialogPortal>
+      <hlm-dialog-header>
+        <h2 hlmDialogTitle>Add a system to Knowledge Base</h2>
+        <p hlmDialogDescription>
+          New systems are validated and submitted to {{ vm.gateTerm() }} for human sign-off before publication.
+        </p>
+      </hlm-dialog-header>
+      <form class="knowledge-workspace__stack">
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-id">System ID (kebab-case)</label>
+          <input hlmInput id="kb-sys-id" placeholder="order-fulfillment" [formField]="vm.addSystemForm.systemId" />
+          @for (err of vm.addSystemForm.systemId().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-name">Display name</label>
+          <input hlmInput id="kb-sys-name" placeholder="Order Fulfillment" [formField]="vm.addSystemForm.name" />
+          @for (err of vm.addSystemForm.name().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-owner">Owning team</label>
+          <input hlmInput id="kb-sys-owner" placeholder="Fulfillment Platform" [formField]="vm.addSystemForm.owner" />
+          @for (err of vm.addSystemForm.owner().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-domain">Domain</label>
+          <input hlmInput id="kb-sys-domain" placeholder="Operations" [formField]="vm.addSystemForm.domain" />
+          @for (err of vm.addSystemForm.domain().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-version">Initial version</label>
+          <input hlmInput id="kb-sys-version" [formField]="vm.addSystemForm.version" />
+          @for (err of vm.addSystemForm.version().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-summary">Business summary</label>
+          <textarea hlmTextarea id="kb-sys-summary" rows="3" [formField]="vm.addSystemForm.summary"></textarea>
+          @for (err of vm.addSystemForm.summary().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-sys-sp">SharePoint / Teams folder link (optional)</label>
+          <input
+            hlmInput
+            id="kb-sys-sp"
+            placeholder="https://contoso.sharepoint.com/..."
+            [formField]="vm.addSystemForm.sharePointUrl"
+          />
+        </hlm-field>
+      </form>
+      <hlm-dialog-footer>
+        <button hlmBtn size="sm" variant="outline" type="button" (click)="addSystemDialog.close()">Cancel</button>
+        <button
+          hlmBtn
+          size="sm"
+          type="button"
+          [disabled]="vm.busy()"
+          (click)="vm.submitNewSystem(addSystemDialog.close.bind(addSystemDialog))"
+        >
+          Submit to {{ vm.gateTerm() }}
+        </button>
+      </hlm-dialog-footer>
+    </hlm-dialog-content>
+  </hlm-dialog>
+
+  <hlm-dialog #intentDialog="hlmDialog">
+    <hlm-dialog-content *hlmDialogPortal>
+      <hlm-dialog-header>
+        <h2 hlmDialogTitle>Submit a grounded intent or spec</h2>
+        <p hlmDialogDescription>
+          Paste an intent drafted in Claude from your downloaded Knowledge Base folder to route it to
+          {{ vm.gateTerm() }}.
+        </p>
+      </hlm-dialog-header>
+      <form class="knowledge-workspace__stack">
+        <hlm-field>
+          <label hlmFieldLabel for="kb-intent-title">Intent title</label>
+          <input
+            hlmInput
+            id="kb-intent-title"
+            placeholder="Support multi-currency partial refunds"
+            [formField]="vm.draftIntentForm.title"
+          />
+          @for (err of vm.draftIntentForm.title().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-intent-systems">Target systems</label>
+          <input hlmInput id="kb-intent-systems" [formField]="vm.draftIntentForm.targetSystems" />
+          @for (err of vm.draftIntentForm.targetSystems().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+        <hlm-field>
+          <label hlmFieldLabel for="kb-intent-body">Intent Markdown</label>
+          <textarea
+            hlmTextarea
+            id="kb-intent-body"
+            rows="5"
+            placeholder="Business problem, existing capabilities, and identified gaps..."
+            [formField]="vm.draftIntentForm.bodyMarkdown"
+          ></textarea>
+          @for (err of vm.draftIntentForm.bodyMarkdown().errors(); track err.kind) {
+            <hlm-field-error>{{ err.message }}</hlm-field-error>
+          }
+        </hlm-field>
+      </form>
+      <hlm-dialog-footer>
+        <button hlmBtn size="sm" variant="outline" type="button" (click)="intentDialog.close()">Cancel</button>
+        <button
+          hlmBtn
+          size="sm"
+          type="button"
+          [disabled]="vm.busy()"
+          (click)="vm.submitDraftIntent(intentDialog.close.bind(intentDialog))"
+        >
+          Submit to {{ vm.gateTerm() }}
+        </button>
+      </hlm-dialog-footer>
+    </hlm-dialog-content>
+  </hlm-dialog>
 </section>

@@ -61,7 +61,8 @@ export class KnowledgeWorkspaceViewModel {
   readonly loading = signal(true);
   readonly isLiveHost = signal(false);
   readonly overview = signal<KnowledgeOverviewResponse | null>(null);
-  readonly activeTab = signal<KnowledgeWorkspaceTab>('systems');
+  readonly activeTab = signal<KnowledgeWorkspaceTab>('docs');
+  readonly focusMode = signal(false);
   readonly selectedSystemId = signal<string | null>(null);
   readonly selectedDetail = signal<KnowledgeSystemDetailResponse | null>(null);
   readonly selectedDiff = signal<KnowledgeDiffResponse | null>(null);
@@ -125,11 +126,10 @@ export class KnowledgeWorkspaceViewModel {
     return id ? (this.upstreamProbes()[id] ?? null) : null;
   });
 
+  private readonly moduleMeta = this.brand.moduleMeta('knowledge');
+  readonly moduleLabel = computed(() => this.moduleMeta()?.label ?? 'Knowledge base');
+  readonly moduleIcon = computed(() => this.moduleMeta()?.icon ?? 'icon:book-open');
   readonly systems = computed(() => this.overview()?.systems ?? []);
-  readonly systemsCountLabel = computed(() => {
-    const count = this.systems().length;
-    return `${count} ${count === 1 ? 'system' : 'systems'}`;
-  });
   readonly workspaces = computed(() => this.overview()?.workspaces ?? []);
   readonly articles = computed(() => this.overview()?.articles ?? []);
   readonly landscape = computed(() => this.overview()?.landscape ?? null);
@@ -176,34 +176,6 @@ export class KnowledgeWorkspaceViewModel {
       'Synthesizing cross-system landscape and shared concepts automatically…',
       'Computing SHA-256 checksums so freshness checks stay deterministic…',
       'Assembling the offline index.html viewer for zero-Git browsing…',
-    ]);
-
-    this.nav.setCommandBar([
-      {
-        id: 'download-bundle',
-        label: 'Download Claude bundle',
-        primary: true,
-        disabled: computed(() => this.selectedBundleCount() === 0 || this.busy()),
-        execute: () => {
-          void this.downloadSelectedBundle();
-        },
-      },
-      {
-        id: 'check-upstream',
-        label: 'Check upstream',
-        disabled: this.busy,
-        execute: () => {
-          void this.checkAllUpstream();
-        },
-      },
-      {
-        id: 'refresh-kb',
-        label: 'Refresh',
-        disabled: this.busy,
-        execute: () => {
-          void this.refresh();
-        },
-      },
     ]);
 
     this.bus.on(
@@ -283,6 +255,25 @@ export class KnowledgeWorkspaceViewModel {
   setActiveTab(tab: string): void {
     if (tab === 'systems' || tab === 'docs' || tab === 'explore' || tab === 'articles') {
       this.activeTab.set(tab);
+      if (tab !== 'docs') {
+        this.focusMode.set(false);
+      }
+    }
+  }
+
+  onSystemSelect(systemId: string | null | undefined): void {
+    if (systemId && systemId !== this.selectedSystemId()) {
+      void this.selectSystem(systemId);
+    }
+  }
+
+  toggleFocusMode(): void {
+    this.focusMode.update((v) => !v);
+  }
+
+  exitFocusMode(): void {
+    if (this.focusMode()) {
+      this.focusMode.set(false);
     }
   }
 

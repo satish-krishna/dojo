@@ -1,68 +1,70 @@
-<section class="module-page" [attr.data-dojo-module]="vm.module()?.id ?? null">
-  <nav aria-label="Breadcrumb">
-    <ol class="module-page__crumbs">
-      <li class="module-page__crumb">
-        <a hlmSmall variant="link" routerLink="/">{{ vm.home()?.label }}</a>
-      </li>
-      <li class="module-page__crumb" aria-hidden="true">
-        <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
-      </li>
-      @if (vm.breadcrumbs().length === 0) {
-        <li class="module-page__crumb" aria-current="page">
-          <span hlmSmall>{{ vm.module()?.label ?? 'Not found' }}</span>
-        </li>
-      } @else {
-        <li class="module-page__crumb">
-          <a hlmSmall variant="link" [routerLink]="vm.module()?.path ?? '/'">{{ vm.module()?.label }}</a>
-        </li>
-        @for (crumb of vm.breadcrumbs(); track crumb.label; let isLast = $last) {
-          <li class="module-page__crumb" aria-hidden="true">
-            <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
-          </li>
-          <li class="module-page__crumb" [attr.aria-current]="isLast ? 'page' : null">
-            @if (!isLast && crumb.commands) {
-              <a hlmSmall variant="link" [routerLink]="crumb.commands">{{ crumb.label }}</a>
-            } @else {
-              <span hlmSmall>{{ crumb.label }}</span>
-            }
-          </li>
-        }
-      }
-    </ol>
-  </nav>
-
-  @if (vm.module(); as module) {
-    <header class="module-page__header">
-      <div class="module-page__title">
-        <app-module-icon [icon]="module.icon" size="default" />
-        <div class="module-page__heading">
-          <h1 hlmH1 variant="compact">{{ module.label }}</h1>
-          <p hlmMuted>{{ module.description }}</p>
-        </div>
-      </div>
-
-      @if (vm.commandBar().length > 0) {
-        <div class="module-page__commands" role="toolbar" [attr.aria-label]="module.label + ' actions'">
-          @for (action of vm.commandBar(); track action.id) {
-            <button
-              hlmBtn
-              size="sm"
-              [variant]="action.primary ? 'default' : 'outline'"
-              [disabled]="action.disabled ? action.disabled() : false"
-              (click)="vm.runCommand(action)"
-            >
-              {{ action.label }}
-            </button>
-          }
-        </div>
-      }
-    </header>
-
-    @if (module.id === 'knowledge' && !module.remote) {
+@if (vm.module(); as module) {
+  @if (module.id === 'knowledge' && !module.remote) {
+    <section class="module-page module-page--workspace" [attr.data-dojo-module]="module.id">
       @defer (on immediate) {
         <app-knowledge-workspace />
       }
-    } @else {
+    </section>
+  } @else {
+    <section class="module-page" [attr.data-dojo-module]="module.id">
+      <nav aria-label="Breadcrumb">
+        <ol class="module-page__crumbs">
+          <li class="module-page__crumb">
+            <a hlmSmall variant="link" routerLink="/">{{ vm.home()?.label }}</a>
+          </li>
+          <li class="module-page__crumb" aria-hidden="true">
+            <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+          </li>
+          @if (vm.breadcrumbs().length === 0) {
+            <li class="module-page__crumb" aria-current="page">
+              <span hlmSmall>{{ module.label }}</span>
+            </li>
+          } @else {
+            <li class="module-page__crumb">
+              <a hlmSmall variant="link" [routerLink]="module.path">{{ module.label }}</a>
+            </li>
+            @for (crumb of vm.breadcrumbs(); track crumb.label; let isLast = $last) {
+              <li class="module-page__crumb" aria-hidden="true">
+                <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+              </li>
+              <li class="module-page__crumb" [attr.aria-current]="isLast ? 'page' : null">
+                @if (!isLast && crumb.commands) {
+                  <a hlmSmall variant="link" [routerLink]="crumb.commands">{{ crumb.label }}</a>
+                } @else {
+                  <span hlmSmall>{{ crumb.label }}</span>
+                }
+              </li>
+            }
+          }
+        </ol>
+      </nav>
+
+      <header class="module-page__header">
+        <div class="module-page__title">
+          <app-module-icon [icon]="module.icon" size="default" />
+          <div class="module-page__heading">
+            <h1 hlmH1 variant="compact">{{ module.label }}</h1>
+            <p hlmMuted>{{ module.description }}</p>
+          </div>
+        </div>
+
+        @if (vm.commandBar().length > 0) {
+          <div class="module-page__commands" role="toolbar" [attr.aria-label]="module.label + ' actions'">
+            @for (action of vm.commandBar(); track action.id) {
+              <button
+                hlmBtn
+                size="sm"
+                [variant]="action.primary ? 'default' : 'outline'"
+                [disabled]="action.disabled ? action.disabled() : false"
+                (click)="vm.runCommand(action)"
+              >
+                {{ action.label }}
+              </button>
+            }
+          </div>
+        }
+      </header>
+
       <hlm-card>
         <hlm-card-header>
           <div class="module-page__coming-soon-top">
@@ -103,8 +105,10 @@
           </div>
         </hlm-card-footer>
       </hlm-card>
-    }
-  } @else {
+    </section>
+  }
+} @else {
+  <section class="module-page">
     <hlm-card>
       <hlm-card-header>
         <h1 hlmCardTitle>Nothing here</h1>
@@ -114,5 +118,5 @@
         <a hlmBtn variant="outline" routerLink="/">Back to {{ vm.home()?.label }}</a>
       </hlm-card-footer>
     </hlm-card>
-  }
-</section>
+  </section>
+}
