@@ -99,7 +99,9 @@ import {
   DOJO_EVENT_BUS,
   DOJO_EVENT_TOPICS,
   DOJO_GATED_SAVE,
+  DOJO_MESSAGE_CATEGORIES,
   DOJO_NAV,
+  DOJO_STATUS_MESSAGES,
   createDojoLogger,
   dojoModuleManifestSchema,
   isContractCompatible,
@@ -116,7 +118,19 @@ export const manifest: DojoModuleManifest = dojoModuleManifestSchema.parse({
 
 export function smokeCheck(): boolean {
   void provideModuleHarness({ brand: 'support' });
-  void [DOJO_AUTH, DOJO_BRAND, DOJO_EVENT_BUS, DOJO_EVENT_TOPICS.logRecord, DOJO_GATED_SAVE, DOJO_NAV, createDojoLogger, MODULE_HARNESS, inject];
+  void [
+    DOJO_AUTH,
+    DOJO_BRAND,
+    DOJO_EVENT_BUS,
+    DOJO_EVENT_TOPICS.logRecord,
+    DOJO_GATED_SAVE,
+    DOJO_MESSAGE_CATEGORIES.waiting,
+    DOJO_NAV,
+    DOJO_STATUS_MESSAGES,
+    createDojoLogger,
+    MODULE_HARNESS,
+    inject,
+  ];
   return isContractCompatible(manifest.contractRange, DOJO_CONTRACT_VERSION);
 }
 `,

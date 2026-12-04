@@ -14,13 +14,18 @@
 import type { DojoGateProposal, DojoGateSubmissionResult, DojoUser } from '@satish-krishna/dojo-shell-contract';
 import type {
   KnowledgeDiffResponse,
+  KnowledgeDistributionConfig,
   KnowledgeDraftRequest,
   KnowledgeDraftResponse,
   KnowledgeFreshnessRequest,
   KnowledgeFreshnessResponse,
   KnowledgeOverviewResponse,
+  KnowledgePullResult,
+  KnowledgeRegisterSourceRequest,
   KnowledgeSearchResponse,
   KnowledgeSystemDetailResponse,
+  KnowledgeSystemSummary,
+  KnowledgeUpstreamProbe,
 } from '../knowledge/knowledge.models';
 
 export interface Operations {
@@ -34,6 +39,13 @@ export interface Operations {
   'knowledge.search': { req: { query: string; systems?: readonly string[] }; res: KnowledgeSearchResponse };
   'knowledge.freshness': { req: KnowledgeFreshnessRequest; res: KnowledgeFreshnessResponse };
   'knowledge.draft': { req: KnowledgeDraftRequest; res: KnowledgeDraftResponse };
+  'knowledge.registerSource': { req: KnowledgeRegisterSourceRequest; res: KnowledgeSystemSummary };
+  'knowledge.updateDistribution': {
+    req: KnowledgeDistributionConfig & { readonly systemId: string };
+    res: KnowledgeDistributionConfig;
+  };
+  'knowledge.checkUpstream': { req: { systemId?: string }; res: readonly KnowledgeUpstreamProbe[] };
+  'knowledge.pullUpstream': { req: { systemId: string }; res: KnowledgePullResult };
 }
 
 export type OperationName = keyof Operations;

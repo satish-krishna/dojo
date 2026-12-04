@@ -1,0 +1,45 @@
+@reference "../../styles.css";
+
+.settings-page {
+  @apply grid content-start gap-6 p-6;
+}
+
+.settings-page__crumbs {
+  @apply flex flex-wrap items-center gap-1;
+}
+
+.settings-page__crumb {
+  @apply flex items-center;
+}
+
+.settings-page__header {
+  @apply flex flex-wrap items-start justify-between gap-4;
+}
+
+.settings-page__heading {
+  @apply grid gap-1;
+}
+
+.settings-page__badges {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.settings-page__grid {
+  @apply grid grid-cols-1 gap-6 lg:grid-cols-2;
+}
+
+.settings-page__stack {
+  @apply grid content-start gap-4;
+}
+
+.settings-page__detail {
+  @apply grid gap-1;
+}
+
+.settings-page__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.settings-page__actions {
+  @apply flex flex-wrap items-center gap-2;
+}

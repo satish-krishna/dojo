@@ -67,9 +67,23 @@ jobs:
         working-directory: desktop
         run: npx tauri build
 
+      - name: Package portable desktop archive
+        working-directory: desktop
+        run: node scripts/package-portable.mjs --rid ${{ matrix.rid }} --brand ${{ inputs.brand || 'dojo' }} --skip-frontend --skip-sidecar
+
       - name: Upload desktop installers
         uses: actions/upload-artifact@v4
         with:
           name: dojo-desktop-${{ matrix.rid }}-${{ inputs.brand || 'dojo' }}
           path: ${{ matrix.bundle_glob }}
+          if-no-files-found: error
+
+      - name: Upload portable desktop archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: dojo-desktop-portable-${{ matrix.rid }}-${{ inputs.brand || 'dojo' }}
+          path: |
+            desktop/dist/portable/*.zip
+            desktop/dist/portable/*.tar.gz
+            desktop/dist/portable/*.sha256
           if-no-files-found: error

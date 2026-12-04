@@ -1,0 +1,246 @@
+<section class="settings-page">
+  <nav aria-label="Breadcrumb">
+    <ol class="settings-page__crumbs">
+      <li class="settings-page__crumb">
+        <a hlmSmall variant="link" routerLink="/">{{ vm.home()?.label }}</a>
+      </li>
+      <li class="settings-page__crumb" aria-hidden="true">
+        <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+      </li>
+      <li class="settings-page__crumb" aria-current="page">
+        <span hlmSmall>Settings</span>
+      </li>
+    </ol>
+  </nav>
+
+  <header class="settings-page__header">
+    <div class="settings-page__heading">
+      <h1 hlmH1 variant="compact">Settings</h1>
+      <p hlmMuted>
+        Configure the host or sidecar endpoint and local Knowledge Base folder locations for Claude workspaces and
+        context catalogs.
+      </p>
+    </div>
+    <div class="settings-page__badges">
+      <span hlmBadge variant="outline">{{ vm.modeLabel() }}</span>
+      @if (vm.snapshot()?.isPortable) {
+        <span hlmBadge variant="secondary">Portable mode</span>
+      }
+    </div>
+  </header>
+
+  @if (vm.statusMessage(); as msg) {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="settings-page__inline" role="status" aria-live="polite">
+          <span hlmBadge variant="success">Saved</span>
+          <span hlmSmall>{{ msg }}</span>
+        </div>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.errorMessage(); as err) {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="settings-page__inline" role="alert">
+          <span hlmBadge variant="destructive">Error</span>
+          <span hlmSmall>{{ err }}</span>
+        </div>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  <div class="settings-page__grid">
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>Host &amp; Knowledge Base configuration</h2>
+        <p hlmCardDescription>
+          Leave any field blank to use the default bundled sidecar and folder paths. In desktop mode, saving
+          reconfigures the sidecar immediately.
+        </p>
+      </hlm-card-header>
+      <div hlmCardContent class="settings-page__stack">
+        <hlm-field>
+          <label hlmFieldLabel for="settings-sidecar-url">Sidecar / Host URL</label>
+          <input
+            hlmInput
+            id="settings-sidecar-url"
+            type="url"
+            placeholder="Blank = bundled local sidecar (or e.g. https://console.internal.example)"
+            [formField]="vm.settingsForm.sidecarUrl"
+          />
+          <p hlmFieldDescription>
+            Optional HTTP or HTTPS base URL of an external host. Leave empty to run the bundled local sidecar on an
+            ephemeral loopback port.
+          </p>
+          @if (vm.settingsForm.sidecarUrl().touched() && vm.settingsForm.sidecarUrl().invalid()) {
+            <hlm-field-error>{{ vm.settingsForm.sidecarUrl().errors()[0]?.message }}</hlm-field-error>
+          }
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-workspace-root">Knowledge Base workspace folder</label>
+          <input
+            hlmInput
+            id="settings-workspace-root"
+            type="text"
+            placeholder="Blank = default (Documents/KnowledgeBase or ./data/workspaces in portable mode)"
+            [formField]="vm.settingsForm.knowledgeWorkspaceRoot"
+          />
+          <p hlmFieldDescription>
+            Local directory where downloaded Claude Desktop / Claude Code Knowledge Base bundles are extracted when
+            synced from the desktop app.
+          </p>
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-catalog-dir">Knowledge Base catalog folder</label>
+          <input
+            hlmInput
+            id="settings-catalog-dir"
+            type="text"
+            placeholder="Blank = bundled resources (or path to a synced folder with systems/ and articles/)"
+            [formField]="vm.settingsForm.knowledgeCatalogDir"
+          />
+          <p hlmFieldDescription>
+            Optional local or OneDrive/SharePoint-synced directory containing published system kits
+            (<code hlmCode>systems/</code> and <code hlmCode>articles/</code>) loaded by the local sidecar.
+          </p>
+        </hlm-field>
+
+        <hlm-separator />
+
+        <div class="settings-page__detail">
+          <span hlmSmall>AI assistant launcher</span>
+          <div class="settings-page__actions">
+            @for (preset of vm.assistantPresets; track preset.id) {
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                variant="outline"
+                (click)="vm.applyAssistantPreset(preset)"
+              >
+                {{ preset.name }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-assistant-name">Assistant label</label>
+          <input
+            hlmInput
+            id="settings-assistant-name"
+            type="text"
+            placeholder="Blank = Claude Code"
+            [formField]="vm.settingsForm.assistantName"
+          />
+          <p hlmFieldDescription>Label shown on the launch button inside the Knowledge Base workspace.</p>
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-assistant-cmd">Assistant launch command</label>
+          <input
+            hlmInput
+            id="settings-assistant-cmd"
+            type="text"
+            placeholder='Blank = claude (supports {folder}, e.g. code "{folder}" or wt -d "{folder}" claude)'
+            [formField]="vm.settingsForm.assistantLaunchCommand"
+          />
+          <p hlmFieldDescription>
+            Command executed in the synced Knowledge Base folder when launching your assistant from the desktop app.
+            Use <code hlmCode>&#123;folder&#125;</code> to insert the folder path as an argument.
+          </p>
+        </hlm-field>
+
+        @if (vm.testResult(); as probe) {
+          <hlm-separator />
+          <div class="settings-page__inline" role="status" aria-live="polite">
+            <span hlmBadge [variant]="probe.reachable ? 'success' : 'warning'">
+              {{ probe.reachable ? 'Reachable' : 'Unreachable' }}
+            </span>
+            <span hlmSmall>{{ probe.detail }}</span>
+          </div>
+        }
+      </div>
+      <hlm-card-footer>
+        <div class="settings-page__actions">
+          <button hlmBtn size="sm" [disabled]="vm.busy() || vm.settingsForm().invalid()" (click)="vm.save()">
+            Save &amp; apply
+          </button>
+          <button
+            hlmBtn
+            size="sm"
+            variant="outline"
+            [disabled]="!vm.canTestConnection()"
+            (click)="vm.testConnection()"
+          >
+            Test connection
+          </button>
+          <button hlmBtn size="sm" variant="ghost" [disabled]="vm.busy()" (click)="vm.resetToDefaults()">
+            Reset to defaults
+          </button>
+        </div>
+      </hlm-card-footer>
+    </hlm-card>
+
+    @if (vm.snapshot(); as snap) {
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>Active runtime paths</h2>
+          <p hlmCardDescription>
+            Effective values currently in use by this session. Relative paths in portable mode resolve from the
+            portable application folder.
+          </p>
+        </hlm-card-header>
+        <div hlmCardContent class="settings-page__stack">
+          <div class="settings-page__detail">
+            <span hlmMuted>Active endpoint</span>
+            <code hlmCode>{{ snap.activeSidecarUrl }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>Effective workspace folder</span>
+            <code hlmCode>{{ snap.effectiveWorkspaceRoot }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>Effective catalog folder</span>
+            <code hlmCode>{{ snap.effectiveCatalogDir }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>AI assistant launcher ({{ snap.effectiveAssistantName }})</span>
+            <code hlmCode>{{ snap.effectiveAssistantCommand }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>Settings storage</span>
+            <code hlmCode>{{ snap.settingsFilePath }}</code>
+          </div>
+        </div>
+        @if (snap.isDesktop) {
+          <hlm-card-footer>
+            <div class="settings-page__actions">
+              <button hlmBtn size="sm" variant="outline" [disabled]="vm.busy()" (click)="vm.openWorkspaceFolder()">
+                Open workspace folder
+              </button>
+              <button hlmBtn size="sm" variant="ghost" [disabled]="vm.busy()" (click)="vm.load()">
+                Refresh
+              </button>
+            </div>
+          </hlm-card-footer>
+        } @else {
+          <hlm-card-footer>
+            <p hlmMuted>
+              Running in a web browser. Local sidecar restart, catalog folder loading, and direct folder sync activate
+              automatically in the desktop package.
+            </p>
+          </hlm-card-footer>
+        }
+      </hlm-card>
+    }
+  </div>
+</section>

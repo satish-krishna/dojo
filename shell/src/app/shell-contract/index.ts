@@ -10,3 +10,4 @@ export {
 } from './shell-event-relay.service';
 export { ShellGatedSaveService } from './shell-gated-save.service';
 export { ShellNavService } from './shell-nav.service';
+export { ShellStatusMessagesService } from './shell-status-messages.service';

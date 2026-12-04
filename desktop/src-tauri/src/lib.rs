@@ -4,14 +4,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, RunEvent, State};
 use urlencoding::encode;
 
-use crate::sidecar::{extract_zip_safely, slugify, spawn_sidecar, SidecarState};
+use crate::sidecar::{
+    extract_zip_safely, parse_launch_command, slugify, spawn_sidecar, validate_settings, DesktopSettings,
+    DesktopSettingsSnapshot, SidecarState, SidecarTestResult,
+};
 
 async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> {
-    let url = format!("{}{}", state.base_url, path);
+    let url = format!("{}{}", state.base_url(), path);
     let resp = state
         .client
         .get(&url)
@@ -33,7 +37,7 @@ async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> 
 }
 
 async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
-    let url = format!("{}{}", state.base_url, path);
+    let url = format!("{}{}", state.base_url(), path);
     let resp = state
         .client
         .post(&url)
@@ -53,6 +57,29 @@ async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<V
         return Ok(Value::Null);
     }
     serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar POST {path}: {e}"))
+}
+
+async fn forward_put(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
+    let url = format!("{}{}", state.base_url(), path);
+    let resp = state
+        .client
+        .put(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Sidecar PUT {path} failed: {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read sidecar response for {path}: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("Sidecar PUT {path} returned {status}: {text}"));
+    }
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar PUT {path}: {e}"))
 }
 
 fn body_as_json(request: Request<'_>) -> Result<Value, String> {
@@ -171,11 +198,121 @@ async fn knowledge_draft(request: Request<'_>, state: State<'_, SidecarState>) -
     forward_post(&state, "/api/modules/knowledge/drafts", body).await
 }
 
+#[tauri::command]
+async fn knowledge_register_source(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, "/api/modules/knowledge/sources", body).await
+}
+
+#[tauri::command]
+async fn knowledge_update_distribution(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    let system_id = body
+        .get("systemId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "systemId is required".to_string())?;
+    let path = format!("/api/modules/knowledge/systems/{}/distribution", encode(system_id.trim()));
+    forward_put(&state, &path, body).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_check_upstream(
+    system_id: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = match system_id.filter(|s| !s.trim().is_empty()) {
+        Some(id) => format!("/api/modules/knowledge/check-upstream?systemId={}", encode(id.trim())),
+        None => "/api/modules/knowledge/check-upstream".to_string(),
+    };
+    forward_post(&state, &path, json!({})).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_pull_upstream(
+    system_id: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("/api/modules/knowledge/systems/{}/pull-upstream", encode(&system_id));
+    forward_post(&state, &path, json!({})).await
+}
+
+// --- Desktop settings commands (sidecar URL & Knowledge Base folder configuration) ---
+
+#[tauri::command]
+fn desktop_get_settings(state: State<'_, SidecarState>) -> DesktopSettingsSnapshot {
+    state.snapshot()
+}
+
+#[tauri::command]
+fn desktop_save_settings(
+    settings: DesktopSettings,
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<DesktopSettingsSnapshot, String> {
+    state.apply_settings(&app, settings)
+}
+
+#[tauri::command]
+fn desktop_reset_settings(
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<DesktopSettingsSnapshot, String> {
+    state.apply_settings(&app, DesktopSettings::default())
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn desktop_test_sidecar(
+    url: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<SidecarTestResult, String> {
+    let candidate = match url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        Some(custom) => {
+            let validated = validate_settings(&DesktopSettings {
+                sidecar_url: custom,
+                ..Default::default()
+            })?;
+            validated.sidecar_url
+        }
+        None => state.base_url(),
+    };
+
+    let health_url = format!("{candidate}/healthz");
+    match state
+        .client
+        .get(&health_url)
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+    {
+        Ok(resp) => {
+            let status = resp.status();
+            let reachable = status.is_success();
+            Ok(SidecarTestResult {
+                reachable,
+                url: candidate,
+                status_code: Some(status.as_u16()),
+                detail: if reachable {
+                    format!("Healthy ({status}) at {health_url}")
+                } else {
+                    format!("Endpoint responded with {status} at {health_url}")
+                },
+            })
+        }
+        Err(err) => Ok(SidecarTestResult {
+            reachable: false,
+            url: candidate,
+            status_code: None,
+            detail: format!("Could not reach {health_url}: {err}"),
+        }),
+    }
+}
+
 // --- Desktop-native Knowledge Base commands (direct local folder sync for Claude Desktop / Code) ---
 
 #[tauri::command]
 fn knowledge_sidecar_url(state: State<'_, SidecarState>) -> String {
-    state.base_url.clone()
+    state.base_url()
 }
 
 #[derive(Deserialize)]
@@ -198,10 +335,9 @@ struct SyncWorkspaceResult {
 #[tauri::command]
 async fn knowledge_sync_workspace(
     args: SyncWorkspaceArgs,
-    app: AppHandle,
     state: State<'_, SidecarState>,
 ) -> Result<SyncWorkspaceResult, String> {
-    let url = format!("{}/api/modules/knowledge/bundles/download", state.base_url);
+    let url = format!("{}/api/modules/knowledge/bundles/download", state.base_url());
     let resp = state
         .client
         .post(&url)
@@ -225,14 +361,7 @@ async fn knowledge_sync_workspace(
 
     let target_path = match args.target_dir.filter(|s| !s.trim().is_empty()) {
         Some(custom) => PathBuf::from(custom),
-        None => {
-            let base = app
-                .path()
-                .document_dir()
-                .or_else(|_| app.path().app_data_dir())
-                .map_err(|e| format!("Could not resolve user Documents directory: {e}"))?;
-            base.join("KnowledgeBase").join(slugify(&args.workspace_name))
-        }
+        None => state.effective_workspace_root().join(slugify(&args.workspace_name)),
     };
 
     let file_count = extract_zip_safely(&bytes, &target_path)?;
@@ -285,6 +414,44 @@ fn knowledge_open_folder(target_dir: String) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LaunchAssistantResult {
+    assistant_name: String,
+    command: String,
+    target_dir: String,
+}
+
+#[tauri::command(rename_all = "camelCase")]
+fn knowledge_launch_assistant(
+    target_dir: String,
+    command_override: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<LaunchAssistantResult, String> {
+    let path = PathBuf::from(&target_dir);
+    if !path.exists() {
+        return Err(format!("Knowledge Base folder does not exist: {}", path.display()));
+    }
+    let (assistant_name, default_cmd) = state.effective_assistant();
+    let template = command_override
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_cmd);
+
+    let (program, args) = parse_launch_command(&template, &path)?;
+    std::process::Command::new(&program)
+        .args(&args)
+        .current_dir(&path)
+        .spawn()
+        .map_err(|e| format!("Failed to launch {assistant_name} using '{template}' in {}: {e}", path.display()))?;
+
+    Ok(LaunchAssistantResult {
+        assistant_name,
+        command: template,
+        target_dir: path.to_string_lossy().to_string(),
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -305,10 +472,19 @@ pub fn run() {
             knowledge_search,
             knowledge_freshness,
             knowledge_draft,
+            knowledge_register_source,
+            knowledge_update_distribution,
+            knowledge_check_upstream,
+            knowledge_pull_upstream,
+            desktop_get_settings,
+            desktop_save_settings,
+            desktop_reset_settings,
+            desktop_test_sidecar,
             knowledge_sidecar_url,
             knowledge_sync_workspace,
             knowledge_check_local_dir,
             knowledge_open_folder,
+            knowledge_launch_assistant,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Tauri desktop application");

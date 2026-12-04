@@ -61,6 +61,25 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
   },
   'knowledge.freshness': { method: 'POST', path: () => 'api/modules/knowledge/freshness', hasBody: true },
   'knowledge.draft': { method: 'POST', path: () => 'api/modules/knowledge/drafts', hasBody: true },
+  'knowledge.registerSource': { method: 'POST', path: () => 'api/modules/knowledge/sources', hasBody: true },
+  'knowledge.updateDistribution': {
+    method: 'PUT',
+    path: (req) => `api/modules/knowledge/systems/${encodeURIComponent(req.systemId)}/distribution`,
+    hasBody: true,
+  },
+  'knowledge.checkUpstream': {
+    method: 'POST',
+    path: (req) =>
+      req.systemId
+        ? `api/modules/knowledge/check-upstream?systemId=${encodeURIComponent(req.systemId)}`
+        : 'api/modules/knowledge/check-upstream',
+    hasBody: false,
+  },
+  'knowledge.pullUpstream': {
+    method: 'POST',
+    path: (req) => `api/modules/knowledge/systems/${encodeURIComponent(req.systemId)}/pull-upstream`,
+    hasBody: false,
+  },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -75,4 +94,8 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'knowledge.search': 'knowledge_search',
   'knowledge.freshness': 'knowledge_freshness',
   'knowledge.draft': 'knowledge_draft',
+  'knowledge.registerSource': 'knowledge_register_source',
+  'knowledge.updateDistribution': 'knowledge_update_distribution',
+  'knowledge.checkUpstream': 'knowledge_check_upstream',
+  'knowledge.pullUpstream': 'knowledge_pull_upstream',
 };

@@ -15,13 +15,14 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
-- [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, and packaging alternatives (including .NET MAUI).
+- [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
+- [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
 - [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, and MVP Gate/audit API).
-- [desktop/README.md](desktop/README.md): the Tauri v2 desktop wrapper over `shell/` bundled with a self-contained `.NET 10` `Dojo.Host` sidecar and native local Claude workspace sync.
+- [desktop/README.md](desktop/README.md): the Tauri v2 desktop wrapper over `shell/` bundled with a self-contained `.NET 10` `Dojo.Host` sidecar, portable packaging script, and native local Claude workspace sync.
 - [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
-- [AGENTS.md](AGENTS.md): repository layout, rules, and verification commands for coding agents and contributors.
+- [AGENTS.md](AGENTS.md): repository layout, standing rules (including progressive-disclosure module docs for humans and agents), and verification commands.
 
 ## White-labelling is a first-class requirement
 
@@ -31,7 +32,7 @@ Dojo comes in two flavors that are the same system: an **engineering Dojo** that
 
 ## Screenshots
 
-The same compiled `shell/` bundle rendered under two deployment configurations—the default engineering brand (`shell/deployments/dojo/`, dark theme) and the sample customer support brand (`shell/deployments/support-example/`, light theme)—plus the topbar notifications flyout backed by `DOJO_EVENT_BUS` and the `/activity` User activity view backed by the in-process OpenTelemetry logger.
+This section highlights the key screens of the same compiled `shell/` bundle across brands and modules; follow each linked module guide for deeper architecture, workflows, contracts, and additional screenshots.
 
 ### Default brand — Dojo (Engineering flavor, dark theme)
 
@@ -49,17 +50,34 @@ The same compiled `shell/` bundle rendered under two deployment configurations�
 
 ![User activity route showing in-session OpenTelemetry log entries with severity and category filters](docs/assets/shell-user-activity.png)
 
+### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
+
+![Knowledge Base module in the default dark brand showing multiple systems, update-available banner, capabilities, known gaps, and UI screenshots](docs/assets/knowledge-dojo-dark.png)
+
+![Same Knowledge Base module build rendered under the sample Harbor Support Desk light brand](docs/assets/knowledge-support-light.png)
+
+![Knowledge Base cross-system search results and auto-synthesized system integration landscape](docs/assets/knowledge-cross-system.png)
+
+![Knowledge Base freshness check dialog comparing a downloaded workspace-manifest.json against latest approved versions](docs/assets/knowledge-freshness-dialog.png)
+
+### Settings (`/settings`) and Coming Soon frames — [full specification](docs/desktop-and-settings.md)
+
+![Settings route for configuring the sidecar or host URL, Knowledge Base workspace folder, and catalog folder](docs/assets/shell-settings.png)
+
+![Coming Soon view rendered for an upcoming sidebar module with the shared rotating status ticker and quick links](docs/assets/shell-coming-soon.png)
+
 ## Stack
 
 - **Backend (`host/`):** `.NET 10` (Dojo host BFF, startup brand validator, YARP reverse proxy, SSE event relay, MVP Gate and audit API), with sign-in through Keycloak OIDC.
 - **Frontend (`shell/`):** Angular 22, a web-first shell with `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, SpartanNG primitives, signals, and `jig`'s HTTP/IPC contract layer.
+- **Desktop (`desktop/`):** Tauri v2 native wrapper with embedded Angular build, self-contained `.NET 10` sidecar, `/settings` runtime configuration, and zero-install portable packaging (`npm run build:portable`).
 - **Runner:** a headless service that starts a fresh, isolated agent session per unit of work.
 
 ## Status
 
-- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
-- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`) with Claude-ready ZIP bundling, freshness tracking, screenshot serving, and auto-synthesized cross-system landscapes.
-- **Built (`knowledge/` & `desktop/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, clearly marked fictional sample fixtures, and the Tauri v2 desktop wrapper (`desktop/`) bundled with a self-contained `.NET 10` sidecar.
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, the `/settings` sidecar and Knowledge Base folder configuration screen, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
+- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`) with configurable `CatalogPath`, Claude-ready ZIP bundling, freshness tracking, screenshot serving, and auto-synthesized cross-system landscapes.
+- **Built (`knowledge/` & `desktop/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, clearly marked fictional sample fixtures, and the Tauri v2 desktop wrapper (`desktop/`) bundled with a self-contained `.NET 10` sidecar, live runtime settings, and zero-install portable packaging (`desktop/scripts/package-portable.mjs`).
 - **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module, the headless runner service, and full Shokunin workflow integration.
 
 ## Conventions

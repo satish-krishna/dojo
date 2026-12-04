@@ -18,6 +18,9 @@ export class ModulePageViewModel {
   private readonly moduleId = toSignal(inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('module'))));
 
   readonly home = computed(() => this.brandService.navigation().find((module) => module.id === 'home') ?? null);
+  readonly knowledgeModule = computed(
+    () => this.brandService.navigation().find((module) => module.id === 'knowledge') ?? null,
+  );
   readonly module = computed(
     () => this.brandService.navigation().find((module) => module.id !== 'home' && module.id === this.moduleId()) ?? null,
   );

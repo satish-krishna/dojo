@@ -1,0 +1,64 @@
+name: knowledge-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing or new GitHub release tag to attach dojo-knowledge-workspace.zip to (leave empty to upload workflow artifact only)'
+        required: false
+        default: ''
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-dojo-kit:
+    name: Build & publish Dojo Knowledge Base kit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Knowledge Base engine & kit validation tests
+        run: node --test knowledge/mcp/kit-engine.test.mjs
+
+      - name: Build portable Dojo Knowledge Base ZIP
+        run: node knowledge/scripts/build-dojo-kit.mjs --out knowledge/dist
+
+      - name: Upload Knowledge Base workspace artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dojo-knowledge-workspace
+          path: |
+            knowledge/dist/dojo-knowledge-workspace.zip
+            knowledge/dist/dojo-knowledge-workspace.zip.sha256
+            knowledge/dist/dojo-latest.json
+          if-no-files-found: error
+
+      - name: Attach Dojo Knowledge Base ZIP to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            gh release upload "$TARGET_TAG" \
+              knowledge/dist/dojo-knowledge-workspace.zip \
+              knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
+              knowledge/dist/dojo-latest.json \
+              --clobber
+          else
+            gh release create "$TARGET_TAG" \
+              knowledge/dist/dojo-knowledge-workspace.zip \
+              knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
+              knowledge/dist/dojo-latest.json \
+              --title "Dojo $TARGET_TAG" \
+              --notes "Includes the validated portable Dojo Platform Knowledge Base workspace (dojo-knowledge-workspace.zip) and dojo-latest.json pointer ready for Claude Desktop and Claude Code."
+          fi

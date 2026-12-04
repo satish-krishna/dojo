@@ -1,0 +1,21 @@
+@reference "../../../styles.css";
+
+.status-ticker {
+  @apply grid gap-3;
+}
+
+.status-ticker__top {
+  @apply flex flex-wrap items-baseline justify-between gap-2;
+}
+
+.status-ticker__bar-row {
+  @apply grid grid-cols-1 items-center gap-3 sm:grid-cols-[1fr_auto];
+}
+
+.status-ticker__progress {
+  @apply min-w-0;
+}
+
+.status-ticker__controls {
+  @apply flex flex-wrap items-center gap-2;
+}

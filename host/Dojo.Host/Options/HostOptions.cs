@@ -27,11 +27,33 @@ public sealed class DojoHostOptions
 
 public sealed class KnowledgeOptions
 {
-    /// <summary>Optional path to clearly marked sample fixtures (leave empty in production).</summary>
+    /// <summary>Optional path to a local or synced Knowledge Base catalog folder (systems/ and articles/).</summary>
+    public string? CatalogPath { get; set; }
+
+    /// <summary>Optional path to clearly marked sample fixtures (used when CatalogPath is unset; leave empty in production).</summary>
     public string? SampleFixturesPath { get; set; } = "../../knowledge/samples";
 
     /// <summary>Path to Knowledge Base templates and consumer skills bundled into downloaded workspaces.</summary>
     public string? TemplatesRootPath { get; set; } = "../../knowledge";
+
+    /// <summary>Optional writable JSON file persisting runtime-added KB systems and distribution overrides.</summary>
+    public string? RegistryPath { get; set; }
+
+    /// <summary>Optional writable directory where pulled upstream KB packages are extracted and cached.</summary>
+    public string? CachePath { get; set; }
+
+    /// <summary>Optional base URL override for GitHub API calls (defaults to https://api.github.com; useful for GHES or tests).</summary>
+    public string? GitHubApiBaseUrl { get; set; }
+
+    /// <summary>Server-side named authentication profiles referenced by authProfileRef (never exposed to browser clients).</summary>
+    public Dictionary<string, KnowledgeAuthProfileOptions> AuthProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class KnowledgeAuthProfileOptions
+{
+    public string? Token { get; set; }
+    public string? Username { get; set; }
+    public string? Scheme { get; set; }
 }
 
 public sealed class AuthOptions

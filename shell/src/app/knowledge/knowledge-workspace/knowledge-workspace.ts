@@ -5,15 +5,19 @@ import {
   lucideAlertTriangle,
   lucideBookOpen,
   lucideCheckCircle2,
+  lucideCloudDownload,
   lucideDownload,
   lucideExternalLink,
   lucideFileCheck,
   lucideFilePlus,
   lucideImage,
   lucideLayers,
+  lucideLink2,
   lucidePlus,
+  lucideRefreshCw,
   lucideSearch,
   lucideSparkles,
+  lucideTerminal,
 } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -38,16 +42,19 @@ import {
 import { HlmField, HlmFieldError, HlmFieldLabel } from '@spartan-ng/helm/field';
 import { HlmIcon } from '@spartan-ng/helm/icon';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } from '@spartan-ng/helm/table';
 import { HlmTabs, HlmTabsContent, HlmTabsList, HlmTabsTrigger } from '@spartan-ng/helm/tabs';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmH3, HlmMuted, HlmP, HlmSmall } from '@spartan-ng/helm/typography';
+import { StatusTicker } from '../../shared/status-ticker';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 
 /**
  * Multi-system Knowledge Base module UI: browse systems, capabilities, known gaps, captured UI screenshots,
- * auto-synthesized cross-system landscape, KB articles, freshness updates, and Claude-ready bundle downloads.
+ * auto-synthesized cross-system landscape, KB articles, distribution sources, freshness updates,
+ * configurable AI assistant launch, and Claude-ready bundle downloads.
  */
 @Component({
   selector: 'app-knowledge-workspace',
@@ -75,6 +82,7 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmFieldLabel,
     HlmIcon,
     HlmInput,
+    HlmSelectImports,
     HlmSeparator,
     HlmTable,
     HlmTableContainer,
@@ -93,6 +101,7 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmMuted,
     HlmP,
     HlmSmall,
+    StatusTicker,
   ],
   providers: [
     KnowledgeWorkspaceViewModel,
@@ -100,15 +109,19 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
       lucideAlertTriangle,
       lucideBookOpen,
       lucideCheckCircle2,
+      lucideCloudDownload,
       lucideDownload,
       lucideExternalLink,
       lucideFileCheck,
       lucideFilePlus,
       lucideImage,
       lucideLayers,
+      lucideLink2,
       lucidePlus,
+      lucideRefreshCw,
       lucideSearch,
       lucideSparkles,
+      lucideTerminal,
     }),
   ],
   templateUrl: './knowledge-workspace.html',

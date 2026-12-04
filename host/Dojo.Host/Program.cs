@@ -37,6 +37,12 @@ builder.Services.AddSingleton<ValidatedDeployment>(sp =>
 });
 builder.Services.AddSingleton<EventRelayHub>();
 builder.Services.AddSingleton<GateService>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, ConfluenceAttachmentDistributionProvider>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharePointLinkDistributionProvider>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, HttpIndexDistributionProvider>();
+builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
@@ -290,6 +296,37 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
         return error is not null
             ? Results.Problem(title: error, statusCode: 400)
             : Results.Created($"/api/modules/knowledge/drafts/{draft!.DraftRef}", draft);
+    });
+
+    kb.MapPost("/sources", (KnowledgeRegisterSourceRequest request, KnowledgeService svc) =>
+    {
+        var (summary, error) = svc.RegisterRuntimeSource(request);
+        return error is not null
+            ? Results.Problem(title: error, statusCode: 400)
+            : Results.Created($"/api/modules/knowledge/systems/{summary!.SystemId}", summary);
+    });
+
+    kb.MapPut("/systems/{systemId}/distribution", (string systemId, KnowledgeDistributionConfig config, KnowledgeService svc) =>
+    {
+        var (updated, error) = svc.UpdateSystemDistribution(systemId, config);
+        return error is not null
+            ? Results.Problem(title: error, statusCode: 400)
+            : Results.Ok(updated);
+    });
+
+    kb.MapPost("/check-upstream", async (string? systemId, KnowledgeService svc, CancellationToken ct) =>
+    {
+        if (!string.IsNullOrWhiteSpace(systemId))
+            return Results.Ok(new[] { await svc.CheckUpstreamAsync(systemId.Trim(), ct) });
+        return Results.Ok(await svc.CheckAllUpstreamAsync(ct));
+    });
+
+    kb.MapPost("/systems/{systemId}/pull-upstream", async (string systemId, KnowledgeService svc, CancellationToken ct) =>
+    {
+        var (result, error) = await svc.PullUpstreamAsync(systemId, ct);
+        return error is not null
+            ? Results.Problem(title: error, statusCode: 400)
+            : Results.Ok(result);
     });
 
     kb.MapPost("/internal/effects/execute", (GateEffectCallbackPayload payload, KnowledgeService svc) =>

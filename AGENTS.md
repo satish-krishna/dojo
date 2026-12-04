@@ -8,7 +8,7 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 - `host/` is the `.NET 10` Dojo host (`Dojo.Host` and `Dojo.Host.Tests`): startup brand and module validator (with WCAG AA contrast math), Keycloak OIDC BFF seam (`/api/auth/me`), dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API (`/api/gate/submissions`). Its `dotnet` commands run from `host/`.
 - `knowledge/` holds the portable Knowledge Base kit standard: JSON schemas (`schemas/`), engineer extractor and consumer Claude skills (`skills/`), zero-dependency publisher and reader MCP servers plus deterministic validator/synthesizer (`mcp/`), and clearly marked fictional sample fixtures (`samples/`).
 - `desktop/` holds the Tauri v2 desktop wrapper (`src-tauri/`) over `shell/` with a self-contained `.NET 10` `Dojo.Host` sidecar (`scripts/prepare-sidecar.mjs`), forwarding all `jig` `COMMANDS` over loopback HTTP and adding native local Claude workspace folder sync.
-- `docs/` holds the concept, UI shell, white-labelling, external module, and Knowledge Base specifications.
+- `docs/` holds the concept, UI shell, white-labelling, external module, Knowledge Base, and desktop/settings specifications (plus captured screenshots under `docs/assets/`).
 - `.github/` holds CI workflows (`ci.yml`, `desktop.yml`, `pr-conventions.yml`) and the Conventional Commits / branch naming checker (`.github/scripts/check-conventions.mjs`).
 
 ## Rules
@@ -16,6 +16,8 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 - No domain data in this repository: no context, domain knowledge, real catalog entries, business workflow definitions, or audit records. Samples and fixtures must be clearly marked as such (for example `shell/deployments/support-example/` and `knowledge/samples/`).
 - White-labelling is a first-class requirement: never write a product name, color, font, logo, seal, or icon choice into code, templates, stylesheets, API responses, or outbound messages. Read them from brand tokens (`docs/white-labelling.md`, `shell/src/app/brand/brand.schema.ts`).
 - No flavor-specific code paths. Engineering and domain flavors differ by data (`modules.json`, catalog, domain knowledge) and brand (`brand.json`) only.
+- Module documentation and progressive disclosure (standing rule): every new module or major shell capability must add its own dedicated specification under `docs/<module>.md` with captured UI screenshots under `docs/assets/`, and link it from the root `README.md` using progressive disclosure (concise overview and representative screenshot in `README.md`; detailed architecture, contracts, workflows, and full screenshot walkthroughs inside `docs/<module>.md`).
+- Use module documentation as agent context: before modifying, extending, or debugging any module or shell feature, read `README.md` for the top-level index and load the matching `docs/<module>.md` document as progressive context on demand so decisions stay aligned with the documented design and contracts.
 - Stack: `.NET 10` backend (`host/`), Angular 22 frontend (`shell/`), Tauri v2 desktop wrapper (`desktop/`).
 - Markdown has no hard wraps: one line per paragraph. Diagrams are Mermaid, never ASCII art.
 - Every change goes on a `<type>/<kebab-case>` branch and through a pull request with Conventional Commits (`CONTRIBUTING.md`); never push directly to `main`.
