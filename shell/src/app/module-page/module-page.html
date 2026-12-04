@@ -1,4 +1,4 @@
-<section class="module-page">
+<section class="module-page" [attr.data-dojo-module]="vm.module()?.id ?? null">
   <nav aria-label="Breadcrumb">
     <ol class="module-page__crumbs">
       <li class="module-page__crumb">
@@ -7,25 +7,71 @@
       <li class="module-page__crumb" aria-hidden="true">
         <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
       </li>
-      <li class="module-page__crumb" aria-current="page">
-        <span hlmSmall>{{ vm.module()?.label ?? 'Not found' }}</span>
-      </li>
+      @if (vm.breadcrumbs().length === 0) {
+        <li class="module-page__crumb" aria-current="page">
+          <span hlmSmall>{{ vm.module()?.label ?? 'Not found' }}</span>
+        </li>
+      } @else {
+        <li class="module-page__crumb">
+          <a hlmSmall variant="link" [routerLink]="vm.module()?.path ?? '/'">{{ vm.module()?.label }}</a>
+        </li>
+        @for (crumb of vm.breadcrumbs(); track crumb.label; let isLast = $last) {
+          <li class="module-page__crumb" aria-hidden="true">
+            <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+          </li>
+          <li class="module-page__crumb" [attr.aria-current]="isLast ? 'page' : null">
+            @if (!isLast && crumb.commands) {
+              <a hlmSmall variant="link" [routerLink]="crumb.commands">{{ crumb.label }}</a>
+            } @else {
+              <span hlmSmall>{{ crumb.label }}</span>
+            }
+          </li>
+        }
+      }
     </ol>
   </nav>
 
   @if (vm.module(); as module) {
     <header class="module-page__header">
-      <app-module-icon [icon]="module.icon" size="default" />
-      <div class="module-page__heading">
-        <h1 hlmH1 variant="compact">{{ module.label }}</h1>
-        <p hlmMuted>{{ module.description }}</p>
+      <div class="module-page__title">
+        <app-module-icon [icon]="module.icon" size="default" />
+        <div class="module-page__heading">
+          <h1 hlmH1 variant="compact">{{ module.label }}</h1>
+          <p hlmMuted>{{ module.description }}</p>
+        </div>
       </div>
+
+      @if (vm.commandBar().length > 0) {
+        <div class="module-page__commands" role="toolbar" [attr.aria-label]="module.label + ' actions'">
+          @for (action of vm.commandBar(); track action.id) {
+            <button
+              hlmBtn
+              size="sm"
+              [variant]="action.primary ? 'default' : 'outline'"
+              [disabled]="action.disabled ? action.disabled() : false"
+              (click)="vm.runCommand(action)"
+            >
+              {{ action.label }}
+            </button>
+          }
+        </div>
+      }
     </header>
 
     <hlm-card>
       <hlm-card-header>
         <h2 hlmCardTitle>{{ module.label }} is not plugged in yet</h2>
-        <p hlmCardDescription>The shell is ready for it: the menu entry, the breadcrumbs, the brand and this frame. The module's own screens load here once it is plugged in.</p>
+        @if (module.remote; as remote) {
+          <p hlmCardDescription>
+            Configured for federated remote {{ remote.remoteEntry }}. Native Federation host wiring will mount its
+            routes in this frame.
+          </p>
+        } @else {
+          <p hlmCardDescription>
+            The shell is ready for it: the menu entry, the breadcrumbs, the command bar, the brand and this frame. The
+            module's own screens load here once it is plugged in.
+          </p>
+        }
       </hlm-card-header>
     </hlm-card>
   } @else {

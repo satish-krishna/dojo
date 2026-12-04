@@ -6,7 +6,16 @@ import { deploymentFolder } from '../contracts/registry';
 import { DeploymentOperations } from '../operations/deployment.operations';
 import type { AppError } from '../transport';
 import { brandCss } from './brand-css';
-import { brandSchema, moduleListSchema, type Brand, type GroupId, type ModuleId, type ModuleList } from './brand.schema';
+import {
+  brandSchema,
+  moduleListSchema,
+  validateDeploymentCrossFile,
+  type Brand,
+  type GroupId,
+  type ModuleId,
+  type ModuleList,
+  type RemoteModuleConfig,
+} from './brand.schema';
 
 /** One entry of the side menu: a module the deployment switched on, named and drawn the way its brand says. */
 export interface ShellModule {
@@ -15,6 +24,7 @@ export interface ShellModule {
   description: string;
   icon: string;
   path: string;
+  remote?: RemoteModuleConfig;
 }
 
 /** One group of the side menu. */
@@ -53,14 +63,20 @@ export class BrandService {
   readonly menu = computed<ShellGroup[]>(() => {
     const state = this.loaded();
     if (!state) return [];
+    const remotes = state.modules.remotes ?? {};
     return state.modules.groups.map((group) => ({
       id: group.id,
       label: state.brand.groups[group.id].label,
-      modules: group.modules.map((id) => ({
-        id,
-        ...state.brand.modules[id],
-        path: id === 'home' ? '/' : `/${id}`,
-      })),
+      modules: group.modules.map((id) => {
+        const meta = state.brand.modules[id];
+        const remote = remotes[id];
+        return {
+          id,
+          ...meta,
+          path: id === 'home' ? '/' : `/${id}`,
+          ...(remote ? { remote } : {}),
+        };
+      }),
     }));
   });
 
@@ -81,6 +97,10 @@ export class BrandService {
         this.valid(folder + 'brand.json', this.deployment.brand(preview), brandSchema),
         this.valid(folder + 'modules.json', this.deployment.modules(preview), moduleListSchema),
       ]);
+      const crossIssues = validateDeploymentCrossFile(brand, modules);
+      if (crossIssues.length > 0) {
+        throw new BrandLoadError({ source: folder + 'brand.json', issues: crossIssues });
+      }
       this.apply(brand, folder);
       this.loaded.set({ brand, modules, folder });
     } catch (error) {

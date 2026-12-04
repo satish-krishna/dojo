@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brandCss } from '../src/app/brand/brand-css';
-import { brandSchema, moduleListSchema } from '../src/app/brand/brand.schema';
+import { brandSchema, moduleListSchema, validateDeploymentCrossFile } from '../src/app/brand/brand.schema';
 
 const ROOT = join(__dirname, '..');
 const DEPLOYMENTS = join(ROOT, 'deployments');
@@ -43,6 +43,12 @@ describe('check:brand', () => {
 
     it('has a valid modules.json', () => {
       expect(issues(moduleListSchema.safeParse(readJson(join(folder, 'modules.json'))))).toEqual([]);
+    });
+
+    it('brands every module enabled in modules.json', () => {
+      const brand = brandSchema.parse(readJson(join(folder, 'brand.json')));
+      const modules = moduleListSchema.parse(readJson(join(folder, 'modules.json')));
+      expect(validateDeploymentCrossFile(brand, modules)).toEqual([]);
     });
 
     it('ships every asset it names', () => {
