@@ -7,7 +7,7 @@ Thank you for contributing to Dojo. Read [README.md](README.md), [AGENTS.md](AGE
 - **No domain data in this repository.** Context, policies, real catalog entries, business workflow definitions, and audit records live in the repositories of the teams that own them. Samples and fixtures must be clearly marked as such (for example `shell/deployments/support-example/`).
 - **White-labelling is mandatory.** Never hardcode a product name, color, font, logo, seal, or icon choice in code, templates, stylesheets, API responses, or outbound messages. Read them from brand tokens (`docs/white-labelling.md`, `shell/src/app/brand/brand.schema.ts`). Any new brand token or icon must update the schema, every bundle under `shell/deployments/`, and `host/Dojo.Host/Brand/BrandBundleValidator.cs`, and pass `npm run check:brand`.
 - **No flavor-specific code paths.** Engineering and domain Dojos differ only by data (`modules.json`, catalog, domain knowledge) and brand (`brand.json`).
-- **Documentation style.** Markdown files have no hard wraps (one line per paragraph). Diagrams use Mermaid, never ASCII art.
+- **Documentation style and progressive disclosure.** Every new module or major shell capability must add its own specification under `docs/<module>.md` with captured screenshots under `docs/assets/`, linked from `README.md` (concise overview in `README.md`, deeper design and walkthroughs in `docs/<module>.md`). Markdown files have no hard wraps (one line per paragraph). Diagrams use Mermaid, never ASCII art.
 - **Branch and pull request workflow.** Never push directly to `main`. Every change goes on a branch and through a pull request.
 
 ## Branch naming

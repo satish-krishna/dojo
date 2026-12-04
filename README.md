@@ -15,13 +15,14 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
-- [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, and packaging alternatives (including .NET MAUI).
+- [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
+- [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
 - [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, and MVP Gate/audit API).
-- [desktop/README.md](desktop/README.md): the Tauri v2 desktop wrapper over `shell/` bundled with a self-contained `.NET 10` `Dojo.Host` sidecar and native local Claude workspace sync.
+- [desktop/README.md](desktop/README.md): the Tauri v2 desktop wrapper over `shell/` bundled with a self-contained `.NET 10` `Dojo.Host` sidecar, portable packaging script, and native local Claude workspace sync.
 - [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
-- [AGENTS.md](AGENTS.md): repository layout, rules, and verification commands for coding agents and contributors.
+- [AGENTS.md](AGENTS.md): repository layout, standing rules (including progressive-disclosure module docs for humans and agents), and verification commands.
 
 ## White-labelling is a first-class requirement
 
@@ -31,7 +32,7 @@ Dojo comes in two flavors that are the same system: an **engineering Dojo** that
 
 ## Screenshots
 
-The same compiled `shell/` bundle rendered under two deployment configurations—the default engineering brand (`shell/deployments/dojo/`, dark theme) and the sample customer support brand (`shell/deployments/support-example/`, light theme)—plus the topbar notifications flyout backed by `DOJO_EVENT_BUS`, the `/activity` User activity view backed by the in-process OpenTelemetry logger, the multi-system **Knowledge Base** module (`/knowledge`), and the `/settings` screen for sidecar URL and Knowledge Base folder locations.
+This section highlights the key screens of the same compiled `shell/` bundle across brands and modules; follow each linked module guide for deeper architecture, workflows, contracts, and additional screenshots.
 
 ### Default brand — Dojo (Engineering flavor, dark theme)
 
@@ -49,25 +50,21 @@ The same compiled `shell/` bundle rendered under two deployment configurations�
 
 ![User activity route showing in-session OpenTelemetry log entries with severity and category filters](docs/assets/shell-user-activity.png)
 
-### Knowledge Base — multi-system catalog, freshness banner, and UI screenshots (dark theme)
+### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
 
 ![Knowledge Base module in the default dark brand showing multiple systems, update-available banner, capabilities, known gaps, and UI screenshots](docs/assets/knowledge-dojo-dark.png)
 
-### Knowledge Base — Harbor Support Desk brand (light theme, same build)
-
 ![Same Knowledge Base module build rendered under the sample Harbor Support Desk light brand](docs/assets/knowledge-support-light.png)
-
-### Knowledge Base — cross-system search, auto-synthesized landscape, and shared concepts
 
 ![Knowledge Base cross-system search results and auto-synthesized system integration landscape](docs/assets/knowledge-cross-system.png)
 
-### Knowledge Base — local folder freshness check dialog
-
 ![Knowledge Base freshness check dialog comparing a downloaded workspace-manifest.json against latest approved versions](docs/assets/knowledge-freshness-dialog.png)
 
-### Settings (`/settings`, sidecar URL & Knowledge Base folders)
+### Settings (`/settings`) and Coming Soon frames — [full specification](docs/desktop-and-settings.md)
 
 ![Settings route for configuring the sidecar or host URL, Knowledge Base workspace folder, and catalog folder](docs/assets/shell-settings.png)
+
+![Coming Soon view rendered for an upcoming sidebar module with the shared rotating status ticker and quick links](docs/assets/shell-coming-soon.png)
 
 ## Stack
 
