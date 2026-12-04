@@ -4,12 +4,16 @@ import { NgIcon, provideIcons } from '@ng-icons/core';
 import {
   lucideAlertTriangle,
   lucideBookOpen,
+  lucideCheck,
   lucideCheckCircle2,
   lucideCloudDownload,
+  lucideCode2,
+  lucideCopy,
   lucideDownload,
   lucideExternalLink,
   lucideFileCheck,
   lucideFilePlus,
+  lucideFileText,
   lucideImage,
   lucideLayers,
   lucideLink2,
@@ -47,14 +51,17 @@ import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } from '@spartan-ng/helm/table';
 import { HlmTabs, HlmTabsContent, HlmTabsList, HlmTabsTrigger } from '@spartan-ng/helm/tabs';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
-import { HlmCode, HlmH3, HlmMuted, HlmP, HlmSmall } from '@spartan-ng/helm/typography';
+import { HlmCode, HlmH3, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
 import { StatusTicker } from '../../shared/status-ticker';
+import { MarkdownDoc } from '../markdown-doc/markdown-doc';
+import { MermaidDiagram } from '../mermaid-diagram/mermaid-diagram';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 
 /**
- * Multi-system Knowledge Base module UI: browse systems, capabilities, known gaps, captured UI screenshots,
- * auto-synthesized cross-system landscape, KB articles, distribution sources, freshness updates,
- * configurable AI assistant launch, and Claude-ready bundle downloads.
+ * Multi-system Knowledge Base module UI: browse systems, in-app Markdown context docs & Mermaid
+ * diagrams, capabilities, known gaps, captured UI screenshots, auto-synthesized cross-system
+ * landscape, KB articles, distribution sources, freshness updates, configurable AI assistant
+ * launch, and Claude-ready bundle downloads.
  */
 @Component({
   selector: 'app-knowledge-workspace',
@@ -99,21 +106,26 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmCode,
     HlmH3,
     HlmMuted,
-    HlmP,
     HlmSmall,
     StatusTicker,
+    MarkdownDoc,
+    MermaidDiagram,
   ],
   providers: [
     KnowledgeWorkspaceViewModel,
     provideIcons({
       lucideAlertTriangle,
       lucideBookOpen,
+      lucideCheck,
       lucideCheckCircle2,
       lucideCloudDownload,
+      lucideCode2,
+      lucideCopy,
       lucideDownload,
       lucideExternalLink,
       lucideFileCheck,
       lucideFilePlus,
+      lucideFileText,
       lucideImage,
       lucideLayers,
       lucideLink2,

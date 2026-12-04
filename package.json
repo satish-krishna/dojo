@@ -10,6 +10,7 @@
     "build:shell": "node scripts/build.mjs shell",
     "build:host": "node scripts/build.mjs host",
     "build:knowledge": "node scripts/build.mjs knowledge",
+    "build:kb-plugin": "node scripts/build.mjs kb-plugin",
     "build:portable": "node scripts/build.mjs portable",
     "build:desktop": "node scripts/build.mjs desktop",
     "smoke:desktop": "node scripts/build.mjs smoke:desktop",

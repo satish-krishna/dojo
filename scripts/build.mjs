@@ -44,6 +44,11 @@ switch (command) {
 
   case 'knowledge':
     run(process.execPath, [join(REPO_ROOT, 'knowledge', 'scripts', 'build-dojo-kit.mjs'), ...extraArgs], REPO_ROOT);
+    run(process.execPath, [join(REPO_ROOT, 'knowledge', 'scripts', 'build-producer-plugin.mjs'), ...extraArgs], REPO_ROOT);
+    break;
+
+  case 'kb-plugin':
+    run(process.execPath, [join(REPO_ROOT, 'knowledge', 'scripts', 'build-producer-plugin.mjs'), ...extraArgs], REPO_ROOT);
     break;
 
   case 'build':
@@ -51,6 +56,7 @@ switch (command) {
     run('npm', ['run', 'build'], SHELL_DIR);
     run('dotnet', ['build', 'Dojo.Host.slnx', '--configuration', 'Release'], HOST_DIR);
     run(process.execPath, [join(REPO_ROOT, 'knowledge', 'scripts', 'build-dojo-kit.mjs')], REPO_ROOT);
+    run(process.execPath, [join(REPO_ROOT, 'knowledge', 'scripts', 'build-producer-plugin.mjs')], REPO_ROOT);
     break;
 
   case 'portable':
@@ -75,11 +81,12 @@ switch (command) {
     run('npm', ['test', '--', '--watch=false'], SHELL_DIR);
     run('dotnet', ['test', 'Dojo.Host.slnx', '--configuration', 'Release'], HOST_DIR);
     run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'mcp', 'kit-engine.test.mjs')], REPO_ROOT);
+    run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'scripts', 'build-producer-plugin.test.mjs')], REPO_ROOT);
     run('cargo', ['test', '--manifest-path', join(DESKTOP_DIR, 'src-tauri', 'Cargo.toml')], REPO_ROOT);
     run(process.execPath, ['--test', join(REPO_ROOT, '.github', 'scripts', 'check-conventions.test.mjs')], REPO_ROOT);
     break;
 
   default:
-    console.error(`Unknown command '${command}'. Supported: setup, shell, host, knowledge, build, portable, desktop, smoke:desktop, test.`);
+    console.error(`Unknown command '${command}'. Supported: setup, shell, host, knowledge, kb-plugin, build, portable, desktop, smoke:desktop, test.`);
     process.exit(2);
 }

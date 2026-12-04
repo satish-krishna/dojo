@@ -27,12 +27,16 @@ jobs:
           node-version: 22
 
       - name: Run Knowledge Base engine & kit validation tests
-        run: node --test knowledge/mcp/kit-engine.test.mjs
+        run: |
+          node --test knowledge/mcp/kit-engine.test.mjs
+          node --test knowledge/scripts/build-producer-plugin.test.mjs
 
-      - name: Build portable Dojo Knowledge Base ZIP
-        run: node knowledge/scripts/build-dojo-kit.mjs --out knowledge/dist
+      - name: Build portable Dojo Knowledge Base ZIP & engineer producer plugin
+        run: |
+          node knowledge/scripts/build-dojo-kit.mjs --out knowledge/dist
+          node knowledge/scripts/build-producer-plugin.mjs --out knowledge/dist
 
-      - name: Upload Knowledge Base workspace artifact
+      - name: Upload Knowledge Base workspace & producer plugin artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dojo-knowledge-workspace
@@ -40,9 +44,11 @@ jobs:
             knowledge/dist/dojo-knowledge-workspace.zip
             knowledge/dist/dojo-knowledge-workspace.zip.sha256
             knowledge/dist/dojo-latest.json
+            knowledge/dist/dojo-knowledge-producer-plugin.zip
+            knowledge/dist/dojo-knowledge-producer-plugin.zip.sha256
           if-no-files-found: error
 
-      - name: Attach Dojo Knowledge Base ZIP to GitHub Release
+      - name: Attach Dojo Knowledge Base ZIP & producer plugin to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,12 +59,16 @@ jobs:
               knowledge/dist/dojo-knowledge-workspace.zip \
               knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
               knowledge/dist/dojo-latest.json \
+              knowledge/dist/dojo-knowledge-producer-plugin.zip \
+              knowledge/dist/dojo-knowledge-producer-plugin.zip.sha256 \
               --clobber
           else
             gh release create "$TARGET_TAG" \
               knowledge/dist/dojo-knowledge-workspace.zip \
               knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
               knowledge/dist/dojo-latest.json \
+              knowledge/dist/dojo-knowledge-producer-plugin.zip \
+              knowledge/dist/dojo-knowledge-producer-plugin.zip.sha256 \
               --title "Dojo $TARGET_TAG" \
-              --notes "Includes the validated portable Dojo Platform Knowledge Base workspace (dojo-knowledge-workspace.zip) and dojo-latest.json pointer ready for Claude Desktop and Claude Code."
+              --notes "Includes the validated portable Dojo Platform Knowledge Base workspace (dojo-knowledge-workspace.zip), dojo-latest.json pointer, and the installable engineer producer plugin (dojo-knowledge-producer-plugin.zip)."
           fi

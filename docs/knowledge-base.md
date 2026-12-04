@@ -59,6 +59,7 @@ All portable tooling lives under `knowledge/` with zero external runtime depende
 - **Consumer skills (`knowledge/skills/consumer/`):** `system-enquiry`, `gap-analysis`, and `draft-intent`, copied automatically into `.claude/skills/` inside every downloaded workspace.
 - **Publisher MCP (`knowledge/mcp/knowledge-publisher-mcp.mjs`):** Exposes `list_systems`, `get_published_kit`, `validate_kit`, `diff_kits`, `build_workspace`, and `submit_kit_draft`.
 - **Reader MCP (`knowledge/mcp/knowledge-reader-mcp.mjs`, optional):** Exposes `check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, and `submit_intent_draft` for local Claude Desktop or Claude Code sessions.
+- **Installable Engineer Producer Plugin (`npm run build:kb-plugin` / `knowledge/scripts/build-producer-plugin.mjs`):** Packages the producer skills, Publisher MCP, schemas, templates, standalone `scripts/package-kit.mjs` CLI, and `install.mjs` into a self-contained Claude Code plugin bundle (`dojo-knowledge-producer-plugin.zip` + `.sha256`) so engineers can load it via `claude --plugin-dir` or install it into any application repository (`node install.mjs --target <repo>`).
 
 ## Pluggable per-system distribution, runtime registration, and freshness detection
 
@@ -101,9 +102,24 @@ Because the Knowledge Base backend (`/api/modules/knowledge/*`), kit folder form
 
 Keep the **Dojo Web Module + downloadable/SharePoint folder + bundled offline `index.html`** as the zero-install default for all users. If you later add an optional Windows-first desktop sync companion (*auto-sync folder, freshness toast, one-click "Open in Claude"*): pick **Tauri** to plug directly into `shell/`'s existing `jig` `IpcTransport` and Kata's Rust stack with an ~8–15 MB footprint; pick **Electron** if you want a pure TypeScript wrapper with Node.js already bundled to execute `knowledge-reader-mcp.mjs` on business desktops; or pick **.NET MAUI** if a pure `.NET/C#` team wants a lightweight Windows tray/sync companion without Rust or Chromium/Node packaging.
 
+## In-app Context Docs & Mermaid diagram reader
+
+Users can browse every system's sanitized Markdown context files (`overview.md`, `capabilities.md`, `workflows.md`, `data-and-concepts.md`, `integrations.md`, `constraints-and-gaps.md`, and `changelog.md`), Knowledge Base articles, and version changelogs directly inside the **Context Docs & Diagrams** tab without downloading a ZIP first. The reader uses a zero-dependency GitHub-Flavored Markdown AST parser (`shell/src/app/knowledge/markdown-ast.ts`) and a strict-CSP, white-labelled Mermaid SVG DOM renderer (`shell/src/app/knowledge/mermaid-renderer.ts`) supporting `flowchart`/`graph` (with subgraphs, node shapes, and labeled connectors), `sequenceDiagram`, `stateDiagram`/`stateDiagram-v2`, `erDiagram`, and `classDiagram`.
+
+- **Zero `innerHTML` & strict-CSP safe:** Markdown renders through declarative Angular control flow with URL allowlisting (`http:`, `https:`, `/`, `#`), and Mermaid SVGs are built via `document.createElementNS` using brand CSS tokens (`var(--card)`, `var(--secondary)`, `var(--border)`, `var(--primary)`, `var(--foreground)`, `var(--muted-foreground)`), so diagrams automatically adapt to any white-labelled brand bundle and dark/light theme toggle while passing `npm run check:csp` and `npm run check:bundles`.
+- **Interactive controls:** Every diagram auto-fits cleanly at 100% zoom and provides zoom `-`/`+`/`Reset`, a **Diagram ↔ Source** toggle, and one-click **Copy**. Inside **Cross-System Explorer**, the auto-synthesized system landscape renders as an interactive Mermaid diagram where clicking any system node jumps straight to that system's Context Docs.
+
 ## Screenshots
 
-Captured against the live `.NET 10` Dojo host serving the production Angular `shell/` build and clearly marked sample fixtures (`knowledge/samples/`).
+Captured against the live `.NET 10` Dojo host and portable Tauri desktop app serving the production Angular `shell/` build, the bundled Dojo Platform kit, and clearly marked sample fixtures (`knowledge/samples/`).
+
+### In-app Context Docs & Mermaid Architecture Flowchart (`/knowledge`)
+
+![Knowledge Base Context Docs & Diagrams tab rendering overview.md and an embedded Mermaid architecture flowchart](assets/knowledge-context-docs.png)
+
+### In-app Workflows & Mermaid Sequence Diagram (`/knowledge`)
+
+![Knowledge Base Context Docs & Diagrams tab rendering workflows.md with an interactive Mermaid sequence diagram](assets/knowledge-context-workflows.png)
 
 ### Default brand — Dojo (Engineering flavor, dark theme)
 

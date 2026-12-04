@@ -32,6 +32,16 @@ import {
   runtimeSourceSchema,
 } from '../knowledge.models';
 import { SAMPLE_OUTDATED_MANIFEST_JSON } from '../knowledge.sample-fallback';
+import { formatDocLabel, hasMermaidBlock, sortDocFileNames } from '../markdown-ast';
+
+export type KnowledgeWorkspaceTab = 'systems' | 'docs' | 'explore' | 'articles';
+
+export interface KnowledgeDocEntry {
+  readonly file: string;
+  readonly label: string;
+  readonly markdown: string;
+  readonly hasDiagram: boolean;
+}
 
 /**
  * Component-scoped ViewModel for the multi-system Knowledge Base workspace.
@@ -51,9 +61,14 @@ export class KnowledgeWorkspaceViewModel {
   readonly loading = signal(true);
   readonly isLiveHost = signal(false);
   readonly overview = signal<KnowledgeOverviewResponse | null>(null);
+  readonly activeTab = signal<KnowledgeWorkspaceTab>('systems');
   readonly selectedSystemId = signal<string | null>(null);
   readonly selectedDetail = signal<KnowledgeSystemDetailResponse | null>(null);
   readonly selectedDiff = signal<KnowledgeDiffResponse | null>(null);
+  readonly selectedDocFile = signal<string>('overview.md');
+  readonly docFilterQuery = signal('');
+  readonly showRawMarkdown = signal(false);
+  readonly docCopied = signal(false);
   readonly bundleSystemIds = signal<readonly string[]>([]);
   readonly searchQuery = signal('');
   readonly searchResult = signal<KnowledgeSearchResponse | null>(null);
@@ -111,12 +126,49 @@ export class KnowledgeWorkspaceViewModel {
   });
 
   readonly systems = computed(() => this.overview()?.systems ?? []);
+  readonly systemsCountLabel = computed(() => {
+    const count = this.systems().length;
+    return `${count} ${count === 1 ? 'system' : 'systems'}`;
+  });
   readonly workspaces = computed(() => this.overview()?.workspaces ?? []);
   readonly articles = computed(() => this.overview()?.articles ?? []);
   readonly landscape = computed(() => this.overview()?.landscape ?? null);
   readonly outdatedSystems = computed(() => this.systems().filter((s) => s.updateAvailable));
   readonly gateTerm = computed(() => this.brand.terms().gate);
   readonly selectedBundleCount = computed(() => this.bundleSystemIds().length);
+
+  readonly allDocEntries = computed<readonly KnowledgeDocEntry[]>(() => {
+    const files = this.selectedDetail()?.current.markdownFiles;
+    if (!files) return [];
+    return sortDocFileNames(Object.keys(files)).map((file) => {
+      const markdown = files[file] ?? '';
+      return {
+        file,
+        label: formatDocLabel(file),
+        markdown,
+        hasDiagram: hasMermaidBlock(markdown),
+      };
+    });
+  });
+
+  readonly filteredDocEntries = computed<readonly KnowledgeDocEntry[]>(() => {
+    const q = this.docFilterQuery().trim().toLowerCase();
+    const entries = this.allDocEntries();
+    if (!q) return entries;
+    return entries.filter(
+      (entry) =>
+        entry.label.toLowerCase().includes(q) ||
+        entry.file.toLowerCase().includes(q) ||
+        entry.markdown.toLowerCase().includes(q),
+    );
+  });
+
+  readonly activeDocEntry = computed<KnowledgeDocEntry | null>(() => {
+    const all = this.allDocEntries();
+    if (all.length === 0) return null;
+    const desired = this.selectedDocFile();
+    return all.find((e) => e.file === desired) ?? all[0];
+  });
 
   constructor() {
     this.statusMessages?.register('knowledge.bundling', [
@@ -218,8 +270,63 @@ export class KnowledgeWorkspaceViewModel {
     const [detail, diff] = await Promise.all([this.ops.systemDetail(systemId), this.ops.diff(systemId)]);
     this.selectedDetail.set(detail);
     this.selectedDiff.set(diff);
+    this.showRawMarkdown.set(false);
     if (detail) {
+      const files = sortDocFileNames(Object.keys(detail.current.markdownFiles ?? {}));
+      if (files.length > 0 && !files.includes(this.selectedDocFile())) {
+        this.selectedDocFile.set(files[0]);
+      }
       this.nav.setBreadcrumbs([{ label: detail.current.name }]);
+    }
+  }
+
+  setActiveTab(tab: string): void {
+    if (tab === 'systems' || tab === 'docs' || tab === 'explore' || tab === 'articles') {
+      this.activeTab.set(tab);
+    }
+  }
+
+  selectDocFile(file: string): void {
+    this.selectedDocFile.set(file);
+    this.showRawMarkdown.set(false);
+  }
+
+  onDocFilterInput(query: string): void {
+    this.docFilterQuery.set(query);
+  }
+
+  toggleRawMarkdown(): void {
+    this.showRawMarkdown.update((v) => !v);
+  }
+
+  copyActiveDoc(): void {
+    const doc = this.activeDocEntry();
+    if (!doc) return;
+    globalThis.navigator?.clipboard?.writeText(doc.markdown).catch(() => {});
+    this.docCopied.set(true);
+    globalThis.setTimeout(() => this.docCopied.set(false), 1800);
+  }
+
+  async openSystemDocs(systemId: string, docFile?: string): Promise<void> {
+    if (this.selectedSystemId() !== systemId) {
+      await this.selectSystem(systemId);
+    }
+    if (docFile) {
+      this.selectedDocFile.set(docFile);
+    }
+    this.showRawMarkdown.set(false);
+    this.activeTab.set('docs');
+  }
+
+  async onLandscapeNodeSelect(selection: { readonly nodeId: string; readonly label: string }): Promise<void> {
+    const normNode = selection.nodeId.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normLabel = selection.label.toLowerCase();
+    const match = this.systems().find((sys) => {
+      const normId = sys.systemId.toLowerCase().replace(/[^a-z0-9]/g, '');
+      return normId === normNode || normLabel.includes(sys.name.toLowerCase()) || normLabel.includes(sys.systemId.toLowerCase());
+    });
+    if (match) {
+      await this.openSystemDocs(match.systemId, 'overview.md');
     }
   }
 

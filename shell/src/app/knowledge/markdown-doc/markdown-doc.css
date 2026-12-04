@@ -1,0 +1,13 @@
+@reference "../../../styles.css";
+
+.markdown-doc {
+  @apply grid min-w-0 gap-4;
+}
+
+.markdown-doc__scroll {
+  @apply min-w-0 overflow-x-auto;
+}
+
+.markdown-doc__code-bar {
+  @apply flex items-center justify-between gap-2;
+}

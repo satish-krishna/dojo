@@ -55,7 +55,7 @@
               </hlm-dialog-header>
               @if (vm.selectedDiff(); as diff) {
                 <div class="knowledge-workspace__stack">
-                  <p hlmP>{{ diff.changelogMarkdown }}</p>
+                  <app-markdown-doc [markdown]="diff.changelogMarkdown" />
                   @if (diff.addedCapabilities.length > 0) {
                     <div class="knowledge-workspace__stack-tight">
                       <h3 hlmH3>Added capabilities</h3>
@@ -114,7 +114,7 @@
 
   <div class="knowledge-workspace__toolbar">
     <div class="knowledge-workspace__inline">
-      <span hlmBadge variant="secondary">{{ vm.systems().length }} systems</span>
+      <span hlmBadge variant="secondary">{{ vm.systemsCountLabel() }}</span>
       <span hlmBadge variant="outline">{{ vm.selectedBundleCount() }} selected for bundle</span>
     </div>
     <div class="knowledge-workspace__actions">
@@ -127,18 +127,6 @@
       >
         <ng-icon hlmIcon name="lucideTerminal" />
         Launch {{ vm.assistantName() }}
-      </button>
-
-      <button
-        hlmBtn
-        size="sm"
-        variant="outline"
-        type="button"
-        [disabled]="vm.busy()"
-        (click)="vm.checkAllUpstream()"
-      >
-        <ng-icon hlmIcon name="lucideRefreshCw" />
-        Check upstream
       </button>
 
       <hlm-dialog #sourceDialog="hlmDialog">
@@ -453,9 +441,10 @@
     </div>
   </div>
 
-  <hlm-tabs tab="systems">
+  <hlm-tabs [tab]="vm.activeTab()" (tabActivated)="vm.setActiveTab($event)">
     <hlm-tabs-list>
       <button hlmTabsTrigger="systems">Systems &amp; Context</button>
+      <button hlmTabsTrigger="docs">Context Docs &amp; Diagrams</button>
       <button hlmTabsTrigger="explore">Cross-System Explorer</button>
       <button hlmTabsTrigger="articles">Articles &amp; Bundles</button>
     </hlm-tabs-list>
@@ -466,8 +455,8 @@
           <hlm-card-header>
             <h2 hlmCardTitle>Registered systems</h2>
             <p hlmCardDescription>
-              Select one or more systems to combine into a Claude Desktop / Claude Code workspace folder, or browse
-              each system's capabilities, known gaps, and captured UI screenshots below.
+              Select one or more systems to combine into a Claude Desktop / Claude Code workspace folder, read their
+              Markdown docs &amp; Mermaid diagrams in-app, or browse capabilities, known gaps, and UI screenshots below.
             </p>
           </hlm-card-header>
           <div hlmCardContent>
@@ -534,6 +523,16 @@
                             hlmBtn
                             size="sm"
                             variant="outline"
+                            [attr.aria-label]="'Read ' + sys.name + ' context docs'"
+                            (click)="vm.openSystemDocs(sys.systemId)"
+                          >
+                            <ng-icon hlmIcon name="lucideFileText" />
+                            Docs
+                          </button>
+                          <button
+                            hlmBtn
+                            size="sm"
+                            variant="outline"
                             [attr.aria-label]="'Download ' + sys.name + ' context kit'"
                             (click)="vm.downloadSingleSystem(sys)"
                           >
@@ -580,6 +579,16 @@
                   @if (detail.updateAvailable) {
                     <span hlmBadge variant="warning">Newer than your copy (v{{ detail.userDownloadedVersion }})</span>
                   }
+                  <button
+                    hlmBtn
+                    size="sm"
+                    variant="outline"
+                    type="button"
+                    (click)="vm.openSystemDocs(detail.current.systemId)"
+                  >
+                    <ng-icon hlmIcon name="lucideFileText" />
+                    Read docs ({{ vm.allDocEntries().length }})
+                  </button>
                 </div>
               </div>
               @if (detail.current.distribution; as dist) {
@@ -715,6 +724,114 @@
       </div>
     </div>
 
+    <div hlmTabsContent="docs">
+      <div class="knowledge-workspace__stack">
+        @if (vm.systems().length > 1) {
+          <div class="knowledge-workspace__inline">
+            @for (sys of vm.systems(); track sys.systemId) {
+              <button
+                hlmBtn
+                size="sm"
+                type="button"
+                [variant]="vm.selectedSystemId() === sys.systemId ? 'default' : 'outline'"
+                (click)="vm.selectSystem(sys.systemId)"
+              >
+                {{ sys.name }} (v{{ sys.latestVersion }})
+              </button>
+            }
+          </div>
+        }
+
+        @if (vm.selectedDetail(); as detail) {
+          <div class="knowledge-workspace__docs-layout">
+            <hlm-card>
+              <hlm-card-header>
+                <div class="knowledge-workspace__row">
+                  <h2 hlmCardTitle>{{ detail.current.name }}</h2>
+                  <span hlmBadge variant="secondary">v{{ detail.current.version }}</span>
+                </div>
+                <p hlmCardDescription>{{ detail.current.owner }}</p>
+              </hlm-card-header>
+              <div hlmCardContent class="knowledge-workspace__stack-tight">
+                <hlm-field>
+                  <label hlmFieldLabel for="kb-doc-filter">Filter context docs</label>
+                  <input
+                    hlmInput
+                    id="kb-doc-filter"
+                    type="search"
+                    placeholder="Filter by file or keyword..."
+                    [value]="vm.docFilterQuery()"
+                    (input)="vm.onDocFilterInput($any($event.target).value)"
+                  />
+                </hlm-field>
+
+                <div class="knowledge-workspace__docs-nav" role="navigation" aria-label="System context documents">
+                  @for (doc of vm.filteredDocEntries(); track doc.file) {
+                    <button
+                      hlmBtn
+                      size="sm"
+                      type="button"
+                      [variant]="vm.activeDocEntry()?.file === doc.file ? 'default' : 'ghost'"
+                      (click)="vm.selectDocFile(doc.file)"
+                    >
+                      <span class="knowledge-workspace__docs-item">
+                        <span>{{ doc.label }}</span>
+                        @if (doc.hasDiagram) {
+                          <span hlmBadge variant="outline">Mermaid</span>
+                        }
+                      </span>
+                    </button>
+                  } @empty {
+                    <p hlmMuted>No context documents match that filter.</p>
+                  }
+                </div>
+              </div>
+            </hlm-card>
+
+            <div class="knowledge-workspace__reader">
+              @if (vm.activeDocEntry(); as activeDoc) {
+                <hlm-card>
+                  <hlm-card-header>
+                    <div class="knowledge-workspace__row">
+                      <div class="knowledge-workspace__inline">
+                        <ng-icon hlmIcon tone="muted" name="lucideFileText" />
+                        <code hlmCode>systems/{{ detail.current.systemId }}/{{ activeDoc.file }}</code>
+                        @if (activeDoc.hasDiagram) {
+                          <span hlmBadge variant="secondary">Mermaid diagram</span>
+                        }
+                      </div>
+                      <div class="knowledge-workspace__actions">
+                        <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.toggleRawMarkdown()">
+                          <ng-icon hlmIcon name="lucideCode2" />
+                          {{ vm.showRawMarkdown() ? 'Rendered view' : 'Raw Markdown' }}
+                        </button>
+                        <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.copyActiveDoc()">
+                          <ng-icon hlmIcon [name]="vm.docCopied() ? 'lucideCheck' : 'lucideCopy'" />
+                          {{ vm.docCopied() ? 'Copied' : 'Copy' }}
+                        </button>
+                      </div>
+                    </div>
+                  </hlm-card-header>
+                  <div hlmCardContent>
+                    <app-markdown-doc [markdown]="activeDoc.markdown" [showRaw]="vm.showRawMarkdown()" />
+                  </div>
+                </hlm-card>
+              } @else {
+                <hlm-card>
+                  <hlm-card-header>
+                    <h2 hlmCardTitle>No Markdown files published yet</h2>
+                    <p hlmCardDescription>
+                      Pull the latest kit from upstream or publish system context documents to browse them here.
+                    </p>
+                  </hlm-card-header>
+                </hlm-card>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
     <div hlmTabsContent="explore">
       <div class="knowledge-workspace__stack">
         <hlm-card>
@@ -752,6 +869,20 @@
                       </div>
                       <p hlmCardDescription>{{ hit.systemName }} · {{ hit.summary }}</p>
                     </hlm-card-header>
+                    @if (hit.systemId) {
+                      <hlm-card-footer>
+                        <button
+                          hlmBtn
+                          size="sm"
+                          variant="ghost"
+                          type="button"
+                          (click)="vm.openSystemDocs(hit.systemId)"
+                        >
+                          <ng-icon hlmIcon name="lucideFileText" />
+                          Open system docs
+                        </button>
+                      </hlm-card-footer>
+                    }
                   </hlm-card>
                 }
               </div>
@@ -772,6 +903,12 @@
               </p>
             </hlm-card-header>
             <div hlmCardContent class="knowledge-workspace__stack">
+              <app-mermaid-diagram
+                [source]="landscape.mermaidDiagram"
+                [interactive]="true"
+                (nodeSelect)="vm.onLandscapeNodeSelect($event)"
+              />
+
               @for (edge of landscape.edges; track edge.fromSystemId + edge.toSystemId) {
                 <div class="knowledge-workspace__row">
                   <span hlmSmall>{{ edge.fromSystemName }} ({{ edge.direction }}) {{ edge.toSystemName }}</span>
@@ -795,9 +932,6 @@
                     </hlm-card-header>
                   </hlm-card>
                 }
-              </div>
-              <div class="knowledge-workspace__code-wrap">
-                <pre><code hlmCode>{{ landscape.mermaidDiagram }}</code></pre>
               </div>
             </div>
           </hlm-card>
@@ -859,11 +993,11 @@
           <hlm-card-header>
             <h2 hlmCardTitle>Knowledge Base articles</h2>
             <p hlmCardDescription>
-              Playbooks, policies, and reference guides stored alongside system context packages and bundled into
-              downloads.
+              Playbooks, policies, and reference guides rendered with full Markdown and Mermaid diagrams and bundled
+              into downloads.
             </p>
           </hlm-card-header>
-          <div hlmCardContent class="knowledge-workspace__grid">
+          <div hlmCardContent class="knowledge-workspace__stack">
             @for (article of vm.articles(); track article.articleId) {
               <hlm-card>
                 <hlm-card-header>
@@ -874,7 +1008,7 @@
                   <p hlmCardDescription>{{ article.summary }}</p>
                 </hlm-card-header>
                 <div hlmCardContent>
-                  <p hlmP>{{ article.bodyMarkdown }}</p>
+                  <app-markdown-doc [markdown]="article.bodyMarkdown" />
                 </div>
               </hlm-card>
             }

@@ -1,0 +1,77 @@
+<div class="mermaid-diagram" data-mermaid-diagram>
+  <hlm-card>
+    <hlm-card-header>
+      <div class="mermaid-diagram__bar">
+        <div class="mermaid-diagram__meta">
+          <ng-icon hlmIcon tone="muted" name="lucideNetwork" />
+          <span hlmBadge variant="outline">{{ vm.kindLabel() }}</span>
+          @if (interactive() && vm.isSupported() && !vm.showSource()) {
+            <span hlmMuted>Click a node to open its docs</span>
+          }
+        </div>
+
+        <div class="mermaid-diagram__controls">
+          @if (vm.isSupported() && !vm.showSource()) {
+            <button
+              hlmBtn
+              size="sm"
+              variant="outline"
+              type="button"
+              aria-label="Zoom out diagram"
+              (click)="vm.zoomOut()"
+            >
+              <ng-icon hlmIcon name="lucideZoomOut" />
+            </button>
+            <span hlmMuted>{{ vm.zoomPercent() }}%</span>
+            <button
+              hlmBtn
+              size="sm"
+              variant="outline"
+              type="button"
+              aria-label="Zoom in diagram"
+              (click)="vm.zoomIn()"
+            >
+              <ng-icon hlmIcon name="lucideZoomIn" />
+            </button>
+            @if (vm.zoomPercent() !== 100) {
+              <button
+                hlmBtn
+                size="sm"
+                variant="ghost"
+                type="button"
+                aria-label="Reset diagram zoom"
+                (click)="vm.resetZoom()"
+              >
+                <ng-icon hlmIcon name="lucideRotateCcw" />
+              </button>
+            }
+          }
+
+          @if (vm.isSupported()) {
+            <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.toggleSource()">
+              <ng-icon hlmIcon name="lucideCode2" />
+              {{ vm.showSource() ? 'Diagram' : 'Source' }}
+            </button>
+          }
+
+          <button hlmBtn size="sm" variant="ghost" type="button" (click)="vm.copySource()">
+            <ng-icon hlmIcon [name]="vm.copied() ? 'lucideCheck' : 'lucideCopy'" />
+            {{ vm.copied() ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+      </div>
+    </hlm-card-header>
+
+    <div hlmCardContent>
+      @if (vm.isSupported() && !vm.showSource()) {
+        <div class="mermaid-diagram__stage">
+          <div #canvas class="mermaid-diagram__canvas"></div>
+        </div>
+      } @else {
+        <div class="mermaid-diagram__source">
+          <pre><code hlmCode>{{ vm.source() }}</code></pre>
+        </div>
+      }
+    </div>
+  </hlm-card>
+</div>

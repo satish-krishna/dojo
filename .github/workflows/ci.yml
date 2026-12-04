@@ -54,6 +54,7 @@ jobs:
           node-version: 22
       - run: node --test scripts/build.test.mjs
       - run: node --test knowledge/mcp/kit-engine.test.mjs
+      - run: node --test knowledge/scripts/build-producer-plugin.test.mjs
 
   desktop-rust:
     name: desktop (Tauri Rust sidecar & IPC tests)

@@ -468,7 +468,9 @@ export function buildWorkspaceDirectory({
   if (existsSync(claudeTemplate)) {
     copyFileSync(claudeTemplate, join(absOut, 'CLAUDE.md'));
   }
-  const consumerSkillsRoot = join(KNOWLEDGE_ROOT, 'skills', 'consumer');
+  const consumerSkillsRoot = existsSync(join(KNOWLEDGE_ROOT, 'skills', 'consumer'))
+    ? join(KNOWLEDGE_ROOT, 'skills', 'consumer')
+    : join(KNOWLEDGE_ROOT, 'consumer-skills');
   if (existsSync(consumerSkillsRoot)) {
     for (const rel of collectFilesRecursive(consumerSkillsRoot)) {
       const dest = join(absOut, '.claude', 'skills', rel);

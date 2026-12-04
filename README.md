@@ -19,8 +19,11 @@ npm run build:portable
 # Build a white-labelled portable package without sample fixtures
 npm run build:portable -- --brand support-example --skip-samples
 
-# Build shell (Angular 22) + host (.NET 10) + bundled Dojo Knowledge Base kit
+# Build shell (Angular 22) + host (.NET 10) + Dojo Knowledge Base kit + engineer producer plugin
 npm run build
+
+# Bundle just the installable Knowledge Base Producer Plugin for engineers (.zip + .sha256)
+npm run build:kb-plugin
 
 # Install/restore all dependencies upfront, or run all test suites
 npm run setup
@@ -70,6 +73,8 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 ![User activity route showing in-session OpenTelemetry log entries with severity and category filters](docs/assets/shell-user-activity.png)
 
 ### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
+
+![Knowledge Base in-app Context Docs & Diagrams reader rendering Markdown and a live Mermaid architecture flowchart](docs/assets/knowledge-context-docs.png)
 
 ![Knowledge Base module in the default dark brand showing multiple systems, update-available banner, capabilities, known gaps, and UI screenshots](docs/assets/knowledge-dojo-dark.png)
 
