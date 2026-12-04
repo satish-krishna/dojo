@@ -15,12 +15,14 @@ function setUp(load: RemoteModuleTransport['load']): RemoteModuleLoaderService {
 
 describe('isContractCompatible', () => {
   it('checks caret and exact semver ranges against host version', () => {
-    expect(isContractCompatible('^1.0.0', '1.0.0')).toBe(true);
+    expect(isContractCompatible('^0.1.0', '0.1.0')).toBe(true);
+    expect(isContractCompatible('^0.1.0', '0.1.3')).toBe(true);
+    expect(isContractCompatible('^0.1.0', '0.2.0')).toBe(false);
     expect(isContractCompatible('^1.0.0', '1.4.2')).toBe(true);
-    expect(isContractCompatible('1.0.0', '1.0.0')).toBe(true);
+    expect(isContractCompatible('0.1.0', '0.1.0')).toBe(true);
     expect(isContractCompatible('^1.2.0', '1.0.0')).toBe(false);
     expect(isContractCompatible('^2.0.0', '1.9.0')).toBe(false);
-    expect(isContractCompatible('1.0.1', '1.0.0')).toBe(false);
+    expect(isContractCompatible('0.1.1', '0.1.0')).toBe(false);
   });
 });
 
@@ -38,8 +40,8 @@ describe('RemoteModuleLoaderService', () => {
           DOJO_MODULE_MANIFEST: {
             schemaVersion: 1,
             id: 'requests',
-            version: '1.0.0',
-            contractRange: '^1.0.0',
+            version: '0.1.0',
+            contractRange: '^0.1.0',
             gateResourceTypes: ['support.reply'],
           },
         };
@@ -61,8 +63,8 @@ describe('RemoteModuleLoaderService', () => {
       DOJO_MODULE_MANIFEST: {
         schemaVersion: 1,
         id: 'requests',
-        version: '2.0.0',
-        contractRange: '^2.0.0',
+        version: '0.2.0',
+        contractRange: '^0.2.0',
       },
     }));
 
@@ -78,8 +80,8 @@ describe('RemoteModuleLoaderService', () => {
       DOJO_MODULE_MANIFEST: {
         schemaVersion: 1,
         id: 'other-module',
-        version: '1.0.0',
-        contractRange: '^1.0.0',
+        version: '0.1.0',
+        contractRange: '^0.1.0',
       },
     }));
 
