@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Dojo.Host/Dojo.Host.csproj" />
+  <Project Path="Dojo.Host.Tests/Dojo.Host.Tests.csproj" />
+</Solution>
