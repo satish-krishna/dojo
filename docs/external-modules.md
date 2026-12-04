@@ -229,7 +229,7 @@ export interface DojoEventBusPort {
 }
 ```
 
-Standard namespaced topics (`<domain>.<entity>.<verb>`) include `gate.submission.created`, `gate.checks.updated`, `gate.decision.recorded`, `run.status.changed`, and `module.notification`. Events with a `notification` block surface automatically in the shell's notifications flyout (the visible face of the bus). The bus is strictly for reactive UI coordination and notifications; it never carries authoritative state or enforces security.
+Standard namespaced topics (`<domain>.<entity>.<verb>`) include `gate.submission.created`, `gate.checks.updated`, `gate.decision.recorded`, `run.status.changed`, `module.notification`, and `log.record`. Events with a `notification` block surface automatically in the shell's notifications flyout (the visible face of the bus). Events on `log.record` (or emitted via the `createDojoLogger(bus, moduleId)` helper exported by `@satish-krishna/dojo-shell-contract`) feed the shell's in-process OpenTelemetry `LoggerProvider` (`OtelActivityLoggerService`), which writes through an OTel `LogRecordExporter` into the abstracted in-session `ACTIVITY_LOG_STORE` (displayed at `/activity` as **User activity**) and supports additional OTel `LogRecordProcessor`s (such as a future OTLP sink) via `DOJO_OTEL_LOG_PROCESSORS`. The bus is strictly for reactive UI coordination, notifications, and session telemetry; it never carries authoritative state or enforces security.
 
 #### 5. Gated-save helper (`DOJO_GATED_SAVE`)
 
