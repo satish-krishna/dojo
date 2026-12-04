@@ -15,15 +15,19 @@ No real organization, product, or domain data lives here. Real system contexts a
 - `mcp/knowledge-reader-mcp.mjs`: Optional consumer-side stdio MCP server for Claude Desktop and Claude Code (`check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, `submit_intent_draft`).
 - `catalog/`: Bundled self-knowledge catalog for the **Dojo Platform** itself (`systems/dojo/1.0.0/` with real UI screenshots and `articles/dojo-release-and-packaging-guide.json`), staged into desktop/portable builds as the first Knowledge Base entry and published to GitHub Releases.
 - `scripts/build-dojo-kit.mjs`: Validates `catalog/systems/dojo/1.0.0/` and builds the portable `dojo-knowledge-workspace.zip` + `.sha256` release asset.
+- `scripts/build-producer-plugin.mjs`: Bundles the installable engineer-side **Knowledge Base Producer Plugin** (`dojo-knowledge-producer-plugin.zip` + `.sha256`) containing `.claude-plugin/plugin.json`, `.mcp.json`, producer skills, schemas, templates, `scripts/package-kit.mjs`, and `install.mjs`.
 - `samples/`: Fictional fixtures (`acme-billing` v1.0.0 and v1.1.0, `acme-claims` v1.0.0, synthetic SVG screenshots, and a sample KB article) used for automated tests and dual-brand demos.
 
-## Bundled Dojo Knowledge Base & GitHub Releases
+## Bundled Dojo Knowledge Base, Engineer Producer Plugin & GitHub Releases
 
-`.github/workflows/knowledge-release.yml` validates `knowledge/catalog/systems/dojo/1.0.0/`, runs `node knowledge/scripts/build-dojo-kit.mjs`, and attaches `dojo-knowledge-workspace.zip` (plus `.sha256`) to every `v*` GitHub Release. When the repository is public, anyone can download the latest workspace without Git or a GitHub account via `https://github.com/satish-krishna/dojo/releases/latest/download/dojo-knowledge-workspace.zip`; while the repository is private, direct GitHub Release downloads require GitHub read authentication, or users can browse and export the same bundled Dojo kit directly from the offline desktop/portable app or a copy shared via SharePoint/Teams.
+`.github/workflows/knowledge-release.yml` validates `knowledge/catalog/systems/dojo/1.0.0/`, runs `node knowledge/scripts/build-dojo-kit.mjs` and `node knowledge/scripts/build-producer-plugin.mjs`, and attaches both `dojo-knowledge-workspace.zip` (plus `dojo-latest.json` and `.sha256`) and `dojo-knowledge-producer-plugin.zip` (plus `.sha256`) to every `v*` GitHub Release. Engineers can load the extracted plugin directly with `claude --plugin-dir ./dojo-knowledge-producer-plugin`, or install it into any application repository via `node install.mjs --target /path/to/repo`.
 
 ## Quick CLI usage
 
 ```bash
+# Bundle the installable Knowledge Base Producer Plugin (.zip + .sha256) from repo root
+npm run build:kb-plugin
+
 # Validate a system context folder (schema, secret scan, screenshot files, SHA-256)
 node knowledge/mcp/kit-engine.mjs validate knowledge/catalog/systems/dojo/1.0.0
 
@@ -43,7 +47,7 @@ node knowledge/mcp/kit-engine.mjs build-workspace \
   knowledge/samples/systems/acme-claims/1.0.0
 
 # Run unit tests
-node --test knowledge/mcp/kit-engine.test.mjs
+node --test knowledge/mcp/kit-engine.test.mjs knowledge/scripts/build-producer-plugin.test.mjs
 ```
 
 ## Optional Claude Desktop / Claude Code MCP config

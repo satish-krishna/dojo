@@ -59,6 +59,7 @@ All portable tooling lives under `knowledge/` with zero external runtime depende
 - **Consumer skills (`knowledge/skills/consumer/`):** `system-enquiry`, `gap-analysis`, and `draft-intent`, copied automatically into `.claude/skills/` inside every downloaded workspace.
 - **Publisher MCP (`knowledge/mcp/knowledge-publisher-mcp.mjs`):** Exposes `list_systems`, `get_published_kit`, `validate_kit`, `diff_kits`, `build_workspace`, and `submit_kit_draft`.
 - **Reader MCP (`knowledge/mcp/knowledge-reader-mcp.mjs`, optional):** Exposes `check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, and `submit_intent_draft` for local Claude Desktop or Claude Code sessions.
+- **Installable Engineer Producer Plugin (`npm run build:kb-plugin` / `knowledge/scripts/build-producer-plugin.mjs`):** Packages the producer skills, Publisher MCP, schemas, templates, standalone `scripts/package-kit.mjs` CLI, and `install.mjs` into a self-contained Claude Code plugin bundle (`dojo-knowledge-producer-plugin.zip` + `.sha256`) so engineers can load it via `claude --plugin-dir` or install it into any application repository (`node install.mjs --target <repo>`).
 
 ## Pluggable per-system distribution, runtime registration, and freshness detection
 

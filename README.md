@@ -19,8 +19,11 @@ npm run build:portable
 # Build a white-labelled portable package without sample fixtures
 npm run build:portable -- --brand support-example --skip-samples
 
-# Build shell (Angular 22) + host (.NET 10) + bundled Dojo Knowledge Base kit
+# Build shell (Angular 22) + host (.NET 10) + Dojo Knowledge Base kit + engineer producer plugin
 npm run build
+
+# Bundle just the installable Knowledge Base Producer Plugin for engineers (.zip + .sha256)
+npm run build:kb-plugin
 
 # Install/restore all dependencies upfront, or run all test suites
 npm run setup
