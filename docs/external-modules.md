@@ -310,28 +310,28 @@ Consistent with Dojo's principle that admission is itself a gated workflow, an e
 - **Isolation & resilience**: runtime or API failure stays contained inside the module outlet without breaking the shell.
 - **No domain data**: module repository contains code and clearly marked test fixtures only.
 
-## Part 2: Dojo platform pieces — what exists vs. what still needs to be built
+## Part 2: Dojo platform pieces — what exists vs. what remains
 
-PR #2 (`shell/`) already built the white-labelled Angular console frame, the `zod/mini` brand and module schemas, the dual-theme CSS injector, the `check:brand` and house-rule lint/contrast/boot/responsive gates, and `jig`'s HTTP/IPC transport layer. The table below maps what is already in place versus what still must be built in Dojo to host external federated modules.
+`shell/` and `host/` now implement the core foundation for hosting external federated modules. The table below tracks each platform piece and what remains.
 
 ### Current status and gaps
 
-| # | Platform piece | Layer | Status | What is needed |
+| # | Platform piece | Layer | Status | Details / remaining work |
 | --- | --- | --- | --- | --- |
-| 1 | Console frame, sidebar, topbar, theme toggle | `shell/` | **Built** | Extend with dynamic breadcrumbs, per-page command bar slot, notifications flyout button (`lucideBell` is already registered), and reviewer seam-outline toggle. |
-| 2 | Brand engine (`BrandService`, `brandCss`, `ModuleIcon`, `styles.css` fallback) | `shell/` | **Built** | Wrap behind `DOJO_BRAND` contract token so remotes consume it without importing shell internals. |
-| 3 | Brand & module schemas (`brand.schema.ts`, `modules.json`) | `shell/` | **Built (needs evolution)** | Relax closed `MODULE_IDS` tuple to validated kebab-case slugs; add `remotes` map to `modules.json` (`schemaVersion: 2`); enforce cross-file check that every enabled module in `modules.json` is branded in `brand.json`. |
-| 4 | White-label, lint, contrast & boot gates (`check:brand`, `lint`, `check:contrast`) | `shell/` | **Built** | Extract/publish reusable ESLint, Stylelint, and brand-check presets so external module repositories run the exact same gates in CI. |
-| 5 | `jig` operation registry & HTTP/IPC transport | `shell/` | **Built** | Close known `jig` gap: add a streaming/event operation kind for modules with live streams (Runs, Code). |
-| 6 | **`@dojo/shell-contract` package** | Shared SDK | **Not built** | Publish versioned TS interfaces, Angular `InjectionToken`s for the 5 primitives, and `DojoModuleManifest` schema. |
-| 7 | **Angular Native Federation host & dynamic remote loader** | `shell/` | **Not built** | Add Native Federation to `shell/`, replace placeholder `ModulePage` (`:module`) with runtime remote loading from `modules.json`, semver validation, and per-module error boundary. |
-| 8 | **In-app event bus (`DOJO_EVENT_BUS`) + notifications flyout** | `shell/` | **Not built** | Build signal/RxJS-backed pub/sub bus with `DestroyRef` auto-cleanup, typed core topics, and the topbar notifications flyout panel. |
-| 9 | **Gated-save client helper (`DOJO_GATED_SAVE`)** | `shell/` | **Not built** | Implement proposal submission, idempotency keys, error normalization, and `gate.submission.created` event publication. |
-| 10 | **Module dev harness (`@dojo/module-harness`)** | Dev tooling | **Not built** | Lightweight local mock shell mounting a single remote with stubbed Auth/Bus/Gated-Save and live switching between `deployments/dojo` and `deployments/support-example` in light/dark modes. |
-| 11 | **`.NET Dojo host`: Keycloak OIDC + YARP reverse proxy** | `.NET Host` | **Not built** | Handle sign-in, proxy `/api/modules/{id}/*` with SSE/WebSocket streaming from deployment config, strip untrusted headers, inject identity and correlation headers. |
-| 12 | **`.NET Dojo host`: Startup brand/module validator & server** | `.NET Host` | **Not built** | Validate `brand.json` and `modules.json` (schema, assets, WCAG contrast) on startup and fail fast if invalid; serve active bundle and supply brand sender tokens to outbound emails/notifications. |
-| 13 | **`.NET Dojo host`: Realtime event relay (SSE / SignalR)** | `.NET Host` | **Not built** | Stream asynchronous backend events (Gate check completions, human approvals, Run transitions) into the browser's In-App Event Bus. |
-| 14 | **Gate & audit API + signed effect-execution callback** | Gate / Audit | **Not built** | Accept `DOJO_GATED_SAVE` submissions, run automatic read-only checks, enforce human-only approvals, persist immutable audit records, and invoke signed `POST /internal/effects/execute` callbacks on module backends. |
+| 1 | Console frame, sidebar, topbar, theme toggle, breadcrumbs, command bar | `shell/` | **Built** | `App` + `ModulePage` render `DOJO_NAV` sub-breadcrumbs, per-page command bar actions, `data-dojo-module` attributes, and the topbar notifications flyout. |
+| 2 | Brand engine (`BrandService`, `brandCss`, `ModuleIcon`, `styles.css` fallback) | `shell/` | **Built** | Wrapped behind `DOJO_BRAND` (`ShellBrandService`). |
+| 3 | Open brand & module schemas (`brand.schema.ts`, `modules.json` v1/v2) | `shell/` | **Built** | Open kebab-case module IDs, `schemaVersion: 2` `remotes` map, and `validateDeploymentCrossFile()` enforced in both `BrandService` and `check:brand`. |
+| 4 | White-label, lint, contrast, responsive & boot CI gates | `shell/` | **Built** | Core checks (`lint`, unit tests, `check:brand`, `check:responsive`) run on push and PR; extended gates run per PR. Reusable npm preset publishing for external repos remains. |
+| 5 | `jig` operation registry & HTTP/IPC transport | `shell/` | **Built** | Covers `deployment.brand`, `deployment.modules`, `auth.me`, and `gate.submit`. Streaming operation kind in `jig` remains open for Runs/Code. |
+| 6 | `@dojo/shell-contract` package | Shared SDK | **Built** | `shell/libs/shell-contract/` defines all 5 `InjectionToken`s, `DojoModuleManifest` schema, and `isContractCompatible()`. |
+| 7 | Remote module loader & Native Federation host | `shell/` | **Partially built** | `RemoteModuleLoaderService` validates manifests, ID parity, and semver and isolates errors; `@angular-architects/native-federation` bundler wiring and a standalone federated remote build remain next. |
+| 8 | In-app event bus (`DOJO_EVENT_BUS`) + notifications flyout | `shell/` | **Built** | `ShellEventBusService` (`DestroyRef` cleanup, wildcard matching, fault isolation) wired to the portalled SpartanNG notifications sheet in the topbar. |
+| 9 | Gated-save client helper (`DOJO_GATED_SAVE`) | `shell/` | **Built** | `ShellGatedSaveService` submits via `GateOperations` (`gate.submit`) and publishes white-labelled `gate.submission.created` notifications. |
+| 10 | Module dev harness (`@dojo/module-harness`) | Dev tooling | **Built** | `shell/libs/module-harness/` provides `provideModuleHarness()` with all 5 contract fakes, spies, and live engineering/support brand + light/dark switching. |
+| 11 | `.NET Dojo host`: Keycloak OIDC BFF + YARP reverse proxy | `host/` | **Built** | `Dojo.Host` configures Keycloak OIDC cookies, exposes `/api/auth/me`, and dynamically proxies `/api/modules/{id}/*` via YARP with `X-Dojo-*` header sanitization and identity forwarding. |
+| 12 | `.NET Dojo host`: Startup brand/module validator & server | `host/` | **Built** | `BrandBundleValidator` checks schema, assets, cross-file coverage, and WCAG AA contrast (4.5:1 text, 3.0:1 rings) in both themes and fails fast at startup. |
+| 13 | `.NET Dojo host`: Realtime event relay (SSE) + `ShellEventRelayService` | `host/` & `shell/` | **Built** | `EventRelayHub` streams `/api/events` SSE frames; `ShellEventRelayService` bridges incoming frames into `DOJO_EVENT_BUS`. |
+| 14 | MVP Gate & audit API + HMAC-signed effect callback | `host/` | **Built (MVP)** | `GateService` handles idempotent submissions, immutable audit trail, human-only approvals (`403` on anonymous/agent actors), and `X-Dojo-Signature-256` callbacks; durable DB + Shokunin workflow engine integration remain next. |
 
 ### Recommended build order
 

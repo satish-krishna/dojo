@@ -29,7 +29,7 @@ test('every rule document with guidance appears in the digest', () => {
   for (const rule of expected) expect(digest).toContain(`### ${rule}\n`);
 });
 
-test('CLAUDE.md still includes the digest', () => {
-  const claudeMd = readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8');
-  expect(claudeMd).toContain('@harness/rules/HOUSE-RULES.md');
+test('AGENTS.md still includes the digest', () => {
+  const agentsMd = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8');
+  expect(agentsMd).toContain('@harness/rules/HOUSE-RULES.md');
 });

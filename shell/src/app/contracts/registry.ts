@@ -30,6 +30,7 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `${deploymentFolder(req.deployment)}modules.json`,
     hasBody: false,
   },
+  'auth.me': { method: 'GET', path: () => 'api/auth/me', hasBody: false },
   'gate.submit': { method: 'POST', path: () => 'api/gate/submissions', hasBody: true },
 };
 
@@ -37,5 +38,6 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
 export const COMMANDS: { [K in OperationName]: string } = {
   'deployment.brand': 'deployment_brand',
   'deployment.modules': 'deployment_modules',
+  'auth.me': 'auth_me',
   'gate.submit': 'gate_submit',
 };
