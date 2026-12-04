@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {
+      "id": "daily",
+      "modules": [
+        "home",
+        "gate",
+        "runs",
+        "code"
+      ]
+    },
+    {
+      "id": "setup",
+      "modules": [
+        "workflows",
+        "catalog",
+        "knowledge"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+@if (seal(); as character) {
+  <hlm-avatar variant="seal" [size]="size()">{{ character }}</hlm-avatar>
+} @else {
+  <ng-icon hlmIcon [name]="iconName()" class="module-icon__glyph" />
+}

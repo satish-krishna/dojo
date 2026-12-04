@@ -1,0 +1,68 @@
+# Dojo shell
+
+The Angular console every Dojo module loads into: a top bar, a collapsible side menu, breadcrumbs and a frame per module. It is built from the angular-jig template, so it keeps that template's house rules and gates, and it talks to its backends through jig's contract layer, so the same build runs in a browser over HTTP or inside a desktop wrapper over IPC.
+
+Nothing about a brand is compiled in. The shell reads the deployment's brand bundle and module list at start-up, validates both, and applies them; one build serves every brand. See [../docs/white-labelling.md](../docs/white-labelling.md) for the requirement and [../docs/ui-shell.md](../docs/ui-shell.md) for where the shell is going.
+
+## Running it
+
+```bash
+npm ci
+npm start                                   # http://localhost:4200, the default brand
+# http://localhost:4200/?deployment=support-example   the sample support brand, same build
+```
+
+## How a deployment is branded
+
+A deployment is a folder holding two files and the assets they name:
+
+- `brand.json`: the product's name, short name and tagline; the mark and favicon; the fonts (and an optional stylesheet that loads them); the radius; every color token for both the light and dark themes; the default theme; a label, description and icon for each module; the labels of the side menu's two groups (daily work, and setup that changes rarely); and the deployment's own words for a gate, a run, an approver and its flavor. An icon is `seal:<one character>` or `icon:<name>` from the shell's icon set (`src/app/brand/shell-icons.ts`).
+- `modules.json`: which modules the side menu shows, in which group and in what order. Home comes first. This is data, not brand. Both bundles put the modules used every day (Home, Gate, Runs, and Code or Requests) in the first group and the ones set up once (Workflows, Agent catalog, Domain knowledge) in the second.
+
+The schema for both files is `src/app/brand/brand.schema.ts`; it is the one definition the shell and the build check share.
+
+The build copies `deployments/dojo` (the default brand) to `deployment/`, which is the folder the shell reads. A real deployment replaces that folder, for example by mounting its own bundle there, without rebuilding. Every folder under `deployments/` is also served, so `?deployment=<name>` previews one. `deployments/support-example` is a sample, not a real deployment.
+
+A bundle the shell cannot use (a missing file, a bad color, an icon outside the set) never produces a half-branded page: the shell shows which file is wrong and every problem in it.
+
+## How it reaches its backends
+
+The shell carries jig's contract layer over unchanged in shape:
+
+```mermaid
+flowchart LR
+    VM[ViewModels and services] --> OPS[Operations facade<br/>DeploymentOperations]
+    OPS --> PORT[Transport port]
+    PORT --> NORM[NormalizingTransport<br/>one AppError]
+    NORM -->|browser| HTTP[HttpTransport<br/>ROUTES]
+    NORM -->|desktop wrapper| IPC[IpcTransport<br/>COMMANDS]
+```
+
+- `src/app/contracts/operations.ts` is the operation registry and `src/app/contracts/registry.ts` maps each operation to an HTTP route and a Tauri command. The mapped types make an operation that lacks either one a build error.
+- `src/app/transport/` holds the port, both wires, the normalizer that folds every failure into one `AppError`, and `provideTransport`, the one place that asks whether the app runs under Tauri.
+- `src/app/operations/` holds the facades a service or ViewModel injects. They speak operations, never URLs or command names.
+
+Today the only operations read the deployment's `brand.json` and `modules.json`. Over HTTP they are static files relative to the base href; over IPC they are the `deployment_brand` and `deployment_modules` commands, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
+
+## Checks
+
+Everything from the template, plus `check:brand`:
+
+```bash
+npm run lint              # every house rule (eslint plugins, the app-css gate, stylelint)
+npm test -- --watch=false # unit tests
+npm run build
+npm run check:boot        # every route renders, both bundles included
+npm run check:interaction
+npm run check:responsive  # 375 / 768 / 1280
+npm run check:contrast    # WCAG AA over the unbranded fallback in src/styles.css
+npm run check:brand       # every bundle under deployments/: schema, assets, WCAG AA in both themes
+npm run check:wiring
+npm run test:harness      # the rules' own tests
+```
+
+`check:brand` renders each bundle to the exact stylesheet the shell injects and runs the template's contrast check over it, so a brand is held to the same floors as the shell's own tokens.
+
+## Working with Claude Code
+
+The template's edit-time gates live in `shell/.claude/`. They run when a Claude Code session is opened in this `shell/` folder; CI runs the same rules on every pull request either way. `CLAUDE.md` and `harness/rules/` explain the house rules.

@@ -1,0 +1,42 @@
+<section class="module-page">
+  <nav aria-label="Breadcrumb">
+    <ol class="module-page__crumbs">
+      <li class="module-page__crumb">
+        <a hlmSmall variant="link" routerLink="/">{{ vm.home()?.label }}</a>
+      </li>
+      <li class="module-page__crumb" aria-hidden="true">
+        <ng-icon hlmIcon tone="muted" name="lucideChevronRight" />
+      </li>
+      <li class="module-page__crumb" aria-current="page">
+        <span hlmSmall>{{ vm.module()?.label ?? 'Not found' }}</span>
+      </li>
+    </ol>
+  </nav>
+
+  @if (vm.module(); as module) {
+    <header class="module-page__header">
+      <app-module-icon [icon]="module.icon" size="default" />
+      <div class="module-page__heading">
+        <h1 hlmH1 variant="compact">{{ module.label }}</h1>
+        <p hlmMuted>{{ module.description }}</p>
+      </div>
+    </header>
+
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>{{ module.label }} is not plugged in yet</h2>
+        <p hlmCardDescription>The shell is ready for it: the menu entry, the breadcrumbs, the brand and this frame. The module's own screens load here once it is plugged in.</p>
+      </hlm-card-header>
+    </hlm-card>
+  } @else {
+    <hlm-card>
+      <hlm-card-header>
+        <h1 hlmCardTitle>Nothing here</h1>
+        <p hlmCardDescription>This deployment has no module at this address.</p>
+      </hlm-card-header>
+      <hlm-card-footer>
+        <a hlmBtn variant="outline" routerLink="/">Back to {{ vm.home()?.label }}</a>
+      </hlm-card-footer>
+    </hlm-card>
+  }
+</section>

@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: shell/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm test -- --watch=false
+      - run: npm run check:contrast
+      - run: npm run check:brand
+      - run: npm run check:wiring
+      - run: npm run typecheck:harness
+      - run: npm run test:schematics
+      - run: npm run build
+      - run: npm run check:boot
+      - run: npm run check:interaction
+      - run: npm run check:responsive

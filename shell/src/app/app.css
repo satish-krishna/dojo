@@ -1,0 +1,38 @@
+@reference "../styles.css";
+
+.app--problem {
+  @apply grid min-h-screen place-items-center p-6;
+}
+
+.app__problem-body {
+  @apply grid gap-3;
+}
+
+.app__problem-list {
+  @apply grid gap-1;
+}
+
+.app__brand {
+  @apply flex items-center gap-2;
+}
+
+.app__mark {
+  @apply size-7;
+}
+
+/* 63px plus the 1px separator below it makes the 64px top bar. */
+.app__topbar {
+  @apply flex h-15.75 items-center justify-between gap-4;
+}
+
+.app__topbar-start {
+  @apply ms-4 flex min-w-0 items-center gap-3;
+}
+
+.app__topbar-end {
+  @apply me-4 flex items-center gap-2;
+}
+
+.app__content {
+  @apply flex-1 overflow-y-auto;
+}

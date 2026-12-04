@@ -22,7 +22,7 @@ A flavor differs from another only by **data** (which modules are switched on, w
 
 ## Shape of a brand bundle
 
-Illustrative, not final. The real schema is decided when the shell is built, and is versioned like any other contract.
+The schema is `shell/src/app/brand/brand.schema.ts` (`schemaVersion` 1), and `shell/README.md` describes a deployment folder. The example below is illustrative; the schema in the shell is the contract.
 
 ```json
 {

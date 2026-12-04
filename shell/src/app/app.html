@@ -1,0 +1,98 @@
+@if (vm.problem(); as problem) {
+  <main class="app app--problem">
+    <hlm-card>
+      <hlm-card-header>
+        <h1 hlmCardTitle>This deployment's brand bundle cannot be used</h1>
+        <p hlmCardDescription>
+          The shell shows nothing branded until the bundle is fixed. Run
+          <code hlmCode>npm run check:brand</code> to see the same problems before a deploy.
+        </p>
+      </hlm-card-header>
+      <div hlmCardContent class="app__problem-body">
+        <p hlmSmall>{{ problem.source }}</p>
+        <ul class="app__problem-list">
+          @for (issue of problem.issues; track issue) {
+            <li hlmMuted>{{ issue }}</li>
+          }
+        </ul>
+      </div>
+    </hlm-card>
+  </main>
+} @else if (vm.brand(); as brand) {
+  <div hlmSidebarWrapper>
+    <nav [attr.aria-label]="brand.product.shortName + ' modules'">
+      <hlm-sidebar side="left">
+        <div hlmSidebarHeader>
+          <a class="app__brand" routerLink="/">
+            <img class="app__mark" [ngSrc]="vm.logoMarkUrl()" width="28" height="28" alt="" />
+            <span hlmLarge>{{ brand.product.shortName }}</span>
+          </a>
+        </div>
+
+        <div hlmSidebarContent>
+          @for (group of vm.menu(); track group.id) {
+            <div hlmSidebarGroup>
+              <div hlmSidebarGroupLabel>{{ group.label }}</div>
+              <ul hlmSidebarMenu>
+                @for (module of group.modules; track module.id) {
+                  <li hlmSidebarMenuItem>
+                    <a
+                      hlmSidebarMenuButton
+                      size="md"
+                      [routerLink]="module.path"
+                      routerLinkActive
+                      #active="routerLinkActive"
+                      [routerLinkActiveOptions]="{ exact: true }"
+                      [isActive]="active.isActive"
+                      [attr.aria-current]="active.isActive ? 'page' : null"
+                    >
+                      <app-module-icon [icon]="module.icon" />
+                      <span>{{ module.label }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+
+        <div hlmSidebarFooter>
+          <p hlmSmall variant="xs">{{ brand.product.tagline }}</p>
+        </div>
+      </hlm-sidebar>
+    </nav>
+
+    <main hlmSidebarInset>
+      <header class="app__topbar">
+        <div class="app__topbar-start">
+          <button hlmSidebarTrigger aria-label="Toggle the side menu"></button>
+          <span hlmSmall>{{ brand.product.name }}</span>
+          <span hlmBadge variant="outline">{{ brand.terms.flavor }}</span>
+        </div>
+        <div class="app__topbar-end">
+          <button
+            hlmBtn
+            size="icon"
+            variant="ghost"
+            (click)="vm.toggleTheme()"
+            [title]="vm.themeToggleLabel()"
+            hlmTooltip
+            side="bottom"
+            [attr.aria-label]="vm.themeToggleLabel()"
+          >
+            @if (vm.isDark()) {
+              <ng-icon hlmIcon name="lucideSun" />
+            } @else {
+              <ng-icon hlmIcon name="lucideMoon" />
+            }
+          </button>
+        </div>
+      </header>
+      <hlm-separator />
+
+      <div class="app__content">
+        <router-outlet />
+      </div>
+    </main>
+  </div>
+}
