@@ -117,6 +117,14 @@ function createArchive(parentDir, folderName) {
   return tarPath;
 }
 
+function ensureNpmDeps(dir, markerPackage) {
+  const markerPath = join(dir, 'node_modules', ...markerPackage.split('/'));
+  if (existsSync(markerPath)) return;
+  const installCmd = existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install';
+  console.log(`Installing missing npm dependencies in ${dir} (npm ${installCmd})...`);
+  run('npm', [installCmd], dir);
+}
+
 const opts = parseArgs(process.argv.slice(2));
 const target = RID_TO_TRIPLE[opts.rid];
 if (!target) {
@@ -128,6 +136,7 @@ const profile = opts.debug ? 'debug' : 'release';
 
 if (!opts.skipFrontend) {
   console.log('1/4 Building Angular production shell...');
+  ensureNpmDeps(SHELL_ROOT, '@angular/build');
   run('npm', ['run', 'build'], SHELL_ROOT);
 }
 
@@ -139,6 +148,7 @@ if (!opts.skipSidecar) {
 }
 
 console.log(`3/4 Building Tauri desktop binary (${profile}, --no-bundle)...`);
+ensureNpmDeps(DESKTOP_ROOT, '@tauri-apps/cli');
 const tauriArgs = ['tauri', 'build', '--no-bundle'];
 if (opts.debug) tauriArgs.push('--debug');
 run('npx', tauriArgs, DESKTOP_ROOT);

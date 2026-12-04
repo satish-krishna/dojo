@@ -4,6 +4,7 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 ## Layout
 
+- Root `package.json` and `scripts/build.mjs` provide zero-dependency one-command orchestration (`npm run setup`, `npm run build`, `npm run build:portable`, `npm run build:desktop`, `npm test`) that automatically install missing `shell/` and `desktop/` npm dependencies without npm workspaces (keeping component lockfiles independent).
 - `shell/` is the Angular 22 shell, built from the angular-jig template. It hosts the white-labelled console frame, `@satish-krishna/dojo-shell-contract` (`libs/shell-contract/`), `@satish-krishna/dojo-module-harness` (`libs/module-harness/`), the in-app event bus and notifications flyout, and `jig`'s HTTP/IPC transport layer. Its own `shell/AGENTS.md` and `shell/README.md` govern work inside it, and its npm commands run from `shell/`.
 - `host/` is the `.NET 10` Dojo host (`Dojo.Host` and `Dojo.Host.Tests`): startup brand and module validator (with WCAG AA contrast math), Keycloak OIDC BFF seam (`/api/auth/me`), dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API (`/api/gate/submissions`). Its `dotnet` commands run from `host/`.
 - `knowledge/` holds the portable Knowledge Base kit standard: JSON schemas (`schemas/`), engineer extractor and consumer Claude skills (`skills/`), zero-dependency publisher and reader MCP servers plus deterministic validator/synthesizer (`mcp/`), and clearly marked fictional sample fixtures (`samples/`).
@@ -24,6 +25,7 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 ## Verification
 
+- Root (repo root): `npm run build`, `npm test`, `npm run build:portable`.
 - Shell (`cd shell`): `npm run lint`, `npm test -- --watch=false`, `npm run check:brand`, `npm run check:responsive`, `npm run check:contrast`, `npm run check:wiring`, `npm run typecheck:harness`, `npm run test:harness`, `npm run test:schematics`, `npm run check:packages`, `npm run build`, `npm run check:bundles`, `npm run check:boot`, `npm run check:interaction`.
 - Host (`cd host`): `dotnet test Dojo.Host.slnx`.
 - Desktop (`cd desktop`): `npm run test:rust`, `npm run build`.

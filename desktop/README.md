@@ -29,23 +29,22 @@ flowchart LR
 
 ## Build a portable version (no installer, no admin rights)
 
-The portable build script compiles the Angular production shell, publishes the self-contained `.NET 10` sidecar, compiles the Tauri binary with `--no-bundle`, assembles a self-contained folder with `portable.marker`, and creates a ready-to-share archive (`.zip` on Windows, `.tar.gz` on Linux/macOS) plus a `.sha256` checksum.
+The portable build script automatically installs missing npm dependencies in `shell/` and `desktop/`, compiles the Angular production shell, publishes the self-contained `.NET 10` sidecar, compiles the Tauri binary with `--no-bundle`, assembles a self-contained folder with `portable.marker`, and creates a ready-to-share archive (`.zip` on Windows, `.tar.gz` on Linux/macOS) plus a `.sha256` checksum.
 
 ```bash
-cd desktop
-npm install
-
-# Build the default portable package for the current OS/architecture
+# Recommended: run from the repository root (auto-installs shell/ and desktop/ dependencies)
 npm run build:portable
 
 # Build a white-labelled portable package without sample fixtures (production-ready)
-node scripts/package-portable.mjs --brand support-example --skip-samples
+npm run build:portable -- --brand support-example --skip-samples
 
 # Fast unoptimized portable smoke build during local development
-node scripts/package-portable.mjs --debug
+npm run build:portable -- --debug
 
 # Optional flags: --rid <win-x64|win-arm64|osx-arm64|osx-x64|linux-x64|linux-arm64> --out <dir> --skip-frontend --skip-sidecar
 ```
+
+You can also run `npm run build:portable` directly from `desktop/`; `scripts/package-portable.mjs` installs any missing `shell/` or `desktop/` dependencies automatically.
 
 Outputs are written under `desktop/dist/portable/`:
 
