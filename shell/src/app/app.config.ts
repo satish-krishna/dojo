@@ -5,6 +5,7 @@ import { provideSpartanHlm } from '@spartan-ng/helm/utils';
 import { routes } from './app.routes';
 import { BrandService } from './brand/brand.service';
 import { provideShellIcons } from './brand/shell-icons';
+import { provideShellContract } from './shell-contract';
 import { provideTransport } from './transport';
 
 export const appConfig: ApplicationConfig = {
@@ -17,6 +18,7 @@ export const appConfig: ApplicationConfig = {
     // jig's contract layer: IPC under a Tauri wrapper, HTTP in the browser, chosen once here. HTTP paths are relative
     // to the base href, so the base URL is empty.
     provideTransport(''),
+    provideShellContract(),
     // The brand is applied before the first render, so no screen ever shows the unbranded fallback for long.
     provideAppInitializer(() => inject(BrandService).load()),
   ],

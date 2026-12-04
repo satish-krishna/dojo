@@ -30,10 +30,12 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `${deploymentFolder(req.deployment)}modules.json`,
     hasBody: false,
   },
+  'gate.submit': { method: 'POST', path: () => 'api/gate/submissions', hasBody: true },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
 export const COMMANDS: { [K in OperationName]: string } = {
   'deployment.brand': 'deployment_brand',
   'deployment.modules': 'deployment_modules',
+  'gate.submit': 'gate_submit',
 };
