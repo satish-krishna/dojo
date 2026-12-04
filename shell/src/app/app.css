@@ -36,3 +36,19 @@
 .app__content {
   @apply flex-1 overflow-y-auto;
 }
+
+.app__sheet-title-row {
+  @apply flex items-center gap-2;
+}
+
+.app__notifications {
+  @apply mx-4 grid flex-1 content-start gap-3 overflow-y-auto;
+}
+
+.app__notification-head {
+  @apply flex items-center justify-between gap-2;
+}
+
+.app__sheet-actions {
+  @apply flex items-center justify-end gap-2;
+}

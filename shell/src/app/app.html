@@ -70,6 +70,79 @@
           <span hlmBadge variant="outline">{{ brand.terms.flavor }}</span>
         </div>
         <div class="app__topbar-end">
+          <hlm-sheet side="right">
+            <button
+              hlmBtn
+              hlmSheetTrigger
+              size="icon"
+              variant="ghost"
+              [title]="vm.notificationsLabel()"
+              hlmTooltip
+              side="bottom"
+              [attr.aria-label]="vm.notificationsLabel()"
+            >
+              <ng-icon hlmIcon name="lucideBell" />
+            </button>
+
+            <hlm-sheet-content *hlmSheetPortal>
+              <hlm-sheet-header>
+                <div class="app__sheet-title-row">
+                  <h2 hlmSheetTitle>Notifications</h2>
+                  @if (vm.unreadCount() > 0) {
+                    <span hlmBadge variant="warning">{{ vm.unreadCount() }}</span>
+                  }
+                </div>
+                <p hlmSheetDescription>Events published by active modules and {{ brand.terms.gate }} updates.</p>
+              </hlm-sheet-header>
+
+              <div class="app__notifications">
+                @if (vm.notifications().length === 0) {
+                  <p hlmMuted>No notifications yet.</p>
+                } @else {
+                  @for (item of vm.notifications(); track item.id) {
+                    <hlm-card>
+                      <hlm-card-header>
+                        <div class="app__notification-head">
+                          <span hlmSmall>{{ item.notification.title }}</span>
+                          <span hlmBadge [variant]="vm.severityVariant(item.notification.severity)">
+                            {{ item.notification.severity }}
+                          </span>
+                        </div>
+                        @if (item.notification.detail) {
+                          <p hlmCardDescription>{{ item.notification.detail }}</p>
+                        }
+                      </hlm-card-header>
+                      <hlm-card-footer>
+                        <button
+                          hlmBtn
+                          size="sm"
+                          variant="outline"
+                          hlmSheetClose
+                          (click)="vm.openNotification(item)"
+                        >
+                          @if (item.notification.actionIntent) {
+                            Open
+                          } @else {
+                            Acknowledge
+                          }
+                        </button>
+                      </hlm-card-footer>
+                    </hlm-card>
+                  }
+                }
+              </div>
+
+              @if (vm.notifications().length > 0) {
+                <hlm-sheet-footer>
+                  <div class="app__sheet-actions">
+                    <button hlmBtn size="sm" variant="outline" (click)="vm.markAllRead()">Mark all read</button>
+                    <button hlmBtn size="sm" variant="ghost" (click)="vm.clearNotifications()">Clear</button>
+                  </div>
+                </hlm-sheet-footer>
+              }
+            </hlm-sheet-content>
+          </hlm-sheet>
+
           <button
             hlmBtn
             size="icon"

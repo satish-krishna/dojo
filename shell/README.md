@@ -17,13 +17,17 @@ npm start                                   # http://localhost:4200, the default
 A deployment is a folder holding two files and the assets they name:
 
 - `brand.json`: the product's name, short name and tagline; the mark and favicon; the fonts (and an optional stylesheet that loads them); the radius; every color token for both the light and dark themes; the default theme; a label, description and icon for each module; the labels of the side menu's two groups (daily work, and setup that changes rarely); and the deployment's own words for a gate, a run, an approver and its flavor. An icon is `seal:<one character>` or `icon:<name>` from the shell's icon set (`src/app/brand/shell-icons.ts`).
-- `modules.json`: which modules the side menu shows, in which group and in what order. Home comes first. This is data, not brand. Both bundles put the modules used every day (Home, Gate, Runs, and Code or Requests) in the first group and the ones set up once (Workflows, Agent catalog, Domain knowledge) in the second.
+- `modules.json`: which modules the side menu shows, in which group and in what order, and (in `schemaVersion: 2`) an optional `remotes` map naming the federated remote entry for external modules. Home comes first. Module identifiers are open kebab-case slugs rather than a closed enum, and every enabled module must have a matching entry in `brand.json`. This is data, not brand. Both sample bundles put the modules used every day (Home, Gate, Runs, and Code or Requests) in the first group and the ones set up once (Workflows, Agent catalog, Domain knowledge) in the second.
 
 The schema for both files is `src/app/brand/brand.schema.ts`; it is the one definition the shell and the build check share.
 
 The build copies `deployments/dojo` (the default brand) to `deployment/`, which is the folder the shell reads. A real deployment replaces that folder, for example by mounting its own bundle there, without rebuilding. Every folder under `deployments/` is also served, so `?deployment=<name>` previews one. `deployments/support-example` is a sample, not a real deployment.
 
-A bundle the shell cannot use (a missing file, a bad color, an icon outside the set) never produces a half-branded page: the shell shows which file is wrong and every problem in it.
+A bundle the shell cannot use (a missing file, a bad color, an icon outside the set, or an enabled module missing from `brand.json`) never produces a half-branded page: the shell shows which file is wrong and every problem in it.
+
+## Shell contract for external modules
+
+The shell provides the five capabilities defined in [../docs/external-modules.md](../docs/external-modules.md) through the `@dojo/shell-contract` package (`libs/shell-contract/`), registered at root by `provideShellContract()` (`src/app/shell-contract/`): `DOJO_AUTH`, `DOJO_NAV` (sub-breadcrumbs, per-page command bar, typed intents), `DOJO_BRAND`, `DOJO_EVENT_BUS` (scoped pub/sub backed by the topbar notifications flyout), and `DOJO_GATED_SAVE`. `src/app/federation/remote-module-loader.service.ts` validates remote manifests and contract semver ranges and isolates load failures per module.
 
 ## How it reaches its backends
 
@@ -31,7 +35,7 @@ The shell carries jig's contract layer over unchanged in shape:
 
 ```mermaid
 flowchart LR
-    VM[ViewModels and services] --> OPS[Operations facade<br/>DeploymentOperations]
+    VM[ViewModels and services] --> OPS[Operations facade<br/>DeploymentOperations / GateOperations]
     OPS --> PORT[Transport port]
     PORT --> NORM[NormalizingTransport<br/>one AppError]
     NORM -->|browser| HTTP[HttpTransport<br/>ROUTES]
@@ -42,7 +46,7 @@ flowchart LR
 - `src/app/transport/` holds the port, both wires, the normalizer that folds every failure into one `AppError`, and `provideTransport`, the one place that asks whether the app runs under Tauri.
 - `src/app/operations/` holds the facades a service or ViewModel injects. They speak operations, never URLs or command names.
 
-Today the only operations read the deployment's `brand.json` and `modules.json`. Over HTTP they are static files relative to the base href; over IPC they are the `deployment_brand` and `deployment_modules` commands, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
+Current operations read the deployment's `brand.json` and `modules.json` (`deployment.brand`, `deployment.modules`) and submit gated saves (`gate.submit`). Over HTTP they map to static deployment files and `POST api/gate/submissions` relative to the base href; over IPC they map to `deployment_brand`, `deployment_modules`, and `gate_submit`, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
 
 ## Checks
 

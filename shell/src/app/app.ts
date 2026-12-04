@@ -9,13 +9,15 @@ import { HlmIconImports } from '@spartan-ng/helm/icon';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
 import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
+import { HlmSheetImports } from '@spartan-ng/helm/sheet';
 import { HlmCode, HlmLarge, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
 import { AppShellViewModel } from './app-shell.view-model';
 import { ModuleIcon } from './ui/module-icon/module-icon';
 
 /**
- * The console shell: top bar, side menu and the routed module. Every name, mark, color and icon on it comes from the
- * deployment's brand bundle; when the bundle cannot be used the shell shows why instead of a half-branded page.
+ * The console shell: top bar, side menu, notifications flyout and the routed module. Every name, mark, color and icon
+ * on it comes from the deployment's brand bundle; when the bundle cannot be used the shell shows why instead of a
+ * half-branded page.
  */
 @Component({
   selector: 'app-root',
@@ -32,6 +34,7 @@ import { ModuleIcon } from './ui/module-icon/module-icon';
     HlmBadgeImports,
     HlmCardImports,
     HlmSeparator,
+    HlmSheetImports,
     HlmCode,
     HlmLarge,
     HlmMuted,
