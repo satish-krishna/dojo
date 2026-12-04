@@ -1,12 +1,15 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import type { DojoAuthPort, DojoUser } from '@dojo/shell-contract';
+import { AuthOperations } from '../operations/auth.operations';
 
 /**
- * Auth context (`DOJO_AUTH`). Defaults to pure BFF cookie mode (`getAccessToken()` returns `null`) until the `.NET`
- * Dojo host supplies Keycloak OIDC session identity.
+ * Auth context (`DOJO_AUTH`). Defaults to pure BFF cookie mode (`getAccessToken()` returns `null`) and hydrates
+ * session identity from `/api/auth/me` via `AuthOperations` when running behind the `.NET` Dojo host.
  */
 @Injectable({ providedIn: 'root' })
 export class ShellAuthService implements DojoAuthPort {
+  private readonly authOps = inject(AuthOperations);
   private readonly currentUser = signal<DojoUser | null>(null);
 
   readonly user = this.currentUser.asReadonly();
@@ -20,7 +23,17 @@ export class ShellAuthService implements DojoAuthPort {
     return Promise.resolve(null);
   }
 
-  /** Hydrates session identity from the host auth endpoint (or tests). */
+  /** Hydrates session identity from the host BFF endpoint; falls back quietly to anonymous when standalone. */
+  async hydrate(): Promise<void> {
+    try {
+      const identity = await firstValueFrom(this.authOps.me());
+      this.currentUser.set(identity ?? null);
+    } catch {
+      this.currentUser.set(null);
+    }
+  }
+
+  /** Sets session identity directly (primarily for tests and local harnesses). */
   setUser(user: DojoUser | null): void {
     this.currentUser.set(user);
   }
