@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 export interface KnowledgeScreenshot {
   readonly id: string;
@@ -249,25 +249,29 @@ export interface KnowledgeSearchResponse {
 export const addSystemSchema = z.object({
   systemId: z
     .string()
-    .min(2, 'Enter a kebab-case system ID (at least 2 characters).')
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits, and single hyphens only.'),
-  name: z.string().min(2, 'Enter a display name for the system.'),
-  owner: z.string().min(2, 'Enter the owning team or lead.'),
-  domain: z.string().min(2, 'Enter a business domain.'),
-  version: z.string().regex(/^\d+\.\d+\.\d+$/, 'Use semantic version format such as 1.0.0.'),
-  summary: z.string().min(10, 'Summarize what this system does in plain business language.'),
+    .check(
+      z.minLength(2, 'Enter a kebab-case system ID (at least 2 characters).'),
+      z.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits, and single hyphens only.'),
+    ),
+  name: z.string().check(z.minLength(2, 'Enter a display name for the system.')),
+  owner: z.string().check(z.minLength(2, 'Enter the owning team or lead.')),
+  domain: z.string().check(z.minLength(2, 'Enter a business domain.')),
+  version: z.string().check(z.regex(/^\d+\.\d+\.\d+$/, 'Use semantic version format such as 1.0.0.')),
+  summary: z.string().check(z.minLength(10, 'Summarize what this system does in plain business language.')),
   sharePointUrl: z.string(),
 });
 export type AddSystemFormModel = z.infer<typeof addSystemSchema>;
 
 export const draftIntentSchema = z.object({
-  title: z.string().min(4, 'Enter a clear business title for the intent.'),
-  targetSystems: z.string().min(2, 'List one or more system IDs separated by commas.'),
-  bodyMarkdown: z.string().min(20, 'Provide the business problem, desired outcome, and identified gaps.'),
+  title: z.string().check(z.minLength(4, 'Enter a clear business title for the intent.')),
+  targetSystems: z.string().check(z.minLength(2, 'List one or more system IDs separated by commas.')),
+  bodyMarkdown: z
+    .string()
+    .check(z.minLength(20, 'Provide the business problem, desired outcome, and identified gaps.')),
 });
 export type DraftIntentFormModel = z.infer<typeof draftIntentSchema>;
 
 export const freshnessManifestSchema = z.object({
-  manifestJson: z.string().min(2, 'Paste the contents of your local workspace-manifest.json.'),
+  manifestJson: z.string().check(z.minLength(2, 'Paste the contents of your local workspace-manifest.json.')),
 });
 export type FreshnessManifestFormModel = z.infer<typeof freshnessManifestSchema>;
