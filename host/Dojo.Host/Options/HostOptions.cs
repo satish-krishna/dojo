@@ -20,6 +20,18 @@ public sealed class DojoHostOptions
 
     /// <summary>Per-module backend targets and optional signed post-approval effect callback configuration.</summary>
     public Dictionary<string, ModuleBackendOptions> ModuleBackends { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Built-in Knowledge Base module configuration (fixtures, templates, skills).</summary>
+    public KnowledgeOptions Knowledge { get; set; } = new();
+}
+
+public sealed class KnowledgeOptions
+{
+    /// <summary>Optional path to clearly marked sample fixtures (leave empty in production).</summary>
+    public string? SampleFixturesPath { get; set; } = "../../knowledge/samples";
+
+    /// <summary>Path to Knowledge Base templates and consumer skills bundled into downloaded workspaces.</summary>
+    public string? TemplatesRootPath { get; set; } = "../../knowledge";
 }
 
 public sealed class AuthOptions

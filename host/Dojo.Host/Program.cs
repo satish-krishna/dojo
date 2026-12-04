@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dojo.Host.Brand;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
+using Dojo.Host.Knowledge;
 using Dojo.Host.Options;
 using Dojo.Host.Proxy;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -36,6 +37,7 @@ builder.Services.AddSingleton<ValidatedDeployment>(sp =>
 });
 builder.Services.AddSingleton<EventRelayHub>();
 builder.Services.AddSingleton<GateService>();
+builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
 builder.Services.AddSingleton<IProxyConfigProvider, ModuleProxyConfigProvider>();
@@ -207,7 +209,119 @@ app.MapPost("/api/gate/submissions/{gateItemId}/decide", async (
         : Results.Ok(record);
 });
 
+// Built-in Knowledge Base module API (deferred to YARP if an external backend is configured for "knowledge").
+if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
+{
+    var knowledgeGate = app.Services.GetRequiredService<GateService>();
+    var knowledgeSvc = app.Services.GetRequiredService<KnowledgeService>();
+    knowledgeGate.RegisterInProcessEffectHandler("knowledge", (payload, _) =>
+    {
+        var (applied, _) = knowledgeSvc.ApplyApprovedEffect(payload);
+        return Task.FromResult(applied);
+    });
+
+    static string ResolveUserSubject(HttpContext http) =>
+        http.User.FindFirstValue("sub")
+        ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? http.User.Identity?.Name
+        ?? "anonymous";
+
+    var kb = app.MapGroup("/api/modules/knowledge");
+
+    kb.MapGet("/overview", (HttpContext http, KnowledgeService svc) =>
+        Results.Ok(svc.GetOverview(ResolveUserSubject(http))));
+
+    kb.MapGet("/systems/{systemId}", (string systemId, string? version, HttpContext http, KnowledgeService svc) =>
+    {
+        var detail = svc.GetSystem(systemId, version, ResolveUserSubject(http));
+        return detail is null ? Results.NotFound() : Results.Ok(detail);
+    });
+
+    kb.MapGet("/systems/{systemId}/diff", (string systemId, string? from, string? to, KnowledgeService svc) =>
+    {
+        var diff = svc.DiffVersions(systemId, from, to);
+        return diff is null ? Results.NotFound() : Results.Ok(diff);
+    });
+
+    kb.MapGet("/systems/{systemId}/screenshots/{fileName}", (string systemId, string fileName, string? version, KnowledgeService svc) =>
+    {
+        var shot = svc.GetScreenshot(systemId, fileName, version);
+        return shot is null ? Results.NotFound() : Results.File(shot.Value.Bytes, shot.Value.ContentType);
+    });
+
+    kb.MapGet("/search", (string? q, string? systems, KnowledgeService svc) =>
+    {
+        var filter = string.IsNullOrWhiteSpace(systems)
+            ? null
+            : systems.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return Results.Ok(svc.Search(q ?? string.Empty, filter));
+    });
+
+    kb.MapGet("/landscape", (string? systems, KnowledgeService svc) =>
+    {
+        var filter = string.IsNullOrWhiteSpace(systems)
+            ? null
+            : systems.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return Results.Ok(svc.GetLandscape(filter));
+    });
+
+    kb.MapPost("/freshness", (KnowledgeFreshnessRequest request, KnowledgeService svc) =>
+        Results.Ok(svc.CheckFreshness(request)));
+
+    kb.MapPost("/bundles/download", (KnowledgeBundleRequest request, HttpContext http, KnowledgeService svc) =>
+    {
+        var baseUrl = $"{http.Request.Scheme}://{http.Request.Host}";
+        var bundle = svc.BuildDownloadBundle(request, ResolveUserSubject(http), baseUrl);
+        return bundle is null
+            ? Results.Problem(title: "No valid systems were selected for download.", statusCode: 400)
+            : Results.File(bundle.Value.ZipBytes, "application/zip", bundle.Value.FileName);
+    });
+
+    kb.MapPost("/workspaces", (KnowledgeWorkspaceCreateRequest request, KnowledgeService svc) =>
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || request.SystemIds.Count == 0)
+            return Results.Problem(title: "Workspace name and at least one system are required.", statusCode: 400);
+        return Results.Created($"/api/modules/knowledge/workspaces", svc.SaveWorkspace(request));
+    });
+
+    kb.MapPost("/drafts", (KnowledgeDraftRequest request, KnowledgeService svc) =>
+    {
+        var (draft, error) = svc.CreateDraft(request);
+        return error is not null
+            ? Results.Problem(title: error, statusCode: 400)
+            : Results.Created($"/api/modules/knowledge/drafts/{draft!.DraftRef}", draft);
+    });
+
+    kb.MapPost("/internal/effects/execute", (GateEffectCallbackPayload payload, KnowledgeService svc) =>
+    {
+        var (applied, error) = svc.ApplyApprovedEffect(payload);
+        return applied ? Results.Ok(new { applied = true }) : Results.Problem(title: error ?? "Effect failed", statusCode: 400);
+    });
+}
+
 app.MapReverseProxy();
+
+// SPA fallback for client-side routes when serving the built Angular shell from Dojo.Host.
+if (!string.IsNullOrWhiteSpace(hostOptions.ShellDistPath))
+{
+    var distPath = Path.IsPathRooted(hostOptions.ShellDistPath)
+        ? hostOptions.ShellDistPath
+        : Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, hostOptions.ShellDistPath));
+    var indexFile = Path.Combine(distPath, "index.html");
+    if (File.Exists(indexFile))
+    {
+        app.MapFallback(async context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            context.Response.ContentType = "text/html; charset=utf-8";
+            await context.Response.SendFileAsync(indexFile);
+        });
+    }
+}
 
 app.Run();
 
