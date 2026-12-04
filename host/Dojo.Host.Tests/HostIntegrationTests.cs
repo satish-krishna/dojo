@@ -222,6 +222,62 @@ public sealed class HostIntegrationTests
         }
     }
 
+    [Fact]
+    public async Task ApiActivityLoggingMiddlewareLogsModuleCallsAndPropagatesCorrelationId()
+    {
+        var sink = new CapturingLoggerProvider();
+        await using var factory = CreateFactory("dojo").WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(sink));
+        });
+
+        var client = factory.CreateClient();
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/modules/knowledge/overview");
+        req.Headers.Add("X-Correlation-Id", "corr-kb-test-42");
+
+        var response = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("X-Correlation-Id", out var echoed));
+        Assert.Equal("corr-kb-test-42", echoed.Single());
+
+        var entry = Assert.Single(sink.Entries, e =>
+            e.Category.Contains("ApiActivityLoggingMiddleware", StringComparison.Ordinal) &&
+            e.Message.Contains("/api/modules/knowledge/overview", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Information, entry.Level);
+        Assert.Contains("[knowledge]", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("corr-kb-test-42", entry.Message, StringComparison.Ordinal);
+
+        // Unsafe correlation headers are ignored and replaced with a safe server TraceIdentifier.
+        using var badReq = new HttpRequestMessage(HttpMethod.Get, "/api/modules/knowledge/overview");
+        badReq.Headers.TryAddWithoutValidation("X-Correlation-Id", "bad value with spaces!");
+        var badRes = await client.SendAsync(badReq);
+        Assert.Equal(HttpStatusCode.OK, badRes.StatusCode);
+        Assert.True(badRes.Headers.TryGetValues("X-Correlation-Id", out var fallback));
+        Assert.NotEqual("bad value with spaces!", fallback.Single());
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Category, LogLevel Level, string Message)> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, Entries);
+
+        public void Dispose() { }
+
+        private sealed class CapturingLogger(
+            string category,
+            System.Collections.Concurrent.ConcurrentQueue<(string Category, LogLevel Level, string Message)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                entries.Enqueue((category, logLevel, formatter(state, exception)));
+            }
+        }
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         string deploymentName,
         Func<HttpRequestMessage, string, HttpResponseMessage>? effectHandler = null,

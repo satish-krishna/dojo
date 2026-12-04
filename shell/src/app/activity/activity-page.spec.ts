@@ -6,6 +6,7 @@ import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/bran
 import { provideShellIcons } from '../brand/shell-icons';
 import { provideShellContract } from '../shell-contract';
 import { ActivityPage } from './activity-page';
+import { ActivityPageViewModel } from './activity-page.view-model';
 import { OtelActivityLoggerService, provideActivityLogging } from './index';
 
 describe('ActivityPage', () => {
@@ -42,15 +43,26 @@ describe('ActivityPage', () => {
     expect(page.textContent).toContain('No activity recorded yet');
 
     const logger = createDojoLogger(TestBed.inject(DOJO_EVENT_BUS), 'requests');
+    const kbLogger = createDojoLogger(TestBed.inject(DOJO_EVENT_BUS), 'knowledge');
     logger.action('Reviewed refund policy');
     logger.failure('Draft submission failed', new Error('Network timeout'));
+    kbLogger.action('Opened document overview.md');
     await TestBed.inject(OtelActivityLoggerService).whenReady();
     await fixture.whenStable();
 
     expect(page.textContent).toContain('Reviewed refund policy');
     expect(page.textContent).toContain('Draft submission failed');
     expect(page.textContent).toContain('Network timeout');
-    expect(page.textContent).toContain('2 of 2');
+    expect(page.textContent).toContain('Opened document overview.md');
+    expect(page.textContent).toContain('3 of 3');
+
+    const vm = fixture.debugElement.injector.get(ActivityPageViewModel);
+    expect(vm.availableModules()).toEqual(['knowledge', 'requests']);
+    vm.setSourceModule('knowledge');
+    await fixture.whenStable();
+    expect(page.textContent).toContain('1 of 3');
+    expect(page.textContent).toContain('Opened document overview.md');
+    expect(page.textContent).not.toContain('Reviewed refund policy');
 
     const clearButton = [...page.querySelectorAll('button')].find((b) => b.textContent?.includes('Clear session log'));
     clearButton?.click();

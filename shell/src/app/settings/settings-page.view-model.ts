@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { form, validateStandardSchema } from '@angular/forms/signals';
+import { DOJO_EVENT_BUS, createDojoLogger } from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { DesktopSettingsOperations } from '../operations/desktop-settings.operations';
 import {
@@ -20,6 +21,8 @@ import {
 export class SettingsPageViewModel {
   private readonly brand = inject(BrandService);
   private readonly ops = inject(DesktopSettingsOperations);
+  private readonly bus = inject(DOJO_EVENT_BUS, { optional: true });
+  private readonly logger = this.bus ? createDojoLogger(this.bus, 'settings') : null;
 
   private readonly draft = signal<DesktopSettingsFormModel>({ ...EMPTY_DESKTOP_SETTINGS });
 
@@ -74,7 +77,9 @@ export class SettingsPageViewModel {
     this.statusMessage.set(null);
     this.errorMessage.set(null);
     try {
-      const updated = await this.ops.save(this.draft());
+      const updated = await (this.logger
+        ? this.logger.track('Save runtime settings', () => this.ops.save(this.draft()))
+        : this.ops.save(this.draft()));
       this.snapshot.set(updated);
       this.draft.set({ ...updated.settings });
       this.statusMessage.set(
@@ -95,7 +100,10 @@ export class SettingsPageViewModel {
     this.errorMessage.set(null);
     this.testResult.set(null);
     try {
-      const result = await this.ops.testConnection(this.draft().sidecarUrl);
+      const targetUrl = this.draft().sidecarUrl;
+      const result = await (this.logger
+        ? this.logger.track('Test host connection', () => this.ops.testConnection(targetUrl))
+        : this.ops.testConnection(targetUrl));
       this.testResult.set(result);
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : String(error));
@@ -110,7 +118,9 @@ export class SettingsPageViewModel {
     this.errorMessage.set(null);
     this.testResult.set(null);
     try {
-      const updated = await this.ops.reset();
+      const updated = await (this.logger
+        ? this.logger.track('Reset runtime settings to defaults', () => this.ops.reset())
+        : this.ops.reset());
       this.snapshot.set(updated);
       this.draft.set({ ...updated.settings });
       this.statusMessage.set(
@@ -131,6 +141,7 @@ export class SettingsPageViewModel {
       assistantName: preset.name,
       assistantLaunchCommand: preset.command,
     }));
+    this.logger?.action(`Selected assistant preset "${preset.name}"`, { 'settings.assistant': preset.name });
   }
 
   async openWorkspaceFolder(): Promise<void> {
@@ -138,7 +149,9 @@ export class SettingsPageViewModel {
     if (!dir) return;
     this.errorMessage.set(null);
     try {
-      await this.ops.openFolder(dir);
+      await (this.logger
+        ? this.logger.track('Open workspace folder', () => this.ops.openFolder(dir))
+        : this.ops.openFolder(dir));
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : String(error));
     }

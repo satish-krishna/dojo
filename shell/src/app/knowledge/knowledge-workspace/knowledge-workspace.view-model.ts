@@ -7,6 +7,7 @@ import {
   DOJO_GATED_SAVE,
   DOJO_NAV,
   DOJO_STATUS_MESSAGES,
+  createDojoLogger,
 } from '@satish-krishna/dojo-shell-contract';
 import { DesktopSettingsOperations } from '../../operations/desktop-settings.operations';
 import { KnowledgeOperations } from '../../operations/knowledge.operations';
@@ -54,6 +55,7 @@ export class KnowledgeWorkspaceViewModel {
   private readonly brand = inject(DOJO_BRAND);
   private readonly nav = inject(DOJO_NAV);
   private readonly bus = inject(DOJO_EVENT_BUS);
+  private readonly logger = createDojoLogger(this.bus, 'knowledge');
   private readonly gatedSave = inject(DOJO_GATED_SAVE);
   private readonly statusMessages = inject(DOJO_STATUS_MESSAGES, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
@@ -212,32 +214,40 @@ export class KnowledgeWorkspaceViewModel {
   async refresh(): Promise<void> {
     this.loading.set(true);
     try {
-      const { data, isLiveHost } = await this.ops.overview();
-      this.overview.set(data);
-      this.isLiveHost.set(isLiveHost);
+      await this.logger.track('Refresh knowledge catalog', async () => {
+        const { data, isLiveHost } = await this.ops.overview();
+        this.overview.set(data);
+        this.isLiveHost.set(isLiveHost);
 
-      const currentSelected = this.selectedSystemId();
-      const validSelection =
-        currentSelected && data.systems.some((s) => s.systemId === currentSelected)
-          ? currentSelected
-          : (data.systems[0]?.systemId ?? null);
+        const currentSelected = this.selectedSystemId();
+        const validSelection =
+          currentSelected && data.systems.some((s) => s.systemId === currentSelected)
+            ? currentSelected
+            : (data.systems[0]?.systemId ?? null);
 
-      if (this.bundleSystemIds().length === 0 && data.systems.length > 0) {
-        this.bundleSystemIds.set(data.systems.map((s) => s.systemId));
-      }
+        if (this.bundleSystemIds().length === 0 && data.systems.length > 0) {
+          this.bundleSystemIds.set(data.systems.map((s) => s.systemId));
+        }
 
-      if (validSelection) {
-        await this.selectSystem(validSelection);
-      }
+        if (validSelection) {
+          await this.loadSystem(validSelection);
+        }
 
-      const initialSearch = await this.ops.search(this.searchQuery());
-      this.searchResult.set(initialSearch);
+        const initialSearch = await this.ops.search(this.searchQuery());
+        this.searchResult.set(initialSearch);
+      });
     } finally {
       this.loading.set(false);
     }
   }
 
   async selectSystem(systemId: string): Promise<void> {
+    await this.logger.track(`Select system ${systemId}`, () => this.loadSystem(systemId), {
+      'kb.system_id': systemId,
+    });
+  }
+
+  private async loadSystem(systemId: string): Promise<void> {
     this.selectedSystemId.set(systemId);
     const [detail, diff] = await Promise.all([this.ops.systemDetail(systemId), this.ops.diff(systemId)]);
     this.selectedDetail.set(detail);
@@ -254,6 +264,9 @@ export class KnowledgeWorkspaceViewModel {
 
   setActiveTab(tab: string): void {
     if (tab === 'systems' || tab === 'docs' || tab === 'explore' || tab === 'articles') {
+      if (this.activeTab() !== tab) {
+        this.logger.action(`Switched view to ${tab}`, { 'ui.tab': tab });
+      }
       this.activeTab.set(tab);
       if (tab !== 'docs') {
         this.focusMode.set(false);
@@ -268,18 +281,25 @@ export class KnowledgeWorkspaceViewModel {
   }
 
   toggleFocusMode(): void {
-    this.focusMode.update((v) => !v);
+    const next = !this.focusMode();
+    this.focusMode.set(next);
+    this.logger.action(next ? 'Entered focus view' : 'Exited focus view', { 'ui.focus_mode': next });
   }
 
   exitFocusMode(): void {
     if (this.focusMode()) {
       this.focusMode.set(false);
+      this.logger.action('Exited focus view', { 'ui.focus_mode': false });
     }
   }
 
   selectDocFile(file: string): void {
     this.selectedDocFile.set(file);
     this.showRawMarkdown.set(false);
+    this.logger.action(`Opened document ${file}`, {
+      'kb.system_id': this.selectedSystemId() ?? 'unknown',
+      'kb.doc_file': file,
+    });
   }
 
   onDocFilterInput(query: string): void {
@@ -296,6 +316,10 @@ export class KnowledgeWorkspaceViewModel {
     globalThis.navigator?.clipboard?.writeText(doc.markdown).catch(() => {});
     this.docCopied.set(true);
     globalThis.setTimeout(() => this.docCopied.set(false), 1800);
+    this.logger.action(`Copied document ${doc.file}`, {
+      'kb.system_id': this.selectedSystemId() ?? 'unknown',
+      'kb.doc_file': doc.file,
+    });
   }
 
   async openSystemDocs(systemId: string, docFile?: string): Promise<void> {
@@ -307,6 +331,10 @@ export class KnowledgeWorkspaceViewModel {
     }
     this.showRawMarkdown.set(false);
     this.activeTab.set('docs');
+    this.logger.action(`Opened docs for ${systemId}`, {
+      'kb.system_id': systemId,
+      ...(docFile ? { 'kb.doc_file': docFile } : {}),
+    });
   }
 
   async onLandscapeNodeSelect(selection: { readonly nodeId: string; readonly label: string }): Promise<void> {
@@ -378,7 +406,11 @@ export class KnowledgeWorkspaceViewModel {
             typeof s.systemId === 'string' && typeof s.version === 'string',
           )
           .map((s) => ({ systemId: s.systemId, version: s.version, sha256: s.sha256 ?? null }));
-        const result = await this.ops.checkFreshness({ systems });
+        const result = await this.logger.track(
+          'Check local workspace freshness',
+          () => this.ops.checkFreshness({ systems }),
+          { 'kb.systems_count': systems.length },
+        );
         this.freshnessResult.set(result);
       } catch {
         this.freshnessError.set('Could not parse JSON. Paste the contents of workspace-manifest.json.');
@@ -495,6 +527,7 @@ export class KnowledgeWorkspaceViewModel {
   async submitRuntimeSource(closeDialog: () => void): Promise<void> {
     await submit(this.runtimeSourceForm, async () => {
       const m = this.runtimeSourceModel();
+      const systemId = m.systemId.trim();
       this.busy.set(true);
       try {
         const distribution = {
@@ -505,27 +538,33 @@ export class KnowledgeWorkspaceViewModel {
           pageId: m.pageId.trim() || null,
           authProfileRef: m.authProfileRef.trim() || null,
         };
-        const exists = this.systems().some((s) => s.systemId === m.systemId.trim());
-        if (exists) {
-          await this.ops.updateDistribution(m.systemId.trim(), distribution);
-          this.statusMessage.set(
-            `Updated distribution source for ${m.name} (${this.distributionLabel(distribution.type)}).`,
-          );
-        } else {
-          await this.ops.registerSource({
-            systemId: m.systemId.trim(),
-            name: m.name.trim(),
-            owner: m.owner.trim(),
-            domain: m.domain.trim(),
-            summary: m.summary.trim(),
-            distribution,
-          });
-          this.statusMessage.set(
-            `Added runtime Knowledge Base module "${m.name.trim()}" (${this.distributionLabel(distribution.type)}). Click Pull latest to fetch its package.`,
-          );
-        }
+        const exists = this.systems().some((s) => s.systemId === systemId);
+        await this.logger.track(
+          exists ? `Update source for ${systemId}` : `Register runtime source ${systemId}`,
+          async () => {
+            if (exists) {
+              await this.ops.updateDistribution(systemId, distribution);
+              this.statusMessage.set(
+                `Updated distribution source for ${m.name} (${this.distributionLabel(distribution.type)}).`,
+              );
+            } else {
+              await this.ops.registerSource({
+                systemId,
+                name: m.name.trim(),
+                owner: m.owner.trim(),
+                domain: m.domain.trim(),
+                summary: m.summary.trim(),
+                distribution,
+              });
+              this.statusMessage.set(
+                `Added runtime Knowledge Base module "${m.name.trim()}" (${this.distributionLabel(distribution.type)}). Click Pull latest to fetch its package.`,
+              );
+            }
+          },
+          { 'kb.system_id': systemId, 'kb.distribution_type': distribution.type },
+        );
         await this.refresh();
-        await this.selectSystem(m.systemId.trim());
+        await this.selectSystem(systemId);
         closeDialog();
       } catch (err) {
         this.statusMessage.set(`Could not save Knowledge Base source: ${err instanceof Error ? err.message : String(err)}`);
@@ -538,7 +577,7 @@ export class KnowledgeWorkspaceViewModel {
   async checkAllUpstream(): Promise<void> {
     this.busy.set(true);
     try {
-      const probes = await this.ops.checkUpstream();
+      const probes = await this.logger.track('Check upstream knowledge sources', () => this.ops.checkUpstream());
       const map: Record<string, KnowledgeUpstreamProbe> = {};
       for (const p of probes) map[p.systemId] = p;
       this.upstreamProbes.set(map);
@@ -556,7 +595,11 @@ export class KnowledgeWorkspaceViewModel {
   async checkSystemUpstream(systemId: string): Promise<void> {
     this.busy.set(true);
     try {
-      const probes = await this.ops.checkUpstream(systemId);
+      const probes = await this.logger.track(
+        `Check upstream for ${systemId}`,
+        () => this.ops.checkUpstream(systemId),
+        { 'kb.system_id': systemId },
+      );
       if (probes.length > 0) {
         const probe = probes[0];
         this.upstreamProbes.update((cur) => ({ ...cur, [systemId]: probe }));
@@ -570,7 +613,11 @@ export class KnowledgeWorkspaceViewModel {
   async pullSystemUpstream(systemId: string): Promise<void> {
     this.busy.set(true);
     try {
-      const res = await this.ops.pullUpstream(systemId);
+      const res = await this.logger.track(
+        `Pull upstream package for ${systemId}`,
+        () => this.ops.pullUpstream(systemId),
+        { 'kb.system_id': systemId },
+      );
       this.statusMessage.set(res.detail);
       await this.refresh();
       await this.selectSystem(systemId);
@@ -587,10 +634,15 @@ export class KnowledgeWorkspaceViewModel {
     this.busy.set(true);
     try {
       const name = selected.length === 1 ? `${selected[0]}-workspace` : 'multi-system-knowledge-workspace';
-      const result = await this.ops.launchAssistant(
-        name,
-        selected,
-        this.articles().map((a) => a.articleId),
+      const result = await this.logger.track(
+        `Launch ${this.assistantName()}`,
+        () =>
+          this.ops.launchAssistant(
+            name,
+            selected,
+            this.articles().map((a) => a.articleId),
+          ),
+        { 'kb.workspace': name, 'kb.systems_count': selected.length },
       );
       this.statusMessage.set(
         result.launchedDirectly
@@ -613,7 +665,11 @@ export class KnowledgeWorkspaceViewModel {
   ): Promise<void> {
     this.busy.set(true);
     try {
-      const result = await this.ops.downloadBundle(workspaceName, systemIds, articleIds);
+      const result = await this.logger.track(
+        `Download bundle "${workspaceName}"`,
+        () => this.ops.downloadBundle(workspaceName, systemIds, articleIds),
+        { 'kb.workspace': workspaceName, 'kb.systems_count': systemIds.length },
+      );
       this.statusMessage.set(
         `Downloaded ${result.fileName} (${systemIds.length} system${systemIds.length === 1 ? '' : 's'}). Open the extracted folder in Claude Desktop or Claude Code to start asking questions.`,
       );
@@ -662,6 +718,10 @@ export class KnowledgeWorkspaceViewModel {
           detail: `Draft prepared (${draft.draftRef}). Connect the host to complete ${this.gateTerm()} approval.`,
           severity: 'waiting',
         },
+      });
+      this.logger.result(`Prepared standalone draft "${label}" (${draft.draftRef})`, {
+        'kb.draft_ref': draft.draftRef,
+        'kb.resource_id': draft.resourceId,
       });
       this.statusMessage.set(`Prepared draft "${label}" (${draft.draftRef}) for ${this.gateTerm()}.`);
     }

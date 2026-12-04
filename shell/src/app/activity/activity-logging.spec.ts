@@ -1,11 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { SeverityNumber } from '@opentelemetry/api';
 import type { LogRecordProcessor, ReadWriteLogRecord } from '@opentelemetry/sdk-logs';
 import { DOJO_EVENT_BUS, createDojoLogger } from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/brand.testing';
-import { provideShellContract, ShellAuthService } from '../shell-contract';
+import { provideShellContract, ShellAuthService, ShellNavService } from '../shell-contract';
 import {
   ACTIVITY_LOG_STORE,
   DOJO_OTEL_LOG_PROCESSORS,
@@ -83,5 +83,71 @@ describe('OpenTelemetry in-process activity logger', () => {
 
     store.clear();
     expect(store.entries()).toEqual([]);
+  });
+
+  it('tracks correlated action/result/failure timing via logger.track() and automatically logs route and command bar actions', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'knowledge', children: [] },
+          { path: 'activity', children: [] },
+        ]),
+        provideFakeDeployment({ 'deployment/brand.json': sampleBrand(), 'deployment/modules.json': sampleModules() }),
+        provideShellContract(),
+        provideActivityLogging(),
+      ],
+    });
+
+    await TestBed.inject(BrandService).load();
+    const loggerService = TestBed.inject(OtelActivityLoggerService);
+    loggerService.start();
+
+    const bus = TestBed.inject(DOJO_EVENT_BUS);
+    const store = TestBed.inject(ACTIVITY_LOG_STORE);
+    const logger = createDojoLogger(bus, 'knowledge');
+
+    const computedValue = await logger.track('Sync workspace', async () => Promise.resolve(42), {
+      'kb.workspace': 'default',
+    });
+    expect(computedValue).toBe(42);
+
+    await expect(
+      logger.track('Pull upstream', async () => Promise.reject(new Error('404 Not Found')), {
+        'kb.system_id': 'acme-billing',
+      }),
+    ).rejects.toThrow('404 Not Found');
+
+    // Automatic route navigation logging (skips /activity itself).
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/knowledge');
+    await router.navigateByUrl('/activity');
+
+    // Automatic DOJO_NAV command bar logging.
+    const nav = TestBed.inject(ShellNavService);
+    let clicked = false;
+    nav.setCommandBar([{ id: 'kb-refresh', label: 'Refresh', execute: () => (clicked = true) }]);
+    nav.commandBar()[0]?.execute();
+    expect(clicked).toBe(true);
+
+    await loggerService.whenReady();
+
+    const entries = store.entries();
+    const syncEntries = entries.filter((e) => e.body.startsWith('Sync workspace'));
+    expect(syncEntries).toHaveLength(2);
+    expect(syncEntries[0].correlationId).toBeTruthy();
+    expect(syncEntries[0].correlationId).toBe(syncEntries[1].correlationId);
+    expect(syncEntries[0].attributes['duration_ms']).toBeDefined();
+
+    const pullFail = entries.find((e) => e.body === 'Pull upstream failed');
+    expect(pullFail).toMatchObject({
+      severity: 'error',
+      category: 'failure',
+      sourceModule: 'knowledge',
+      attributes: { 'exception.message': '404 Not Found', 'kb.system_id': 'acme-billing' },
+    });
+
+    expect(entries.some((e) => e.sourceModule === 'knowledge' && e.attributes['ui.route'] === '/knowledge')).toBe(true);
+    expect(entries.some((e) => e.attributes['ui.route'] === '/activity')).toBe(false);
+    expect(entries.some((e) => e.body === 'Executed command "Refresh"' && e.attributes['ui.command_id'] === 'kb-refresh')).toBe(true);
   });
 });

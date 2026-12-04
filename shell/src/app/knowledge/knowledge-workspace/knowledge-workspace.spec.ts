@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideModuleHarness } from '@satish-krishna/dojo-module-harness';
+import { MODULE_HARNESS, provideModuleHarness } from '@satish-krishna/dojo-module-harness';
 import { throwError } from 'rxjs';
 import { Transport } from '../../transport';
 import { KnowledgeWorkspace } from './knowledge-workspace';
@@ -95,5 +95,22 @@ describe('KnowledgeWorkspace', () => {
     expect(vm.selectedSystemId()).toBe('acme-claims');
     expect(vm.activeTab()).toBe('docs');
     expect(vm.showRawMarkdown()).toBe(false);
+  });
+
+  it('emits structured knowledge activity logs on refresh, tab switch, focus view, and freshness checks', async () => {
+    const { vm } = await setup('engineering');
+    const harness = TestBed.inject(MODULE_HARNESS);
+
+    vm.setActiveTab('systems');
+    vm.setActiveTab('docs');
+    vm.toggleFocusMode();
+    vm.loadSampleOutdatedManifest();
+    await vm.checkLocalFreshness();
+
+    const kbLogs = harness.logs().filter((entry) => entry.sourceModule === 'knowledge');
+    expect(kbLogs.some((e) => e.payload.body === 'Refresh knowledge catalog completed')).toBe(true);
+    expect(kbLogs.some((e) => e.payload.body === 'Switched view to systems')).toBe(true);
+    expect(kbLogs.some((e) => e.payload.body === 'Entered focus view')).toBe(true);
+    expect(kbLogs.some((e) => e.payload.body === 'Check local workspace freshness completed')).toBe(true);
   });
 });
