@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { isContractCompatible } from '@satish-krishna/dojo-shell-contract';
+import { DOJO_CONTRACT_VERSION, isContractCompatible } from '@satish-krishna/dojo-shell-contract';
 import {
   REMOTE_MODULE_TRANSPORT,
   RemoteModuleLoaderService,
@@ -40,8 +40,8 @@ describe('RemoteModuleLoaderService', () => {
           DOJO_MODULE_MANIFEST: {
             schemaVersion: 1,
             id: 'requests',
-            version: '0.1.0',
-            contractRange: '^0.1.0',
+            version: DOJO_CONTRACT_VERSION,
+            contractRange: `^${DOJO_CONTRACT_VERSION}`,
             gateResourceTypes: ['support.reply'],
           },
         };
@@ -63,8 +63,8 @@ describe('RemoteModuleLoaderService', () => {
       DOJO_MODULE_MANIFEST: {
         schemaVersion: 1,
         id: 'requests',
-        version: '0.2.0',
-        contractRange: '^0.2.0',
+        version: '9.0.0',
+        contractRange: '^9.0.0',
       },
     }));
 
@@ -80,8 +80,8 @@ describe('RemoteModuleLoaderService', () => {
       DOJO_MODULE_MANIFEST: {
         schemaVersion: 1,
         id: 'other-module',
-        version: '0.1.0',
-        contractRange: '^0.1.0',
+        version: DOJO_CONTRACT_VERSION,
+        contractRange: `^${DOJO_CONTRACT_VERSION}`,
       },
     }));
 
