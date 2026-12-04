@@ -4,7 +4,7 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 ## Layout
 
-- `shell/` is the Angular 22 shell, built from the angular-jig template. It hosts the white-labelled console frame, `@dojo/shell-contract` (`libs/shell-contract/`), `@dojo/module-harness` (`libs/module-harness/`), the in-app event bus and notifications flyout, and `jig`'s HTTP/IPC transport layer. Its own `shell/AGENTS.md` and `shell/README.md` govern work inside it, and its npm commands run from `shell/`.
+- `shell/` is the Angular 22 shell, built from the angular-jig template. It hosts the white-labelled console frame, `@satish-krishna/dojo-shell-contract` (`libs/shell-contract/`), `@satish-krishna/dojo-module-harness` (`libs/module-harness/`), the in-app event bus and notifications flyout, and `jig`'s HTTP/IPC transport layer. Its own `shell/AGENTS.md` and `shell/README.md` govern work inside it, and its npm commands run from `shell/`.
 - `host/` is the `.NET 10` Dojo host (`Dojo.Host` and `Dojo.Host.Tests`): startup brand and module validator (with WCAG AA contrast math), Keycloak OIDC BFF seam (`/api/auth/me`), dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API (`/api/gate/submissions`). Its `dotnet` commands run from `host/`.
 - `docs/` holds the concept, UI shell, white-labelling, and external module specifications.
 - `.github/` holds CI workflows (`ci.yml`, `pr-conventions.yml`) and the Conventional Commits / branch naming checker (`.github/scripts/check-conventions.mjs`).

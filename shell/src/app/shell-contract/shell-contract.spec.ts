@@ -11,7 +11,7 @@ import {
   DOJO_NAV,
   type DojoBusEvent,
   type DojoGateProposal,
-} from '@dojo/shell-contract';
+} from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/brand.testing';
 import { ROUTES, type OperationName, type Req, type Res } from '../contracts';

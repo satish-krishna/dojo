@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { isContractCompatible } from '@dojo/shell-contract';
+import { isContractCompatible } from '@satish-krishna/dojo-shell-contract';
 import {
   REMOTE_MODULE_TRANSPORT,
   RemoteModuleLoaderService,

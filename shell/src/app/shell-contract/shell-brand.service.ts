@@ -1,5 +1,5 @@
 import { Injectable, type Signal, computed, inject } from '@angular/core';
-import type { DojoBrandModuleMeta, DojoBrandPort, DojoBrandTerms, DojoThemeMode } from '@dojo/shell-contract';
+import type { DojoBrandModuleMeta, DojoBrandPort, DojoBrandTerms, DojoThemeMode } from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { PreferencesService } from '../preferences/preferences.service';
 

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { DOJO_EVENT_BUS } from '@dojo/shell-contract';
+import { DOJO_EVENT_BUS } from '@satish-krishna/dojo-shell-contract';
 import { App } from './app';
 import { BrandService } from './brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from './brand/brand.testing';

@@ -28,7 +28,7 @@ import {
   type DojoNavPort,
   type DojoThemeMode,
   type DojoUser,
-} from '@dojo/shell-contract';
+} from '@satish-krishna/dojo-shell-contract';
 
 export interface HarnessBrandPreset {
   readonly product: { readonly name: string; readonly shortName: string; readonly tagline: string };
@@ -82,7 +82,7 @@ export interface ModuleHarnessController {
 export const MODULE_HARNESS = new InjectionToken<ModuleHarnessController>('MODULE_HARNESS');
 
 /**
- * Provides all five `@dojo/shell-contract` tokens backed by inspectable in-memory fakes so external module authors can
+ * Provides all five `@satish-krishna/dojo-shell-contract` tokens backed by inspectable in-memory fakes so external module authors can
  * develop, verify dual-brand white-labelling, and unit-test their modules without booting the full Dojo stack.
  */
 export function provideModuleHarness(options: ModuleHarnessOptions = {}): EnvironmentProviders {

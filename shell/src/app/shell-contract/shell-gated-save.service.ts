@@ -5,7 +5,7 @@ import {
   type DojoGateProposal,
   type DojoGateSubmissionResult,
   type DojoGatedSavePort,
-} from '@dojo/shell-contract';
+} from '@satish-krishna/dojo-shell-contract';
 import { GateOperations } from '../operations/gate.operations';
 import { ShellBrandService } from './shell-brand.service';
 import { ShellEventBusService } from './shell-event-bus.service';

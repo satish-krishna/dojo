@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, InjectionToken, inject } from '@angular/core';
-import type { DojoNotification } from '@dojo/shell-contract';
+import type { DojoNotification } from '@satish-krishna/dojo-shell-contract';
 import { ShellEventBusService } from './shell-event-bus.service';
 
 export interface MinimalEventSource {

@@ -24,7 +24,9 @@
     "check:interaction": "node harness/gate/check-interaction.mjs",
     "check:contrast": "node harness/gate/check-contrast.mjs",
     "build:digest": "node harness/driver/build-house-digest.mjs",
-    "check:brand": "vitest run --config scripts/vitest.config.mjs"
+    "check:brand": "vitest run --config scripts/vitest.config.mjs",
+    "build:packages": "node scripts/build-packages.mjs",
+    "check:packages": "node scripts/check-packages.mjs"
   },
   "private": true,
   "packageManager": "npm@11.0.0",

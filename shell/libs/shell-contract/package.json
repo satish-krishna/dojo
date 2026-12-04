@@ -1,15 +1,27 @@
 {
-  "name": "@dojo/shell-contract",
+  "name": "@satish-krishna/dojo-shell-contract",
   "version": "1.0.0",
   "description": "The five-primitive contract between the Dojo Angular shell and federated modules.",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/satish-krishna/dojo.git",
+    "directory": "shell/libs/shell-contract"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   },
   "peerDependencies": {
     "@angular/core": ">=22.0.0 <23.0.0",

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
-import type { DojoUser } from '@dojo/shell-contract';
+import type { DojoUser } from '@satish-krishna/dojo-shell-contract';
 import { Transport } from '../transport';
 
 /** Operations facade for reading authenticated BFF session identity from the Dojo host. */

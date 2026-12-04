@@ -11,7 +11,7 @@ flowchart LR
     subgraph Browser["Browser (Angular Native Federation Host)"]
         SHELL["Dojo Shell (shell/)<br/>BrandService, Layout, Auth, Nav, Event Bus, Gated Save"]
         EXT["External Module Remote<br/>(federated Angular routes)"]
-        SHELL -- "@dojo/shell-contract<br/>(5 primitives only)" --> EXT
+        SHELL -- "@satish-krishna/dojo-shell-contract<br/>(5 primitives only)" --> EXT
     end
 
     subgraph Host[".NET Dojo Host (BFF & Gateway)"]
@@ -95,14 +95,14 @@ An external module's frontend must meet the following packaging and runtime rule
 
 - **Build as an Angular Native Federation remote** emitting `remoteEntry.json` and standard ESM chunks.
 - **Expose two entry points**: `./manifest` exporting `DOJO_MODULE_MANIFEST: DojoModuleManifest`, and `./routes` exporting `DOJO_MODULE_ROUTES: Routes` using Angular v22+ standalone components and signals.
-- **Share singleton dependencies** via `federation.config.js`: `@angular/core`, `@angular/common`, `@angular/router`, `@angular/forms`, `rxjs`, `@spartan-ng/brain`, `@ng-icons/core`, and `@dojo/shell-contract` (strict singleton, semver validated on load).
+- **Share singleton dependencies** via `federation.config.js`: `@angular/core`, `@angular/common`, `@angular/router`, `@angular/forms`, `rxjs`, `@spartan-ng/brain`, `@ng-icons/core`, and `@satish-krishna/dojo-shell-contract` (strict singleton, semver validated on load).
 - **Align with shell component conventions**: standalone components without explicit `standalone: true` or `ChangeDetectionStrategy.OnPush`, signals for state, component-scoped ViewModels (never `providedIn: 'root'`), no `.subscribe()` in components or ViewModels, Signal Forms over Zod schemas, and portalled SpartanNG overlays (`*hlmDialogPortal`, `*hlmSelectPortal`, `*hlmSheetPortal`).
 - **Maintain strict isolation**: no global CSS resets or `:root` overrides, no `window` globals, no direct mutation of shell DOM, and all subscriptions/listeners torn down via Angular `DestroyRef` when the module route deactivates.
 - **Support reviewer seam outlines**: the module's root container carries `data-dojo-module="<moduleId>"` so the shell can visually outline module boundaries.
 
-### 1.3 The shell contract (`@dojo/shell-contract`)
+### 1.3 The shell contract (`@satish-krishna/dojo-shell-contract`)
 
-Per [ui-shell.md](ui-shell.md), a module gets **five things from the shell and nothing else**, injected via Angular `InjectionToken`s exported by `@dojo/shell-contract`.
+Per [ui-shell.md](ui-shell.md), a module gets **five things from the shell and nothing else**, injected via Angular `InjectionToken`s exported by `@satish-krishna/dojo-shell-contract` (published to GitHub Packages on `v*` tags and GitHub Releases via `.github/workflows/publish-packages.yml`, alongside `@satish-krishna/dojo-module-harness` for local testing). External module repositories map `@satish-krishna:registry=https://npm.pkg.github.com` in `.npmrc` and install both packages before building.
 
 #### 1. Auth (`DOJO_AUTH`)
 
@@ -303,7 +303,7 @@ When an external module has a backend service:
 
 Consistent with Dojo's principle that admission is itself a gated workflow, an external module enters a deployment's `modules.json` only after passing:
 
-- **Federation & contract check**: valid `./manifest` and `./routes`, compatible `@dojo/shell-contract` semver range, clean load and teardown.
+- **Federation & contract check**: valid `./manifest` and `./routes`, compatible `@satish-krishna/dojo-shell-contract` semver range, clean load and teardown.
 - **White-labelling check**: passes ESLint (`seal`/`layout`/`shape`) and Stylelint (`declaration-strict-value`) with zero hardcoded colors, fonts, or product names; passes `npm run check:brand` (schema, assets, WCAG AA 4.5:1 text and 3:1 focus ring in both themes) against at least two brand bundles (such as `deployments/dojo` and `deployments/support-example`).
 - **Gated-save invariant**: every mutating UI flow goes through `DOJO_GATED_SAVE`; module backend rejects unapproved external effects and verifies `draftHash` on execution callbacks.
 - **Security & CSP**: no `eval`, no external font/script CDNs, no global CSS leakage, and no client-side approval spoofing.
@@ -323,11 +323,11 @@ Consistent with Dojo's principle that admission is itself a gated workflow, an e
 | 3 | Open brand & module schemas (`brand.schema.ts`, `modules.json` v1/v2) | `shell/` | **Built** | Open kebab-case module IDs, `schemaVersion: 2` `remotes` map, and `validateDeploymentCrossFile()` enforced in both `BrandService` and `check:brand`. |
 | 4 | White-label, lint, contrast, responsive & boot CI gates | `shell/` | **Built** | Core checks (`lint`, unit tests, `check:brand`, `check:responsive`) run on push and PR; extended gates run per PR. Reusable npm preset publishing for external repos remains. |
 | 5 | `jig` operation registry & HTTP/IPC transport | `shell/` | **Built** | Covers `deployment.brand`, `deployment.modules`, `auth.me`, and `gate.submit`. Streaming operation kind in `jig` remains open for Runs/Code. |
-| 6 | `@dojo/shell-contract` package | Shared SDK | **Built** | `shell/libs/shell-contract/` defines all 5 `InjectionToken`s, `DojoModuleManifest` schema, and `isContractCompatible()`. |
+| 6 | `@satish-krishna/dojo-shell-contract` package | Shared SDK | **Built** | `shell/libs/shell-contract/` defines all 5 `InjectionToken`s, `DojoModuleManifest` schema, and `isContractCompatible()`. |
 | 7 | Remote module loader & Native Federation host | `shell/` | **Partially built** | `RemoteModuleLoaderService` validates manifests, ID parity, and semver and isolates errors; `@angular-architects/native-federation` bundler wiring and a standalone federated remote build remain next. |
 | 8 | In-app event bus (`DOJO_EVENT_BUS`) + notifications flyout | `shell/` | **Built** | `ShellEventBusService` (`DestroyRef` cleanup, wildcard matching, fault isolation) wired to the portalled SpartanNG notifications sheet in the topbar. |
 | 9 | Gated-save client helper (`DOJO_GATED_SAVE`) | `shell/` | **Built** | `ShellGatedSaveService` submits via `GateOperations` (`gate.submit`) and publishes white-labelled `gate.submission.created` notifications. |
-| 10 | Module dev harness (`@dojo/module-harness`) | Dev tooling | **Built** | `shell/libs/module-harness/` provides `provideModuleHarness()` with all 5 contract fakes, spies, and live engineering/support brand + light/dark switching. |
+| 10 | Module dev harness (`@satish-krishna/dojo-module-harness`) | Dev tooling | **Built** | `shell/libs/module-harness/` provides `provideModuleHarness()` with all 5 contract fakes, spies, and live engineering/support brand + light/dark switching. |
 | 11 | `.NET Dojo host`: Keycloak OIDC BFF + YARP reverse proxy | `host/` | **Built** | `Dojo.Host` configures Keycloak OIDC cookies, exposes `/api/auth/me`, and dynamically proxies `/api/modules/{id}/*` via YARP with `X-Dojo-*` header sanitization and identity forwarding. |
 | 12 | `.NET Dojo host`: Startup brand/module validator & server | `host/` | **Built** | `BrandBundleValidator` checks schema, assets, cross-file coverage, and WCAG AA contrast (4.5:1 text, 3.0:1 rings) in both themes and fails fast at startup. |
 | 13 | `.NET Dojo host`: Realtime event relay (SSE) + `ShellEventRelayService` | `host/` & `shell/` | **Built** | `EventRelayHub` streams `/api/events` SSE frames; `ShellEventRelayService` bridges incoming frames into `DOJO_EVENT_BUS`. |
@@ -337,7 +337,7 @@ Consistent with Dojo's principle that admission is itself a gated workflow, an e
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: Contracts & Schema Evolution<br/>1. Evolve brand.schema.ts & modules.json (open slugs + remotes)<br/>2. Publish @dojo/shell-contract (5 tokens + manifest)<br/>3. Build @dojo/module-harness (local mock shell + brand switcher)"]
+    P0["Phase 0: Contracts & Schema Evolution<br/>1. Evolve brand.schema.ts & modules.json (open slugs + remotes)<br/>2. Publish @satish-krishna/dojo-shell-contract (5 tokens + manifest)<br/>3. Build @satish-krishna/dojo-module-harness (local mock shell + brand switcher)"]
     P1["Phase 1: Shell Federation & Bus<br/>4. Wire Angular Native Federation + dynamic loader + error boundary<br/>5. Build In-App Event Bus + Notifications Flyout<br/>6. Complete DOJO_NAV (breadcrumbs, command bar, intents, seam toggle)"]
     P2["Phase 2: .NET Dojo Host<br/>7. Keycloak OIDC + YARP dynamic proxy (HTTP + SSE)<br/>8. Startup brand/module bundle validator & server<br/>9. Realtime Event Relay (Host -> Shell Event Bus)"]
     P3["Phase 3: Gated-Save Loop<br/>10. Gate & Audit API (MVP submissions + human approval)<br/>11. DOJO_GATED_SAVE client helper<br/>12. Signed post-approval effect callback to module backends"]
@@ -347,7 +347,7 @@ flowchart TD
     P1 & P2 --> P3 --> P4
 ```
 
-Publishing **Phase 0** first unblocks external module teams immediately: they can build and verify modules against `@dojo/shell-contract` and both existing brand bundles (`dojo` and `support-example`) while Phases 1–3 of the shell and `.NET` host are built in parallel.
+Publishing **Phase 0** first unblocks external module teams immediately: they can build and verify modules against `@satish-krishna/dojo-shell-contract` and both existing brand bundles (`dojo` and `support-example`) while Phases 1–3 of the shell and `.NET` host are built in parallel.
 
 ## Open design decisions
 

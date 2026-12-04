@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { DojoAuthPort, DojoUser } from '@dojo/shell-contract';
+import type { DojoAuthPort, DojoUser } from '@satish-krishna/dojo-shell-contract';
 import { AuthOperations } from '../operations/auth.operations';
 
 /**

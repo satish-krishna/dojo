@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 
-/** The current version of `@dojo/shell-contract` provided by the shell. */
+/** The current version of `@satish-krishna/dojo-shell-contract` provided by the shell. */
 export const DOJO_CONTRACT_VERSION = '1.0.0';
 
 const semver = z.string().check(z.regex(/^\d+\.\d+\.\d+$/, 'version must be major.minor.patch'));

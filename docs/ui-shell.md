@@ -1,6 +1,6 @@
 # UI shell
 
-Status: the shell (`shell/`) and `.NET 10` host (`host/`) foundations are built: console layout, white-labelling from a brand bundle with open module IDs and `schemaVersion: 2` remote descriptors, `@dojo/shell-contract` (the five shell primitives), the in-app event bus and notifications flyout, `@dojo/module-harness`, `jig`'s HTTP/IPC transport layer, startup brand/WCAG validation, Keycloak OIDC BFF `/api/auth/me`, YARP module proxy, SSE event relay, and the MVP Gate and audit API. Wiring `@angular-architects/native-federation` remote builds and the headless runner service remain next. See [external-modules.md](external-modules.md), [../shell/README.md](../shell/README.md), and [../host/README.md](../host/README.md).
+Status: the shell (`shell/`) and `.NET 10` host (`host/`) foundations are built: console layout, white-labelling from a brand bundle with open module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (the five shell primitives), the in-app event bus and notifications flyout, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, startup brand/WCAG validation, Keycloak OIDC BFF `/api/auth/me`, YARP module proxy, SSE event relay, and the MVP Gate and audit API. Wiring `@angular-architects/native-federation` remote builds and the headless runner service remain next. See [external-modules.md](external-modules.md), [../shell/README.md](../shell/README.md), and [../host/README.md](../host/README.md).
 
 ## Recommendation
 

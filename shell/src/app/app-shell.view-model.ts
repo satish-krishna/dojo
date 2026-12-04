@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, computed, effect, inject } from '@angular/core';
-import type { DojoEventSeverity } from '@dojo/shell-contract';
+import type { DojoEventSeverity } from '@satish-krishna/dojo-shell-contract';
 import type { BadgeVariants } from '@spartan-ng/helm/badge';
 import { BrandService } from './brand/brand.service';
 import { PreferencesService } from './preferences/preferences.service';

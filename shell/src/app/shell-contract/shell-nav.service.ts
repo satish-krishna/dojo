@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { DojoBreadcrumb, DojoCommandAction, DojoNavIntent, DojoNavPort } from '@dojo/shell-contract';
+import type { DojoBreadcrumb, DojoCommandAction, DojoNavIntent, DojoNavPort } from '@satish-krishna/dojo-shell-contract';
 
 /**
  * Shell navigation coordinator (`DOJO_NAV`): lets mounted modules project sub-breadcrumbs and page command bar

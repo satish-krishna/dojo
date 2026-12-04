@@ -5,7 +5,7 @@ import type {
   DojoEventBusPort,
   DojoGatedSavePort,
   DojoNavPort,
-} from './ports';
+} from './ports.js';
 
 /** The five capabilities a Dojo module receives from the shell and nothing else. */
 export const DOJO_AUTH = new InjectionToken<DojoAuthPort>('DOJO_AUTH');

@@ -1,18 +1,30 @@
 {
-  "name": "@dojo/module-harness",
+  "name": "@satish-krishna/dojo-module-harness",
   "version": "1.0.0",
   "description": "Local mock shell harness for developing and testing external Dojo modules without running the full stack.",
   "type": "module",
-  "main": "./src/index.ts",
-  "types": "./src/index.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/satish-krishna/dojo.git",
+    "directory": "shell/libs/module-harness"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   },
   "peerDependencies": {
     "@angular/core": ">=22.0.0 <23.0.0",
-    "@dojo/shell-contract": "^1.0.0"
+    "@satish-krishna/dojo-shell-contract": "^1.0.0"
   }
 }

@@ -1,5 +1,5 @@
 import { DestroyRef, Injectable, computed, signal } from '@angular/core';
-import type { DojoBusEvent, DojoEventBusPort, DojoNotification } from '@dojo/shell-contract';
+import type { DojoBusEvent, DojoEventBusPort, DojoNotification } from '@satish-krishna/dojo-shell-contract';
 
 /** One notification rendered in the shell's notifications flyout (the visible face of the event bus). */
 export interface ShellNotificationItem {
