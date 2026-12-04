@@ -1,0 +1,25 @@
+<div class="status-ticker" role="status" aria-live="polite">
+  <div class="status-ticker__top">
+    <code hlmCode>&gt;_ {{ vm.currentMessage(category(), messages()) }}</code>
+    <span hlmMuted>{{ vm.counterLabel(category(), messages()) }}</span>
+  </div>
+
+  <div class="status-ticker__bar-row">
+    <div class="status-ticker__progress">
+      <hlm-progress [value]="vm.progressPercent(progress())" [max]="100" [attr.aria-label]="ariaLabel()">
+        <hlm-progress-indicator />
+      </hlm-progress>
+    </div>
+
+    @if (showControls()) {
+      <div class="status-ticker__controls">
+        <button hlmBtn type="button" size="sm" variant="ghost" (click)="vm.togglePause()">
+          {{ vm.paused() ? 'Resume' : 'Pause' }}
+        </button>
+        <button hlmBtn type="button" size="sm" variant="outline" (click)="vm.next(category(), messages())">
+          Next quip
+        </button>
+      </div>
+    }
+  </div>
+</div>

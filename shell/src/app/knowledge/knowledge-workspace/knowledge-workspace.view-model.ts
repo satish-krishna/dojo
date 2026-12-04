@@ -6,6 +6,7 @@ import {
   DOJO_EVENT_TOPICS,
   DOJO_GATED_SAVE,
   DOJO_NAV,
+  DOJO_STATUS_MESSAGES,
 } from '@satish-krishna/dojo-shell-contract';
 import { KnowledgeOperations } from '../../operations/knowledge.operations';
 import {
@@ -36,6 +37,7 @@ export class KnowledgeWorkspaceViewModel {
   private readonly nav = inject(DOJO_NAV);
   private readonly bus = inject(DOJO_EVENT_BUS);
   private readonly gatedSave = inject(DOJO_GATED_SAVE);
+  private readonly statusMessages = inject(DOJO_STATUS_MESSAGES, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   readonly loading = signal(true);
@@ -84,6 +86,13 @@ export class KnowledgeWorkspaceViewModel {
   readonly selectedBundleCount = computed(() => this.bundleSystemIds().length);
 
   constructor() {
+    this.statusMessages?.register('knowledge.bundling', [
+      'Packing CLAUDE.md, consumer skills, and UI screenshots into a tidy workspace…',
+      'Synthesizing cross-system landscape and shared concepts automatically…',
+      'Computing SHA-256 checksums so freshness checks stay deterministic…',
+      'Assembling the offline index.html viewer for zero-Git browsing…',
+    ]);
+
     this.nav.setCommandBar([
       {
         id: 'download-bundle',

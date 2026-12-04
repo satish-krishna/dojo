@@ -93,6 +93,14 @@
     </hlm-card>
   }
 
+  @if (vm.busy()) {
+    <hlm-card>
+      <div hlmCardContent>
+        <app-status-ticker category="knowledge.bundling" [showControls]="false" ariaLabel="Knowledge Base progress" />
+      </div>
+    </hlm-card>
+  }
+
   @if (vm.statusMessage(); as msg) {
     <hlm-card>
       <hlm-card-header>

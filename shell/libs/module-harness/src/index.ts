@@ -12,7 +12,9 @@ import {
   DOJO_EVENT_BUS,
   DOJO_EVENT_TOPICS,
   DOJO_GATED_SAVE,
+  DOJO_MESSAGE_CATEGORIES,
   DOJO_NAV,
+  DOJO_STATUS_MESSAGES,
   type DojoAuthPort,
   type DojoBrandModuleMeta,
   type DojoBrandPort,
@@ -25,8 +27,10 @@ import {
   type DojoGateSubmissionResult,
   type DojoGatedSavePort,
   type DojoLogRecord,
+  type DojoMessageCategory,
   type DojoNavIntent,
   type DojoNavPort,
+  type DojoStatusMessagesPort,
   type DojoThemeMode,
   type DojoUser,
 } from '@satish-krishna/dojo-shell-contract';
@@ -180,6 +184,50 @@ export function provideModuleHarness(options: ModuleHarnessOptions = {}): Enviro
     },
   };
 
+  const messageStore = signal<Record<string, readonly string[]>>({
+    [DOJO_MESSAGE_CATEGORIES.waiting]: ['Compiling patience.ts — 0 errors, 14 warnings about premature excitement.'],
+  });
+  const normalizeList = (items: readonly string[]): string[] => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of items) {
+      const trimmed = raw.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+    return out;
+  };
+  const statusMessagesPort: DojoStatusMessagesPort = {
+    register(category: DojoMessageCategory, messages: readonly string[]): void {
+      const key = category.trim();
+      if (!key) return;
+      messageStore.update((current) => ({
+        ...current,
+        [key]: normalizeList([...(current[key] ?? []), ...messages]),
+      }));
+    },
+    replace(category: DojoMessageCategory, messages: readonly string[]): void {
+      const key = category.trim();
+      if (!key) return;
+      messageStore.update((current) => ({
+        ...current,
+        [key]: normalizeList(messages),
+      }));
+    },
+    messages(category: DojoMessageCategory = DOJO_MESSAGE_CATEGORIES.waiting) {
+      const key = category.trim() || DOJO_MESSAGE_CATEGORIES.waiting;
+      return computed(() => {
+        const store = messageStore();
+        const exact = store[key];
+        if (exact && exact.length > 0) return exact;
+        return store[DOJO_MESSAGE_CATEGORIES.waiting] ?? [];
+      });
+    },
+    categories: computed(() => Object.keys(messageStore())),
+  };
+
   const controller: ModuleHarnessController = {
     publishedEvents: () => [...eventLog],
     logs: () =>
@@ -199,6 +247,7 @@ export function provideModuleHarness(options: ModuleHarnessOptions = {}): Enviro
     { provide: DOJO_NAV, useValue: navPort },
     { provide: DOJO_EVENT_BUS, useValue: eventBusPort },
     { provide: DOJO_GATED_SAVE, useValue: gatedSavePort },
+    { provide: DOJO_STATUS_MESSAGES, useValue: statusMessagesPort },
     { provide: MODULE_HARNESS, useValue: controller },
   ]);
 }

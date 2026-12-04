@@ -27,3 +27,15 @@
 .module-page__commands {
   @apply flex flex-wrap items-center gap-2;
 }
+
+.module-page__coming-soon-top {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.module-page__coming-soon-body {
+  @apply grid gap-3;
+}
+
+.module-page__coming-soon-actions {
+  @apply flex flex-wrap items-center gap-2;
+}

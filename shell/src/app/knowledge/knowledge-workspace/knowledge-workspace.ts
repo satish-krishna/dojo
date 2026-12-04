@@ -43,6 +43,7 @@ import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } 
 import { HlmTabs, HlmTabsContent, HlmTabsList, HlmTabsTrigger } from '@spartan-ng/helm/tabs';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmH3, HlmMuted, HlmP, HlmSmall } from '@spartan-ng/helm/typography';
+import { StatusTicker } from '../../shared/status-ticker';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 
 /**
@@ -93,6 +94,7 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmMuted,
     HlmP,
     HlmSmall,
+    StatusTicker,
   ],
   providers: [
     KnowledgeWorkspaceViewModel,

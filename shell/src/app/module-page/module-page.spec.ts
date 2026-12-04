@@ -41,5 +41,7 @@ describe('ModulePage', () => {
     expect(button?.textContent?.trim()).toBe('Submit draft');
     button?.click();
     expect(executed).toHaveBeenCalledTimes(1);
+    expect(page.textContent).toContain('Coming soon');
+    expect(page.textContent).toContain('Requests is coming soon');
   });
 });
