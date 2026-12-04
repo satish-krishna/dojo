@@ -13,7 +13,6 @@
  *                                     [--skip-samples] [--debug] [--skip-frontend] [--skip-sidecar]
  *                                     [--out dist/portable]
  */
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -28,6 +27,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureNpmDeps, psQuote, runCommand as run } from '../../scripts/exec-utils.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = resolve(HERE, '..');
@@ -75,14 +75,6 @@ function parseArgs(argv) {
   return { rid, brand, skipSamples, debug, skipFrontend, skipSidecar, outDir };
 }
 
-function run(cmd, args, cwd) {
-  execFileSync(cmd, args, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  });
-}
-
 function readProductName(resourcesDir) {
   try {
     const brandJson = JSON.parse(readFileSync(join(resourcesDir, 'deployment', 'brand.json'), 'utf8'));
@@ -104,7 +96,7 @@ function createArchive(parentDir, folderName) {
       [
         '-NoProfile',
         '-Command',
-        `Compress-Archive -Path '${join(parentDir, folderName)}' -DestinationPath '${zipPath}' -Force`,
+        `Compress-Archive -Path ${psQuote(join(parentDir, folderName))} -DestinationPath ${psQuote(zipPath)} -Force`,
       ],
       parentDir,
     );
@@ -128,6 +120,7 @@ const profile = opts.debug ? 'debug' : 'release';
 
 if (!opts.skipFrontend) {
   console.log('1/4 Building Angular production shell...');
+  ensureNpmDeps(SHELL_ROOT, '@angular/build');
   run('npm', ['run', 'build'], SHELL_ROOT);
 }
 
@@ -139,9 +132,11 @@ if (!opts.skipSidecar) {
 }
 
 console.log(`3/4 Building Tauri desktop binary (${profile}, --no-bundle)...`);
-const tauriArgs = ['tauri', 'build', '--no-bundle'];
+ensureNpmDeps(DESKTOP_ROOT, '@tauri-apps/cli');
+const tauriCliJs = join(DESKTOP_ROOT, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+const tauriArgs = [tauriCliJs, 'build', '--no-bundle'];
 if (opts.debug) tauriArgs.push('--debug');
-run('npx', tauriArgs, DESKTOP_ROOT);
+run(process.execPath, tauriArgs, DESKTOP_ROOT);
 
 const desktopBin = join(TAURI_ROOT, 'target', profile, `dojo-desktop${target.ext}`);
 const sidecarBin = join(TAURI_ROOT, 'binaries', `dojo-host-${target.triple}${target.ext}`);

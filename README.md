@@ -8,6 +8,25 @@ This repository is where the Dojo **system** is built: the shell, the host, the 
 
 Domain data stays out of this repository. Context and domain knowledge (standards, policies, rules, templates), the catalog's entries, workflow definitions for a business, audit records and the code of systems Dojo builds all live in their own repositories and stores, owned by the teams they belong to. This repository may hold samples and test fixtures, clearly marked, never a team's real data.
 
+## Quick start (one command from repo root)
+
+The root [package.json](package.json) and [scripts/build.mjs](scripts/build.mjs) automatically install missing npm dependencies in `shell/` and `desktop/` so a fresh clone builds with a single command on Windows, macOS, and Linux:
+
+```bash
+# Build a zero-install portable desktop package (.zip on Windows, .tar.gz on Linux/macOS + .sha256)
+npm run build:portable
+
+# Build a white-labelled portable package without sample fixtures
+npm run build:portable -- --brand support-example --skip-samples
+
+# Build shell (Angular 22) + host (.NET 10) + bundled Dojo Knowledge Base kit
+npm run build
+
+# Install/restore all dependencies upfront, or run all test suites
+npm run setup
+npm test
+```
+
 ## Read first
 
 - [docs/concept.md](docs/concept.md): the concept. Role, context and gate; cookie cutter agents; gated workflows; the catalog; the runner; who owns what; roadmap.

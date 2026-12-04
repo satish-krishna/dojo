@@ -28,6 +28,8 @@ jobs:
       - run: npm test -- --watch=false
       - run: npm run check:brand
       - run: npm run check:responsive
+      - run: npm run build
+      - run: npm run check:csp
 
   host:
     name: host (.NET tests)
@@ -43,13 +45,14 @@ jobs:
       - run: dotnet test Dojo.Host.slnx --configuration Release
 
   knowledge:
-    name: knowledge (kit validator, synthesizer, MCP tests)
+    name: knowledge & build scripts (Node tests)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --test scripts/build.test.mjs
       - run: node --test knowledge/mcp/kit-engine.test.mjs
 
   desktop-rust:
@@ -67,8 +70,44 @@ jobs:
           chmod +x desktop/src-tauri/binaries/dojo-host-x86_64-unknown-linux-gnu
           cargo test --manifest-path desktop/src-tauri/Cargo.toml
 
+  desktop-smoke:
+    name: desktop smoke (portable build + live Xvfb launch & screenshot check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            shell/package-lock.json
+            desktop/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+      - name: Install Linux WebKit2GTK & Xvfb screenshot tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config xvfb openbox xdotool scrot dbus-x11
+      - name: Build portable desktop package (debug) via root script
+        run: npm run build:portable -- --debug
+      - name: Launch portable desktop and verify styled rendering & navigation
+        run: dbus-run-session -- npm run smoke:desktop
+      - name: Upload desktop smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke-screenshots
+          path: desktop/dist/smoke-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   shell-pr-gates:
-    name: shell PR gates (contrast, wiring, harness, schematics, boot, interaction)
+    name: shell PR gates (contrast, wiring, harness, schematics, boot, csp, interaction)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
@@ -91,5 +130,6 @@ jobs:
       - run: npm run check:packages
       - run: npm run build
       - run: npm run check:bundles
+      - run: npm run check:csp
       - run: npm run check:boot
       - run: npm run check:interaction

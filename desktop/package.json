@@ -12,6 +12,7 @@
     "build": "npm run prepare:all && tauri build",
     "build:no-bundle": "npm run prepare:all && tauri build --no-bundle",
     "build:portable": "node scripts/package-portable.mjs",
+    "smoke:desktop": "node scripts/smoke-desktop.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
