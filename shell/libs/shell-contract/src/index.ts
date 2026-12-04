@@ -1,3 +1,3 @@
-export * from './manifest';
-export * from './ports';
-export * from './tokens';
+export * from './manifest.js';
+export * from './ports.js';
+export * from './tokens.js';

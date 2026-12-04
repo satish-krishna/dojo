@@ -2,7 +2,7 @@ import { Injectable, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
-import type { DojoCommandAction } from '@dojo/shell-contract';
+import type { DojoCommandAction } from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { ShellNavService } from '../shell-contract';
 

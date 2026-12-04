@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { DOJO_EVENT_TOPICS } from '@dojo/shell-contract';
+import { DOJO_EVENT_TOPICS } from '@satish-krishna/dojo-shell-contract';
 import {
   EVENT_SOURCE_FACTORY,
   ShellEventBusService,

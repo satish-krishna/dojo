@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { DOJO_NAV } from '@dojo/shell-contract';
+import { DOJO_NAV } from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/brand.testing';
 import { provideShellIcons } from '../brand/shell-icons';

@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
-import type { DojoGateProposal, DojoGateSubmissionResult } from '@dojo/shell-contract';
+import type { DojoGateProposal, DojoGateSubmissionResult } from '@satish-krishna/dojo-shell-contract';
 import { Transport } from '../transport';
 
 /** Operations facade for routing gated saves through jig's transport port. */

@@ -1,0 +1,72 @@
+name: publish-packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build, verify, and run npm publish --dry-run without publishing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
+          cache: npm
+          cache-dependency-path: shell/package-lock.json
+      - run: npm ci
+      - name: Verify tag matches package versions
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const expected = process.env.TAG_NAME.replace(/^v/, "");
+            for (const dir of ["libs/shell-contract", "libs/module-harness"]) {
+              const pkg = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8"));
+              if (pkg.version !== expected) {
+                console.error(`${pkg.name} version (${pkg.version}) does not match tag ${process.env.TAG_NAME}`);
+                process.exit(1);
+              }
+            }
+            console.log(`Tag ${process.env.TAG_NAME} matches both contract package versions.`);
+          '
+      - name: Build and verify contract packages
+        run: npm run check:packages
+      - name: Publish packages to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          for dir in libs/shell-contract libs/module-harness; do
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry-run publishing $name@$version..."
+              npm publish "./$dir" --dry-run
+            elif npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already published; skipping."
+            else
+              echo "Publishing $name@$version to GitHub Packages..."
+              npm publish "./$dir"
+            fi
+          done

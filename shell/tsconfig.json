@@ -34,8 +34,8 @@
       "@spartan-ng/helm/skeleton": ["./libs/ui/skeleton/src/index.ts"],
       "@spartan-ng/helm/typography": ["./libs/ui/typography/src/index.ts"],
       "@spartan-ng/helm/progress": ["./libs/ui/progress/src/index.ts"],
-      "@dojo/shell-contract": ["./libs/shell-contract/src/index.ts"],
-      "@dojo/module-harness": ["./libs/module-harness/src/index.ts"]
+      "@satish-krishna/dojo-shell-contract": ["./libs/shell-contract/src/index.ts"],
+      "@satish-krishna/dojo-module-harness": ["./libs/module-harness/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

@@ -11,7 +11,7 @@
  * @intent One typed map of operations so HTTP and IPC cannot disagree about a shape.
  * @reuse Add an operation here first, then its ROUTES and COMMANDS entry in registry.ts.
  */
-import type { DojoGateProposal, DojoGateSubmissionResult, DojoUser } from '@dojo/shell-contract';
+import type { DojoGateProposal, DojoGateSubmissionResult, DojoUser } from '@satish-krishna/dojo-shell-contract';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };

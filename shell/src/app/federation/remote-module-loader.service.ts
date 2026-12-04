@@ -5,7 +5,7 @@ import {
   dojoModuleManifestSchema,
   isContractCompatible,
   type DojoModuleManifest,
-} from '@dojo/shell-contract';
+} from '@satish-krishna/dojo-shell-contract';
 import type { RemoteModuleConfig } from '../brand/brand.schema';
 
 export interface LoadedRemoteModule {
@@ -37,7 +37,7 @@ export const REMOTE_MODULE_TRANSPORT = new InjectionToken<RemoteModuleTransport>
 
 /**
  * Loads and validates an external federated module before the shell mounts its routes: verifies `./manifest` against
- * `dojoModuleManifestSchema`, checks ID parity and `@dojo/shell-contract` semver compatibility, and isolates any load
+ * `dojoModuleManifestSchema`, checks ID parity and `@satish-krishna/dojo-shell-contract` semver compatibility, and isolates any load
  * failure so a broken remote never crashes the console.
  */
 @Injectable({ providedIn: 'root' })
@@ -93,7 +93,7 @@ export class RemoteModuleLoaderService {
         kind: 'error',
         reason: 'Incompatible shell contract version',
         issues: [
-          `Module "${moduleId}" requires @dojo/shell-contract ${manifest.contractRange}, but shell provides ${DOJO_CONTRACT_VERSION}.`,
+          `Module "${moduleId}" requires @satish-krishna/dojo-shell-contract ${manifest.contractRange}, but shell provides ${DOJO_CONTRACT_VERSION}.`,
         ],
       };
     }

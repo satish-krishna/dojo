@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { MODULE_HARNESS, provideModuleHarness } from '@dojo/module-harness';
-import { DOJO_AUTH, DOJO_BRAND, DOJO_GATED_SAVE, DOJO_NAV } from '@dojo/shell-contract';
+import { MODULE_HARNESS, provideModuleHarness } from '@satish-krishna/dojo-module-harness';
+import { DOJO_AUTH, DOJO_BRAND, DOJO_GATED_SAVE, DOJO_NAV } from '@satish-krishna/dojo-shell-contract';
 
-describe('@dojo/module-harness', () => {
+describe('@satish-krishna/dojo-module-harness', () => {
   it('provides all five shell contract ports with dual-brand switching and spy inspection', async () => {
     TestBed.configureTestingModule({
       providers: [provideModuleHarness({ brand: 'engineering' })],
