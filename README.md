@@ -15,6 +15,8 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
+- [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, and packaging alternatives (including .NET MAUI).
+- [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
 - [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, and MVP Gate/audit API).
 - [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
@@ -50,8 +52,9 @@ The same compiled `shell/` bundle rendered under two deployment configurationsâ€
 
 ## Status
 
-- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`), the topbar notifications flyout, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, and `jig`'s HTTP/IPC transport layer.
-- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks.
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`), the topbar notifications flyout, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
+- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`) with Claude-ready ZIP bundling, freshness tracking, screenshot serving, and auto-synthesized cross-system landscapes.
+- **Built (`knowledge/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, and clearly marked fictional sample fixtures.
 - **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module, the headless runner service, and full Shokunin workflow integration.
 
 ## Conventions

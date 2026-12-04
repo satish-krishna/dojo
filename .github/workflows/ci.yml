@@ -42,6 +42,16 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet test Dojo.Host.slnx --configuration Release
 
+  knowledge:
+    name: knowledge (kit validator, synthesizer, MCP tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test knowledge/mcp/kit-engine.test.mjs
+
   shell-pr-gates:
     name: shell PR gates (contrast, wiring, harness, schematics, boot, interaction)
     if: github.event_name == 'pull_request'

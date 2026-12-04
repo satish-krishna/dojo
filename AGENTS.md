@@ -6,12 +6,13 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 - `shell/` is the Angular 22 shell, built from the angular-jig template. It hosts the white-labelled console frame, `@satish-krishna/dojo-shell-contract` (`libs/shell-contract/`), `@satish-krishna/dojo-module-harness` (`libs/module-harness/`), the in-app event bus and notifications flyout, and `jig`'s HTTP/IPC transport layer. Its own `shell/AGENTS.md` and `shell/README.md` govern work inside it, and its npm commands run from `shell/`.
 - `host/` is the `.NET 10` Dojo host (`Dojo.Host` and `Dojo.Host.Tests`): startup brand and module validator (with WCAG AA contrast math), Keycloak OIDC BFF seam (`/api/auth/me`), dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API (`/api/gate/submissions`). Its `dotnet` commands run from `host/`.
-- `docs/` holds the concept, UI shell, white-labelling, and external module specifications.
+- `knowledge/` holds the portable Knowledge Base kit standard: JSON schemas (`schemas/`), engineer extractor and consumer Claude skills (`skills/`), zero-dependency publisher and reader MCP servers plus deterministic validator/synthesizer (`mcp/`), and clearly marked fictional sample fixtures (`samples/`).
+- `docs/` holds the concept, UI shell, white-labelling, external module, and Knowledge Base specifications.
 - `.github/` holds CI workflows (`ci.yml`, `pr-conventions.yml`) and the Conventional Commits / branch naming checker (`.github/scripts/check-conventions.mjs`).
 
 ## Rules
 
-- No domain data in this repository: no context, domain knowledge, real catalog entries, business workflow definitions, or audit records. Samples and fixtures must be clearly marked as such (for example `shell/deployments/support-example/`).
+- No domain data in this repository: no context, domain knowledge, real catalog entries, business workflow definitions, or audit records. Samples and fixtures must be clearly marked as such (for example `shell/deployments/support-example/` and `knowledge/samples/`).
 - White-labelling is a first-class requirement: never write a product name, color, font, logo, seal, or icon choice into code, templates, stylesheets, API responses, or outbound messages. Read them from brand tokens (`docs/white-labelling.md`, `shell/src/app/brand/brand.schema.ts`).
 - No flavor-specific code paths. Engineering and domain flavors differ by data (`modules.json`, catalog, domain knowledge) and brand (`brand.json`) only.
 - Stack: `.NET 10` backend (`host/`), Angular 22 frontend (`shell/`).
@@ -22,4 +23,5 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 - Shell (`cd shell`): `npm run lint`, `npm test -- --watch=false`, `npm run check:brand`, `npm run check:responsive`, `npm run check:contrast`, `npm run check:wiring`, `npm run typecheck:harness`, `npm run test:harness`, `npm run test:schematics`, `npm run build`, `npm run check:boot`, `npm run check:interaction`.
 - Host (`cd host`): `dotnet test Dojo.Host.slnx`.
+- Knowledge Base kit tooling (repo root): `node --test knowledge/mcp/kit-engine.test.mjs`.
 - Conventions (repo root): `node --test .github/scripts/check-conventions.test.mjs`.
