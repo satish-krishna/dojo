@@ -3,8 +3,10 @@ import { form, validateStandardSchema } from '@angular/forms/signals';
 import { BrandService } from '../brand/brand.service';
 import { DesktopSettingsOperations } from '../operations/desktop-settings.operations';
 import {
+  ASSISTANT_PRESETS,
   EMPTY_DESKTOP_SETTINGS,
   desktopSettingsSchema,
+  type AssistantPreset,
   type DesktopSettingsFormModel,
   type DesktopSettingsSnapshot,
   type SidecarTestResult,
@@ -12,7 +14,7 @@ import {
 
 /**
  * Component-scoped ViewModel for the `/settings` route. Loads, validates, tests, saves, and resets
- * sidecar URL and Knowledge Base folder locations across Tauri desktop and web browser modes.
+ * sidecar URL, Knowledge Base folder locations, and AI assistant launcher command across desktop and web modes.
  */
 @Injectable()
 export class SettingsPageViewModel {
@@ -22,6 +24,7 @@ export class SettingsPageViewModel {
   private readonly draft = signal<DesktopSettingsFormModel>({ ...EMPTY_DESKTOP_SETTINGS });
 
   readonly home = computed(() => this.brand.navigation().find((module) => module.id === 'home') ?? null);
+  readonly assistantPresets = ASSISTANT_PRESETS;
   readonly snapshot = signal<DesktopSettingsSnapshot | null>(null);
   readonly settingsForm = form(this.draft, (path) => validateStandardSchema(path, desktopSettingsSchema));
   readonly busy = signal(false);
@@ -120,6 +123,14 @@ export class SettingsPageViewModel {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  applyAssistantPreset(preset: AssistantPreset): void {
+    this.draft.update((cur) => ({
+      ...cur,
+      assistantName: preset.name,
+      assistantLaunchCommand: preset.command,
+    }));
   }
 
   async openWorkspaceFolder(): Promise<void> {

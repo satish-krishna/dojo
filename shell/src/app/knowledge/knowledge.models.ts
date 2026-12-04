@@ -46,6 +46,72 @@ export interface KnowledgeConcept {
   readonly definition: string;
 }
 
+export type KnowledgeDistributionType =
+  | 'shared-folder'
+  | 'github-release'
+  | 'confluence-attachment'
+  | 'sharepoint-link'
+  | 'http-index';
+
+export interface KnowledgeDistributionConfig {
+  readonly type: KnowledgeDistributionType | string;
+  readonly baseLocation: string;
+  readonly assetName?: string | null;
+  readonly pointerAsset?: string | null;
+  readonly pageId?: string | null;
+  readonly channel?: string | null;
+  readonly browseUrl?: string | null;
+  readonly authProfileRef?: string | null;
+}
+
+export interface KnowledgeUpstreamProbe {
+  readonly systemId: string;
+  readonly providerType: string;
+  readonly status: 'up-to-date' | 'update-available' | 'link-only' | 'auth-required' | 'unreachable' | string;
+  readonly localVersion?: string | null;
+  readonly upstreamVersion?: string | null;
+  readonly upstreamSha256?: string | null;
+  readonly publishedAt?: string | null;
+  readonly downloadUrl?: string | null;
+  readonly browseUrl?: string | null;
+  readonly detail: string;
+}
+
+export interface KnowledgePullResult {
+  readonly systemId: string;
+  readonly providerType: string;
+  readonly updated: boolean;
+  readonly version: string;
+  readonly sha256?: string | null;
+  readonly detail: string;
+}
+
+export interface KnowledgeRegisterSourceRequest {
+  readonly systemId: string;
+  readonly name: string;
+  readonly owner: string;
+  readonly domain: string;
+  readonly summary: string;
+  readonly distribution: KnowledgeDistributionConfig;
+  readonly version?: string;
+  readonly tags?: readonly string[];
+}
+
+export interface LaunchAssistantResult {
+  readonly assistantName: string;
+  readonly command: string;
+  readonly targetDir: string;
+  readonly launchedDirectly: boolean;
+}
+
+export const DISTRIBUTION_TYPE_OPTIONS: readonly { readonly value: KnowledgeDistributionType; readonly label: string }[] = [
+  { value: 'github-release', label: 'GitHub Release' },
+  { value: 'confluence-attachment', label: 'Confluence Page Attachment' },
+  { value: 'shared-folder', label: 'Shared / Synced Folder' },
+  { value: 'sharepoint-link', label: 'SharePoint / Teams Link' },
+  { value: 'http-index', label: 'HTTP / Static Index' },
+];
+
 export interface KnowledgeSystemVersion {
   readonly systemId: string;
   readonly name: string;
@@ -65,6 +131,7 @@ export interface KnowledgeSystemVersion {
   readonly integrations: readonly KnowledgeIntegration[];
   readonly concepts: readonly KnowledgeConcept[];
   readonly markdownFiles: Readonly<Record<string, string>>;
+  readonly distribution?: KnowledgeDistributionConfig | null;
 }
 
 export interface KnowledgeSystemSummary {
@@ -86,6 +153,7 @@ export interface KnowledgeSystemSummary {
   readonly userDownloadedVersion?: string | null;
   readonly userDownloadedAt?: string | null;
   readonly updateAvailable: boolean;
+  readonly distribution?: KnowledgeDistributionConfig | null;
 }
 
 export interface KnowledgeArticle {
@@ -275,3 +343,23 @@ export const freshnessManifestSchema = z.object({
   manifestJson: z.string().check(z.minLength(2, 'Paste the contents of your local workspace-manifest.json.')),
 });
 export type FreshnessManifestFormModel = z.infer<typeof freshnessManifestSchema>;
+
+export const runtimeSourceSchema = z.object({
+  systemId: z
+    .string()
+    .check(
+      z.minLength(2, 'Enter a kebab-case system ID (at least 2 characters).'),
+      z.regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits, and single hyphens only.'),
+    ),
+  name: z.string().check(z.minLength(2, 'Enter a display name for this Knowledge Base module.')),
+  owner: z.string().check(z.minLength(2, 'Enter the owning team or lead.')),
+  domain: z.string().check(z.minLength(2, 'Enter a domain label.')),
+  summary: z.string(),
+  distributionType: z.string().check(z.minLength(2, 'Choose a distribution type.')),
+  baseLocation: z.string().check(z.minLength(2, 'Enter a repo URL, Confluence page URL, folder path, or HTTP index URL.')),
+  assetName: z.string(),
+  pointerAsset: z.string(),
+  pageId: z.string(),
+  authProfileRef: z.string(),
+});
+export type RuntimeSourceFormModel = z.infer<typeof runtimeSourceSchema>;

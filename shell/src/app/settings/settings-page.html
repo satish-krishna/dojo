@@ -109,6 +109,52 @@
           </p>
         </hlm-field>
 
+        <hlm-separator />
+
+        <div class="settings-page__detail">
+          <span hlmSmall>AI assistant launcher</span>
+          <div class="settings-page__actions">
+            @for (preset of vm.assistantPresets; track preset.id) {
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                variant="outline"
+                (click)="vm.applyAssistantPreset(preset)"
+              >
+                {{ preset.name }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-assistant-name">Assistant label</label>
+          <input
+            hlmInput
+            id="settings-assistant-name"
+            type="text"
+            placeholder="Blank = Claude Code"
+            [formField]="vm.settingsForm.assistantName"
+          />
+          <p hlmFieldDescription>Label shown on the launch button inside the Knowledge Base workspace.</p>
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-assistant-cmd">Assistant launch command</label>
+          <input
+            hlmInput
+            id="settings-assistant-cmd"
+            type="text"
+            placeholder='Blank = claude (supports {folder}, e.g. code "{folder}" or wt -d "{folder}" claude)'
+            [formField]="vm.settingsForm.assistantLaunchCommand"
+          />
+          <p hlmFieldDescription>
+            Command executed in the synced Knowledge Base folder when launching your assistant from the desktop app.
+            Use <code hlmCode>&#123;folder&#125;</code> to insert the folder path as an argument.
+          </p>
+        </hlm-field>
+
         @if (vm.testResult(); as probe) {
           <hlm-separator />
           <div class="settings-page__inline" role="status" aria-live="polite">
@@ -163,6 +209,11 @@
           <div class="settings-page__detail">
             <span hlmMuted>Effective catalog folder</span>
             <code hlmCode>{{ snap.effectiveCatalogDir }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>AI assistant launcher ({{ snap.effectiveAssistantName }})</span>
+            <code hlmCode>{{ snap.effectiveAssistantCommand }}</code>
           </div>
           <hlm-separator />
           <div class="settings-page__detail">

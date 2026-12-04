@@ -52,8 +52,12 @@ public sealed partial class KnowledgeService
         KnowledgeArticle? PreparedArticle);
 
     private readonly EventRelayHub _eventRelay;
+    private readonly KnowledgeDistributionRegistry _distributions;
     private readonly string _templatesRoot;
+    private readonly string? _registryPath;
+    private readonly string? _cachePath;
     private readonly ConcurrentDictionary<string, List<KnowledgeSystemVersion>> _systems = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, KnowledgeDistributionConfig> _distributionOverrides = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, KnowledgeArticle> _articles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, KnowledgeWorkspace> _workspaces = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, UserDownloadReceipt>> _downloadLedger = new(StringComparer.Ordinal);
@@ -65,11 +69,19 @@ public sealed partial class KnowledgeService
     public KnowledgeService(
         IHostEnvironment env,
         IOptions<DojoHostOptions> hostOptions,
-        EventRelayHub eventRelay)
+        EventRelayHub eventRelay,
+        KnowledgeDistributionRegistry distributions)
     {
         _eventRelay = eventRelay;
+        _distributions = distributions;
         var kbOpts = hostOptions.Value.Knowledge;
         _templatesRoot = ResolvePath(env.ContentRootPath, kbOpts.TemplatesRootPath ?? "../../knowledge");
+        _registryPath = string.IsNullOrWhiteSpace(kbOpts.RegistryPath)
+            ? null
+            : ResolvePath(env.ContentRootPath, kbOpts.RegistryPath);
+        _cachePath = string.IsNullOrWhiteSpace(kbOpts.CachePath)
+            ? null
+            : ResolvePath(env.ContentRootPath, kbOpts.CachePath);
 
         if (!string.IsNullOrWhiteSpace(kbOpts.CatalogPath))
         {
@@ -86,6 +98,29 @@ public sealed partial class KnowledgeService
             {
                 LoadFixtures(fixturesPath);
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_cachePath) && Directory.Exists(_cachePath))
+        {
+            LoadFixtures(_cachePath);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_registryPath) && File.Exists(_registryPath))
+        {
+            LoadRuntimeRegistry(_registryPath);
+        }
+
+        if (_systems.ContainsKey("dojo") && !_workspaces.ContainsKey("ws-dojo-platform"))
+        {
+            _workspaces["ws-dojo-platform"] = new KnowledgeWorkspace(
+                "ws-dojo-platform",
+                "Dojo Platform Knowledge Base",
+                "Bundled context kit for querying Dojo capabilities, architecture, and known gaps in Claude.",
+                ["dojo"],
+                _articles.ContainsKey("dojo-release-and-packaging-guide") ? ["dojo-release-and-packaging-guide"] : [],
+                "https://github.com/satish-krishna/dojo/releases/latest",
+                0,
+                DateTimeOffset.UtcNow.ToString("O"));
         }
     }
 
@@ -106,7 +141,8 @@ public sealed partial class KnowledgeService
 
             var ordered = versions.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).ToList();
             var latest = ordered[^1];
-            latestVersions.Add(latest);
+            var distribution = EffectiveDistribution(latest);
+            latestVersions.Add(latest with { Distribution = distribution });
 
             UserDownloadReceipt? receipt = null;
             userDownloads?.TryGetValue(latest.SystemId, out receipt);
@@ -123,14 +159,15 @@ public sealed partial class KnowledgeService
                 latest.Sha256,
                 latest.GeneratedAt,
                 latest.FreshnessSlaDays,
-                latest.SharePointUrl,
+                latest.SharePointUrl ?? distribution?.BrowseUrl,
                 latest.Tags,
                 latest.Capabilities.Count,
                 latest.KnownGaps.Count,
                 latest.Screenshots.Count,
                 receipt?.Version,
                 receipt?.DownloadedAt,
-                updateAvailable));
+                updateAvailable,
+                distribution));
         }
 
         var summaryById = summaries.ToDictionary(s => s.SystemId, StringComparer.Ordinal);
@@ -163,6 +200,7 @@ public sealed partial class KnowledgeService
             ? ordered[^1]
             : ordered.FirstOrDefault(v => string.Equals(v.Version, version, StringComparison.Ordinal));
         if (selected is null) return null;
+        selected = selected with { Distribution = EffectiveDistribution(selected) };
 
         var latest = ordered[^1];
         UserDownloadReceipt? receipt = null;
@@ -174,6 +212,232 @@ public sealed partial class KnowledgeService
             ordered.Select(v => v.Version).ToList(),
             receipt?.Version,
             updateAvailable);
+    }
+
+    public (KnowledgeSystemSummary? Summary, string? Error) RegisterRuntimeSource(KnowledgeRegisterSourceRequest request)
+    {
+        var systemId = (request.SystemId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(systemId) || systemId.Length < 2 || !string.Equals(Slugify(systemId), systemId, StringComparison.Ordinal))
+            return (null, "systemId must be a lowercase kebab-case slug (for example billing-core).");
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return (null, "name is required.");
+
+        var (normalizedDist, distError) = KnowledgeDistributionRegistry.Validate(request.Distribution);
+        if (distError is not null || normalizedDist is null)
+            return (null, distError ?? "Invalid distribution configuration.");
+
+        var version = string.IsNullOrWhiteSpace(request.Version) ? "0.0.0" : request.Version.Trim();
+        var summaryText = string.IsNullOrWhiteSpace(request.Summary)
+            ? $"Registered {request.Name.Trim()} from {normalizedDist.Type} ({normalizedDist.BaseLocation}). Pull latest to populate full context."
+            : request.Summary.Trim();
+
+        var findings = new List<string>();
+        ScanSecrets($"{request.Name}\n{summaryText}", systemId, findings);
+        if (findings.Count > 0)
+            return (null, $"Refused to register source: {string.Join("; ", findings)}");
+
+        _distributionOverrides[systemId] = normalizedDist;
+
+        var list = _systems.GetOrAdd(systemId, _ => []);
+        lock (_mutationLock)
+        {
+            if (list.Count == 0)
+            {
+                var now = DateTimeOffset.UtcNow.ToString("O");
+                var md = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["overview.md"] = $"# {request.Name.Trim()}\n\n{summaryText}\n",
+                    ["capabilities.md"] = $"# {request.Name.Trim()} — Capabilities\n\nPull the latest package from `{normalizedDist.Type}` to populate extracted capabilities.\n",
+                    ["workflows.md"] = $"# {request.Name.Trim()} — Workflows\n\nPending first upstream pull.\n",
+                    ["data-and-concepts.md"] = $"# {request.Name.Trim()} — Data & Concepts\n\nPending first upstream pull.\n",
+                    ["integrations.md"] = $"# {request.Name.Trim()} — Integrations\n\nPending first upstream pull.\n",
+                    ["constraints-and-gaps.md"] = $"# {request.Name.Trim()} — Constraints & Gaps\n\nPending first upstream pull.\n",
+                    ["changelog.md"] = $"# {request.Name.Trim()} — Changelog\n\nRegistered at runtime via `{normalizedDist.Type}`.\n",
+                };
+                list.Add(new KnowledgeSystemVersion(
+                    systemId,
+                    request.Name.Trim(),
+                    version,
+                    string.IsNullOrWhiteSpace(request.Owner) ? "System Owner" : request.Owner.Trim(),
+                    string.IsNullOrWhiteSpace(request.Domain) ? "General" : request.Domain.Trim(),
+                    summaryText,
+                    request.Tags is { Count: > 0 } ? request.Tags : [normalizedDist.Type],
+                    null,
+                    now,
+                    30,
+                    normalizedDist.BrowseUrl ?? (normalizedDist.Type == "sharepoint-link" ? normalizedDist.BaseLocation : null),
+                    ComputeSha256($"{systemId}:{version}:{summaryText}:{normalizedDist.Type}:{normalizedDist.BaseLocation}"),
+                    [],
+                    [],
+                    [],
+                    [],
+                    [],
+                    md,
+                    new Dictionary<string, byte[]>(),
+                    normalizedDist));
+            }
+            else
+            {
+                var latestItem = list.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last();
+                var idx = list.FindIndex(v => string.Equals(v.Version, latestItem.Version, StringComparison.Ordinal));
+                if (idx >= 0)
+                {
+                    list[idx] = latestItem with
+                    {
+                        Distribution = normalizedDist,
+                        SharePointUrl = normalizedDist.BrowseUrl ?? latestItem.SharePointUrl,
+                    };
+                }
+            }
+        }
+
+        PersistRuntimeRegistry();
+
+        var summary = GetOverview("anonymous").Systems.FirstOrDefault(s => s.SystemId == systemId);
+        return (summary, null);
+    }
+
+    public (KnowledgeDistributionConfig? Config, string? Error) UpdateSystemDistribution(
+        string systemId,
+        KnowledgeDistributionConfig config)
+    {
+        if (!_systems.ContainsKey(systemId))
+            return (null, $"System '{systemId}' was not found.");
+
+        var (normalized, error) = KnowledgeDistributionRegistry.Validate(config);
+        if (error is not null || normalized is null)
+            return (null, error ?? "Invalid distribution configuration.");
+
+        _distributionOverrides[systemId] = normalized;
+        PersistRuntimeRegistry();
+        return (normalized, null);
+    }
+
+    public async Task<KnowledgeUpstreamProbe> CheckUpstreamAsync(string systemId, CancellationToken ct)
+    {
+        if (!_systems.TryGetValue(systemId, out var versions) || versions.Count == 0)
+        {
+            return new KnowledgeUpstreamProbe(systemId, "none", "unreachable", null, null, null, null, null, null,
+                $"System '{systemId}' is not registered.");
+        }
+
+        KnowledgeSystemVersion latest;
+        lock (_mutationLock)
+        {
+            latest = versions.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last();
+        }
+
+        var dist = EffectiveDistribution(latest);
+        if (dist is null)
+        {
+            return new KnowledgeUpstreamProbe(systemId, "none", "link-only", latest.Version, latest.Version, latest.Sha256,
+                latest.GeneratedAt, null, latest.SharePointUrl,
+                "No upstream distribution source is configured for this system.");
+        }
+
+        var provider = _distributions.Resolve(dist.Type);
+        if (provider is null)
+        {
+            return new KnowledgeUpstreamProbe(systemId, dist.Type, "unreachable", latest.Version, null, null, null, null,
+                dist.BrowseUrl, $"Distribution provider '{dist.Type}' is not registered.");
+        }
+
+        return await provider.CheckLatestAsync(systemId, latest.Version, latest.Sha256, dist, ct);
+    }
+
+    public async Task<IReadOnlyList<KnowledgeUpstreamProbe>> CheckAllUpstreamAsync(CancellationToken ct)
+    {
+        var ids = _systems.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var results = new List<KnowledgeUpstreamProbe>(ids.Count);
+        foreach (var id in ids)
+        {
+            results.Add(await CheckUpstreamAsync(id, ct));
+        }
+        return results;
+    }
+
+    public async Task<(KnowledgePullResult? Result, string? Error)> PullUpstreamAsync(string systemId, CancellationToken ct)
+    {
+        if (!_systems.TryGetValue(systemId, out var versions) || versions.Count == 0)
+            return (null, $"System '{systemId}' is not registered.");
+
+        KnowledgeSystemVersion latest;
+        lock (_mutationLock)
+        {
+            latest = versions.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last();
+        }
+
+        var dist = EffectiveDistribution(latest);
+        if (dist is null)
+            return (null, $"No upstream distribution source is configured for '{systemId}'.");
+
+        var provider = _distributions.Resolve(dist.Type);
+        if (provider is null)
+            return (null, $"Distribution provider '{dist.Type}' is not registered.");
+
+        var download = await provider.DownloadPackageAsync(systemId, dist, ct);
+        if (download.Error is not null || download.ZipBytes is null)
+            return (null, download.Error ?? "Upstream download failed.");
+
+        var actualZipSha = Convert.ToHexString(SHA256.HashData(download.ZipBytes)).ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(download.ExpectedSha256) &&
+            !string.Equals(actualZipSha, download.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, $"SHA-256 mismatch on downloaded package for '{systemId}': expected {download.ExpectedSha256}, got {actualZipSha}.");
+        }
+
+        var tempExtract = Path.Combine(Path.GetTempPath(), $"dojo-kb-pull-{systemId}-{Guid.NewGuid():N}");
+        try
+        {
+            ExtractZipSafely(download.ZipBytes, tempExtract);
+            var kitDir = LocateKitDirectory(tempExtract, systemId);
+            if (kitDir is null)
+                return (null, $"Downloaded archive for '{systemId}' did not contain manifest.json and capabilities.json.");
+
+            var loaded = LoadSystemVersionFromFolder(kitDir);
+            if (loaded is null)
+                return (null, $"Could not parse extracted Knowledge Base kit for '{systemId}'.");
+
+            loaded = loaded with { Distribution = dist };
+
+            if (!string.IsNullOrWhiteSpace(_cachePath))
+            {
+                var cachedTarget = Path.Combine(_cachePath, "systems", loaded.SystemId, loaded.Version);
+                CopyDirectoryOverwrite(kitDir, cachedTarget);
+            }
+
+            var targetList = _systems.GetOrAdd(loaded.SystemId, _ => []);
+            lock (_mutationLock)
+            {
+                targetList.RemoveAll(v => string.Equals(v.Version, loaded.Version, StringComparison.Ordinal) ||
+                                          string.Equals(v.Version, "0.0.0", StringComparison.Ordinal));
+                targetList.Add(loaded);
+            }
+
+            _eventRelay.Publish(new ServerEventEnvelope(
+                Type: "knowledge.version.pulled",
+                SourceModule: "knowledge",
+                Payload: new { systemId = loaded.SystemId, version = loaded.Version, provider = dist.Type },
+                Notification: new ServerEventNotification(
+                    Title: $"{loaded.Name} updated to v{loaded.Version}",
+                    Detail: $"Pulled verified Knowledge Base package from {dist.Type}.",
+                    Severity: "success",
+                    ActionIntent: new ServerNavIntent("module", ModuleId: "knowledge"))));
+
+            return (
+                new KnowledgePullResult(
+                    loaded.SystemId,
+                    dist.Type,
+                    true,
+                    loaded.Version,
+                    loaded.Sha256,
+                    $"Pulled and verified {loaded.Name} v{loaded.Version} from {dist.Type}."),
+                null);
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempExtract)) Directory.Delete(tempExtract, recursive: true); } catch { }
+        }
     }
 
     public (byte[] Bytes, string ContentType)? GetScreenshot(string systemId, string fileName, string? version)
@@ -869,6 +1133,8 @@ public sealed partial class KnowledgeService
             }
         }
 
+        var sharePointUrl = m.TryGetProperty("sharePointUrl", out var sp) ? sp.GetString() : null;
+        var distribution = ParseDistribution(m, sharePointUrl);
         var summary = m.GetProperty("summary").GetString() ?? string.Empty;
         var sha = ComputeDirectoryHash(versionDir);
 
@@ -883,7 +1149,7 @@ public sealed partial class KnowledgeService
             m.TryGetProperty("sourceCommit", out var sc) ? sc.GetString() : null,
             m.GetProperty("generatedAt").GetString() ?? DateTimeOffset.UtcNow.ToString("O"),
             m.TryGetProperty("freshnessSlaDays", out var sla) ? sla.GetInt32() : 30,
-            m.TryGetProperty("sharePointUrl", out var sp) ? sp.GetString() : null,
+            sharePointUrl,
             sha,
             screenshots,
             parsedCaps.Capabilities,
@@ -891,7 +1157,159 @@ public sealed partial class KnowledgeService
             parsedCaps.Integrations,
             parsedCaps.Concepts,
             mdFiles,
-            binaryAssets);
+            binaryAssets,
+            distribution);
+    }
+
+    private KnowledgeDistributionConfig? EffectiveDistribution(KnowledgeSystemVersion version)
+    {
+        if (_distributionOverrides.TryGetValue(version.SystemId, out var custom)) return custom;
+        if (version.Distribution is not null) return version.Distribution;
+        if (!string.IsNullOrWhiteSpace(version.SharePointUrl))
+        {
+            return new KnowledgeDistributionConfig("sharepoint-link", version.SharePointUrl, BrowseUrl: version.SharePointUrl);
+        }
+        return null;
+    }
+
+    private static KnowledgeDistributionConfig? ParseDistribution(JsonElement manifestRoot, string? fallbackSharePointUrl)
+    {
+        if (manifestRoot.TryGetProperty("distribution", out var d) && d.ValueKind == JsonValueKind.Object)
+        {
+            var type = d.TryGetProperty("type", out var tp) ? tp.GetString() : null;
+            var baseLoc = d.TryGetProperty("baseLocation", out var bp) ? bp.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(type) && !string.IsNullOrWhiteSpace(baseLoc))
+            {
+                return new KnowledgeDistributionConfig(
+                    Type: type,
+                    BaseLocation: baseLoc,
+                    AssetName: d.TryGetProperty("assetName", out var ap) ? ap.GetString() : null,
+                    PointerAsset: d.TryGetProperty("pointerAsset", out var pp) ? pp.GetString() : null,
+                    PageId: d.TryGetProperty("pageId", out var pid) ? pid.GetString() : null,
+                    Channel: d.TryGetProperty("channel", out var ch) ? ch.GetString() : null,
+                    BrowseUrl: d.TryGetProperty("browseUrl", out var bu) ? bu.GetString() : null,
+                    AuthProfileRef: d.TryGetProperty("authProfileRef", out var ar) ? ar.GetString() : null);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(fallbackSharePointUrl))
+        {
+            return new KnowledgeDistributionConfig("sharepoint-link", fallbackSharePointUrl, BrowseUrl: fallbackSharePointUrl);
+        }
+
+        return null;
+    }
+
+    private sealed record PersistedRuntimeRegistry(
+        List<KnowledgeRegisterSourceRequest> Sources,
+        Dictionary<string, KnowledgeDistributionConfig> DistributionOverrides);
+
+    private void LoadRuntimeRegistry(string registryPath)
+    {
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<PersistedRuntimeRegistry>(File.ReadAllText(registryPath), JsonOptions);
+            if (parsed is null) return;
+            foreach (var src in parsed.Sources ?? [])
+            {
+                RegisterRuntimeSource(src);
+            }
+            foreach (var kv in parsed.DistributionOverrides ?? [])
+            {
+                _distributionOverrides[kv.Key] = kv.Value;
+            }
+        }
+        catch
+        {
+            // Ignore corrupted runtime registry rather than failing startup.
+        }
+    }
+
+    private void PersistRuntimeRegistry()
+    {
+        if (string.IsNullOrWhiteSpace(_registryPath)) return;
+        try
+        {
+            var dir = Path.GetDirectoryName(_registryPath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+
+            var sources = new List<KnowledgeRegisterSourceRequest>();
+            foreach (var kv in _distributionOverrides.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                if (_systems.TryGetValue(kv.Key, out var list) && list.Count > 0)
+                {
+                    KnowledgeSystemVersion latest;
+                    lock (_mutationLock) { latest = list.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last(); }
+                    sources.Add(new KnowledgeRegisterSourceRequest(
+                        latest.SystemId, latest.Name, latest.Owner, latest.Domain, latest.Summary,
+                        kv.Value, latest.Version, latest.Tags));
+                }
+            }
+
+            var payload = new PersistedRuntimeRegistry(
+                sources,
+                new Dictionary<string, KnowledgeDistributionConfig>(_distributionOverrides, StringComparer.Ordinal));
+            File.WriteAllText(_registryPath, JsonSerializer.Serialize(payload, JsonOptions));
+        }
+        catch
+        {
+            // Best-effort persistence on read-only environments.
+        }
+    }
+
+    private static void ExtractZipSafely(byte[] zipBytes, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        var fullRoot = Path.GetFullPath(targetDir);
+        using var ms = new MemoryStream(zipBytes);
+        using var archive = new ZipArchive(ms, ZipArchiveMode.Read);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name) || entry.FullName.EndsWith('/')) continue;
+            var destination = Path.GetFullPath(Path.Combine(fullRoot, entry.FullName));
+            if (!destination.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Refusing unsafe ZIP entry path: {entry.FullName}");
+            }
+            var parent = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
+            entry.ExtractToFile(destination, overwrite: true);
+        }
+    }
+
+    private static string? LocateKitDirectory(string extractRoot, string systemId)
+    {
+        var direct = new[]
+        {
+            Path.Combine(extractRoot, "systems", systemId),
+            extractRoot,
+        };
+        foreach (var dir in direct)
+        {
+            if (File.Exists(Path.Combine(dir, "manifest.json")) && File.Exists(Path.Combine(dir, "capabilities.json")))
+                return dir;
+        }
+
+        foreach (var manifestFile in Directory.EnumerateFiles(extractRoot, "manifest.json", SearchOption.AllDirectories))
+        {
+            var dir = Path.GetDirectoryName(manifestFile);
+            if (dir is not null && File.Exists(Path.Combine(dir, "capabilities.json")))
+                return dir;
+        }
+        return null;
+    }
+
+    private static void CopyDirectoryOverwrite(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+        foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDir, file);
+            var dest = Path.Combine(targetDir, rel);
+            var parent = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
+            File.Copy(file, dest, overwrite: true);
+        }
     }
 
     private static KnowledgeLandscape SynthesizeLandscape(IReadOnlyList<KnowledgeSystemVersion> systems)

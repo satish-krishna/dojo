@@ -4,6 +4,8 @@ export interface DesktopSettings {
   readonly sidecarUrl: string;
   readonly knowledgeWorkspaceRoot: string;
   readonly knowledgeCatalogDir: string;
+  readonly assistantName: string;
+  readonly assistantLaunchCommand: string;
 }
 
 export type SidecarRuntimeMode = 'local-sidecar' | 'external-host' | 'browser';
@@ -14,6 +16,8 @@ export interface DesktopSettingsSnapshot {
   readonly sidecarMode: SidecarRuntimeMode;
   readonly effectiveWorkspaceRoot: string;
   readonly effectiveCatalogDir: string;
+  readonly effectiveAssistantName: string;
+  readonly effectiveAssistantCommand: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
   readonly isDesktop: boolean;
@@ -25,6 +29,20 @@ export interface SidecarTestResult {
   readonly statusCode: number | null;
   readonly detail: string;
 }
+
+export interface AssistantPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly command: string;
+}
+
+export const ASSISTANT_PRESETS: readonly AssistantPreset[] = [
+  { id: 'claude-code', name: 'Claude Code', command: 'claude' },
+  { id: 'claude-desktop', name: 'Claude Desktop', command: 'claude-desktop "{folder}"' },
+  { id: 'vscode', name: 'VS Code', command: 'code "{folder}"' },
+  { id: 'cursor', name: 'Cursor', command: 'cursor "{folder}"' },
+  { id: 'codex', name: 'Codex CLI', command: 'codex' },
+];
 
 const optionalHttpUrl = z.string().check(
   z.refine(
@@ -41,6 +59,8 @@ export const desktopSettingsSchema = z.object({
   sidecarUrl: optionalHttpUrl,
   knowledgeWorkspaceRoot: z.string(),
   knowledgeCatalogDir: z.string(),
+  assistantName: z.string(),
+  assistantLaunchCommand: z.string(),
 });
 
 export type DesktopSettingsFormModel = z.infer<typeof desktopSettingsSchema>;
@@ -49,4 +69,6 @@ export const EMPTY_DESKTOP_SETTINGS: DesktopSettings = {
   sidecarUrl: '',
   knowledgeWorkspaceRoot: '',
   knowledgeCatalogDir: '',
+  assistantName: '',
+  assistantLaunchCommand: '',
 };

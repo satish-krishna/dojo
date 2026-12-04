@@ -18,6 +18,10 @@ pub struct DesktopSettings {
     pub knowledge_workspace_root: String,
     /// Optional local or synced folder containing Knowledge Base kits (`systems/` and `articles/`). Empty uses bundled data.
     pub knowledge_catalog_dir: String,
+    /// Display name of the user's preferred AI assistant (e.g. "Claude Code", "Claude Desktop", "Cursor").
+    pub assistant_name: String,
+    /// Configurable launch command template (supports `{folder}` placeholder; also sets working directory to the KB folder).
+    pub assistant_launch_command: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -28,6 +32,8 @@ pub struct DesktopSettingsSnapshot {
     pub sidecar_mode: String,
     pub effective_workspace_root: String,
     pub effective_catalog_dir: String,
+    pub effective_assistant_name: String,
+    pub effective_assistant_command: String,
     pub settings_file_path: String,
     pub is_portable: bool,
 }
@@ -75,18 +81,49 @@ impl SidecarState {
             .unwrap_or_else(|_| PathBuf::from("KnowledgeBase"))
     }
 
+    pub fn effective_assistant(&self) -> (String, String) {
+        self.runtime
+            .lock()
+            .map(|rt| {
+                let name = if rt.settings.assistant_name.trim().is_empty() {
+                    "Claude Code".to_string()
+                } else {
+                    rt.settings.assistant_name.trim().to_string()
+                };
+                let cmd = if rt.settings.assistant_launch_command.trim().is_empty() {
+                    "claude".to_string()
+                } else {
+                    rt.settings.assistant_launch_command.trim().to_string()
+                };
+                (name, cmd)
+            })
+            .unwrap_or_else(|_| ("Claude Code".to_string(), "claude".to_string()))
+    }
+
     pub fn snapshot(&self) -> DesktopSettingsSnapshot {
         let rt = self.runtime.lock().expect("sidecar runtime lock poisoned");
         let effective_ws = resolve_user_path(&rt.settings.knowledge_workspace_root, rt.portable_root.as_deref())
             .unwrap_or_else(|| rt.default_workspace_root.clone());
         let effective_cat = resolve_user_path(&rt.settings.knowledge_catalog_dir, rt.portable_root.as_deref())
             .unwrap_or_else(|| rt.default_catalog_dir.clone());
+        let effective_name = if rt.settings.assistant_name.trim().is_empty() {
+            "Claude Code".to_string()
+        } else {
+            rt.settings.assistant_name.trim().to_string()
+        };
+        let effective_cmd = if rt.settings.assistant_launch_command.trim().is_empty() {
+            "claude".to_string()
+        } else {
+            rt.settings.assistant_launch_command.trim().to_string()
+        };
         DesktopSettingsSnapshot {
             settings: rt.settings.clone(),
             active_sidecar_url: rt.base_url.clone(),
             sidecar_mode: rt.sidecar_mode.clone(),
             effective_workspace_root: effective_ws.to_string_lossy().to_string(),
             effective_catalog_dir: effective_cat.to_string_lossy().to_string(),
+            effective_assistant_name: effective_name,
+            effective_assistant_command: effective_cmd,
             settings_file_path: rt.settings_path.to_string_lossy().to_string(),
             is_portable: rt.portable_root.is_some(),
         }
@@ -110,7 +147,8 @@ impl SidecarState {
         let (new_url, new_mode, new_child) = if !clean.sidecar_url.is_empty() {
             (clean.sidecar_url.clone(), "external-host".to_string(), None)
         } else {
-            let (url, child) = launch_local_sidecar(app, catalog_override.as_deref())?;
+            let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
+            let (url, child) = launch_local_sidecar(app, catalog_override.as_deref(), data_dir)?;
             (url, "local-sidecar".to_string(), Some(child))
         };
 
@@ -168,6 +206,8 @@ pub fn validate_settings(input: &DesktopSettings) -> Result<DesktopSettings, Str
         sidecar_url: url,
         knowledge_workspace_root: input.knowledge_workspace_root.trim().to_string(),
         knowledge_catalog_dir: input.knowledge_catalog_dir.trim().to_string(),
+        assistant_name: input.assistant_name.trim().to_string(),
+        assistant_launch_command: input.assistant_launch_command.trim().to_string(),
     })
 }
 
@@ -284,7 +324,11 @@ fn resolve_default_workspace_root(app: &AppHandle, portable_root: Option<&Path>)
         .join("KnowledgeBase")
 }
 
-fn launch_local_sidecar(app: &AppHandle, catalog_override: Option<&Path>) -> Result<(String, CommandChild), String> {
+fn launch_local_sidecar(
+    app: &AppHandle,
+    catalog_override: Option<&Path>,
+    data_dir: &Path,
+) -> Result<(String, CommandChild), String> {
     let port = pick_loopback_port()?;
     let base_url = format!("http://127.0.0.1:{port}");
     let root = resolve_resources_root(app);
@@ -302,6 +346,8 @@ fn launch_local_sidecar(app: &AppHandle, catalog_override: Option<&Path>) -> Res
     let knowledge_root = root.join("knowledge");
     let bundled_catalog_path = knowledge_root.join("catalog");
     let samples_path = knowledge_root.join("samples");
+    let registry_path = data_dir.join("kb-registry.json");
+    let cache_path = data_dir.join("catalog-cache");
 
     let mut cmd = app
         .shell()
@@ -312,7 +358,9 @@ fn launch_local_sidecar(app: &AppHandle, catalog_override: Option<&Path>) -> Res
         .env("Host__DeploymentPath", deployment_path.to_string_lossy().to_string())
         .env("Host__DeploymentsRootPath", deployments_root.to_string_lossy().to_string())
         .env("Host__ValidateBrandOnStartup", "true")
-        .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string());
+        .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
+        .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
+        .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string());
 
     if let Some(catalog) = catalog_override {
         cmd = cmd
@@ -385,7 +433,8 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
         (existing_url, "external-host".to_string(), None)
     } else {
         let catalog_override = resolve_user_path(&settings.knowledge_catalog_dir, portable_root.as_deref());
-        let (url, spawned) = launch_local_sidecar(app, catalog_override.as_deref())?;
+        let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
+        let (url, spawned) = launch_local_sidecar(app, catalog_override.as_deref(), data_dir)?;
         (url, "local-sidecar".to_string(), Some(spawned))
     };
 
@@ -464,6 +513,51 @@ pub fn slugify(input: &str) -> String {
     }
 }
 
+/// Tokenizes a configurable assistant launch command while preserving quoted strings and expanding `{folder}`.
+pub fn parse_launch_command(template: &str, folder: &Path) -> Result<(String, Vec<String>), String> {
+    let trimmed = template.trim();
+    if trimmed.is_empty() {
+        return Err("Assistant launch command cannot be empty.".to_string());
+    }
+
+    let folder_str = folder.to_string_lossy();
+    let mut tokens: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut in_quote: Option<char> = None;
+
+    for ch in trimmed.chars() {
+        if let Some(q) = in_quote {
+            if ch == q {
+                in_quote = None;
+            } else {
+                current.push(ch);
+            }
+        } else if ch == '"' || ch == '\'' {
+            in_quote = Some(ch);
+        } else if ch.is_whitespace() {
+            if !current.is_empty() {
+                tokens.push(current.replace("{folder}", &folder_str));
+                current.clear();
+            }
+        } else {
+            current.push(ch);
+        }
+    }
+
+    if in_quote.is_some() {
+        return Err("Assistant launch command has an unclosed quote.".to_string());
+    }
+    if !current.is_empty() {
+        tokens.push(current.replace("{folder}", &folder_str));
+    }
+    if tokens.is_empty() {
+        return Err("Assistant launch command did not contain an executable.".to_string());
+    }
+
+    let program = tokens.remove(0);
+    Ok((program, tokens))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -483,11 +577,15 @@ mod tests {
             sidecar_url: "  https://console.internal.example/  ".to_string(),
             knowledge_workspace_root: "  /tmp/workspaces  ".to_string(),
             knowledge_catalog_dir: "  /tmp/catalog  ".to_string(),
+            assistant_name: "  Claude Code  ".to_string(),
+            assistant_launch_command: "  claude  ".to_string(),
         })
         .expect("valid settings");
         assert_eq!(ok.sidecar_url, "https://console.internal.example");
         assert_eq!(ok.knowledge_workspace_root, "/tmp/workspaces");
         assert_eq!(ok.knowledge_catalog_dir, "/tmp/catalog");
+        assert_eq!(ok.assistant_name, "Claude Code");
+        assert_eq!(ok.assistant_launch_command, "claude");
 
         assert!(validate_settings(&DesktopSettings {
             sidecar_url: "ftp://invalid.example".to_string(),
@@ -503,6 +601,21 @@ mod tests {
     }
 
     #[test]
+    fn parses_launch_commands_and_expands_folder_placeholder() {
+        let folder = PathBuf::from("/Users/alice/My Workspaces/dojo");
+        let (prog, args) = parse_launch_command("wt -d \"{folder}\" claude", &folder).unwrap();
+        assert_eq!(prog, "wt");
+        assert_eq!(args, vec!["-d", "/Users/alice/My Workspaces/dojo", "claude"]);
+
+        let (p2, a2) = parse_launch_command("claude", &folder).unwrap();
+        assert_eq!(p2, "claude");
+        assert!(a2.is_empty());
+
+        assert!(parse_launch_command("claude \"unclosed", &folder).is_err());
+        assert!(parse_launch_command("   ", &folder).is_err());
+    }
+
+    #[test]
     fn loads_and_saves_desktop_settings_roundtrip() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("data").join("desktop-settings.json");
@@ -512,6 +625,8 @@ mod tests {
             sidecar_url: "http://127.0.0.1:5200".to_string(),
             knowledge_workspace_root: "./data/workspaces".to_string(),
             knowledge_catalog_dir: "./data/catalog".to_string(),
+            assistant_name: "Cursor".to_string(),
+            assistant_launch_command: "cursor \"{folder}\"".to_string(),
         };
         save_settings_to_path(&path, &saved).unwrap();
         assert_eq!(load_settings_from_path(&path), saved);

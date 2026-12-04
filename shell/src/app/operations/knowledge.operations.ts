@@ -1,16 +1,23 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { INVOKE, Transport, WIRE } from '../transport';
+import { DesktopSettingsOperations } from './desktop-settings.operations';
 import type {
   KnowledgeDiffResponse,
+  KnowledgeDistributionConfig,
   KnowledgeDraftRequest,
   KnowledgeDraftResponse,
   KnowledgeFreshnessRequest,
   KnowledgeFreshnessResponse,
   KnowledgeOverviewResponse,
+  KnowledgePullResult,
+  KnowledgeRegisterSourceRequest,
   KnowledgeSearchHit,
   KnowledgeSearchResponse,
   KnowledgeSystemDetailResponse,
+  KnowledgeSystemSummary,
+  KnowledgeUpstreamProbe,
+  LaunchAssistantResult,
 } from '../knowledge/knowledge.models';
 import {
   SAMPLE_BILLING_DIFF,
@@ -21,17 +28,21 @@ import {
 /**
  * Operations facade for the Knowledge Base module over jig's transport seam.
  * When running behind the `.NET` Dojo host (or Tauri with the `.NET` sidecar), every call reaches
- * `/api/modules/knowledge/*`. Under Tauri IPC, bundle downloads sync directly to a local folder.
+ * `/api/modules/knowledge/*`. Under Tauri IPC, bundle downloads sync directly to a local folder and
+ * the user's configured AI assistant can be launched straight from that folder.
  * When running standalone (static preview or boot/responsive gates without a backend), it returns
  * clearly marked fictional sample fixtures cleanly with zero console errors.
  */
 @Injectable({ providedIn: 'root' })
 export class KnowledgeOperations {
   private readonly transport = inject(Transport);
+  private readonly settingsOps = inject(DesktopSettingsOperations);
   private readonly wire = inject(WIRE, { optional: true }) ?? 'http';
   private readonly invokeFn = inject(INVOKE, { optional: true });
   private liveHostAvailable: boolean | null = null;
   private sidecarBaseUrl = '';
+  private readonly fallbackRuntimeSystems = new Map<string, KnowledgeSystemSummary>();
+  private readonly fallbackDistributions = new Map<string, KnowledgeDistributionConfig>();
   private readonly fallbackDownloadedVersions = new Map<string, string>([
     ['acme-billing', '1.0.0'],
     ['acme-claims', '1.0.0'],
@@ -263,6 +274,140 @@ export class KnowledgeOperations {
     return { fileName, fromLiveHost: false };
   }
 
+  async registerSource(request: KnowledgeRegisterSourceRequest): Promise<KnowledgeSystemSummary> {
+    if (this.liveHostAvailable !== false) {
+      try {
+        const res = await firstValueFrom(this.transport.request('knowledge.registerSource', request));
+        if (res?.systemId) return res;
+      } catch {
+        // Fall through to standalone local fallback.
+      }
+    }
+    const created: KnowledgeSystemSummary = {
+      systemId: request.systemId,
+      name: request.name,
+      owner: request.owner,
+      domain: request.domain,
+      summary: request.summary || `Registered via ${request.distribution.type}.`,
+      latestVersion: request.version ?? '0.0.0',
+      availableVersions: [request.version ?? '0.0.0'],
+      latestSha256: `local-${request.systemId}`,
+      generatedAt: new Date().toISOString(),
+      freshnessSlaDays: 30,
+      sharePointUrl: request.distribution.browseUrl ?? null,
+      tags: [request.distribution.type],
+      capabilityCount: 0,
+      gapCount: 0,
+      screenshotCount: 0,
+      userDownloadedVersion: null,
+      userDownloadedAt: null,
+      updateAvailable: false,
+      distribution: request.distribution,
+    };
+    this.fallbackRuntimeSystems.set(created.systemId, created);
+    this.fallbackDistributions.set(created.systemId, request.distribution);
+    return created;
+  }
+
+  async updateDistribution(
+    systemId: string,
+    distribution: KnowledgeDistributionConfig,
+  ): Promise<KnowledgeDistributionConfig> {
+    if (this.liveHostAvailable !== false) {
+      try {
+        const res = await firstValueFrom(
+          this.transport.request('knowledge.updateDistribution', { systemId, ...distribution }),
+        );
+        if (res?.type) return res;
+      } catch {
+        // Fall through to standalone fallback.
+      }
+    }
+    this.fallbackDistributions.set(systemId, distribution);
+    return distribution;
+  }
+
+  async checkUpstream(systemId?: string): Promise<readonly KnowledgeUpstreamProbe[]> {
+    if (this.liveHostAvailable !== false) {
+      try {
+        const res = await firstValueFrom(this.transport.request('knowledge.checkUpstream', { systemId }));
+        if (Array.isArray(res)) return res;
+      } catch {
+        // Fall through to standalone fallback.
+      }
+    }
+    const all = this.buildFallbackOverview().systems;
+    const targets = systemId ? all.filter((s) => s.systemId === systemId) : all;
+    return targets.map((sys) => {
+      const dist = sys.distribution;
+      return {
+        systemId: sys.systemId,
+        providerType: dist?.type ?? 'sharepoint-link',
+        status: dist?.type === 'sharepoint-link' || !dist ? 'link-only' : 'up-to-date',
+        localVersion: sys.latestVersion,
+        upstreamVersion: sys.latestVersion,
+        upstreamSha256: sys.latestSha256,
+        publishedAt: sys.generatedAt,
+        downloadUrl: null,
+        browseUrl: dist?.browseUrl ?? sys.sharePointUrl ?? null,
+        detail:
+          dist?.type && dist.type !== 'sharepoint-link'
+            ? `Standalone preview: configured for ${dist.type} (${dist.baseLocation}). Connect a live host or desktop sidecar to probe upstream.`
+            : 'SharePoint / Teams uses download-and-link mode.',
+      };
+    });
+  }
+
+  async pullUpstream(systemId: string): Promise<KnowledgePullResult> {
+    if (this.liveHostAvailable !== false) {
+      const res = await firstValueFrom(this.transport.request('knowledge.pullUpstream', { systemId }));
+      if (res?.systemId) return res;
+    }
+    return {
+      systemId,
+      providerType: this.fallbackDistributions.get(systemId)?.type ?? 'shared-folder',
+      updated: false,
+      version: '1.0.0',
+      sha256: null,
+      detail: 'Connect a live host or run the desktop package to pull verified upstream ZIP archives.',
+    };
+  }
+
+  async launchAssistant(
+    workspaceName: string,
+    systemIds: readonly string[],
+    articleIds: readonly string[],
+  ): Promise<LaunchAssistantResult> {
+    const settings = await this.settingsOps.load();
+    if (this.wire === 'ipc' && this.invokeFn) {
+      const synced = await this.invokeFn<{ targetDir: string; fileCount: number }>('knowledge_sync_workspace', {
+        args: { workspaceName, systemIds, articleIds },
+      });
+      const launched = await this.invokeFn<{ assistantName: string; command: string; targetDir: string }>(
+        'knowledge_launch_assistant',
+        { targetDir: synced.targetDir, commandOverride: null },
+      );
+      return {
+        assistantName: launched.assistantName,
+        command: launched.command,
+        targetDir: launched.targetDir,
+        launchedDirectly: true,
+      };
+    }
+
+    const dl = await this.downloadBundle(workspaceName, systemIds, articleIds);
+    const cmdTemplate = settings.effectiveAssistantCommand || 'claude';
+    const expanded = cmdTemplate.includes('{folder}')
+      ? cmdTemplate.replaceAll('{folder}', dl.fileName)
+      : `cd "${dl.fileName}" && ${cmdTemplate}`;
+    return {
+      assistantName: settings.effectiveAssistantName || 'Claude Code',
+      command: expanded,
+      targetDir: dl.fileName,
+      launchedDirectly: false,
+    };
+  }
+
   screenshotUrl(systemId: string, file: string, previewDataUrl?: string): string {
     if (this.liveHostAvailable) {
       const name = file.split('/').pop() ?? file;
@@ -273,22 +418,33 @@ export class KnowledgeOperations {
   }
 
   private buildFallbackOverview(): KnowledgeOverviewResponse {
-    const systems = SAMPLE_KNOWLEDGE_OVERVIEW.systems.map((sys) => {
+    const baseSystems = SAMPLE_KNOWLEDGE_OVERVIEW.systems.map((sys) => {
       const downloaded = this.fallbackDownloadedVersions.get(sys.systemId) ?? null;
       const updateAvailable = downloaded !== null && downloaded !== sys.latestVersion;
+      const distribution =
+        this.fallbackDistributions.get(sys.systemId) ??
+        (sys.sharePointUrl
+          ? { type: 'sharepoint-link', baseLocation: sys.sharePointUrl, browseUrl: sys.sharePointUrl }
+          : null);
       return {
         ...sys,
         userDownloadedVersion: downloaded,
         updateAvailable,
+        distribution,
       };
     });
+    const extraSystems = [...this.fallbackRuntimeSystems.values()].filter(
+      (extra) => !baseSystems.some((b) => b.systemId === extra.systemId),
+    );
+    const systems = [...baseSystems, ...extraSystems];
     const outdatedCount = systems.filter((s) => s.updateAvailable).length;
     return {
       ...SAMPLE_KNOWLEDGE_OVERVIEW,
       systems,
       workspaces: SAMPLE_KNOWLEDGE_OVERVIEW.workspaces.map((ws) => ({
         ...ws,
-        outdatedSystemCount: ws.systemIds.filter((id) => systems.some((s) => s.systemId === id && s.updateAvailable)).length,
+        outdatedSystemCount: ws.systemIds.filter((id) => systems.some((s) => s.systemId === id && s.updateAvailable))
+          .length,
       })),
       outdatedSystemsForUser: outdatedCount,
     };

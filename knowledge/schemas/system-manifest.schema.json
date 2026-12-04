@@ -39,6 +39,28 @@
     "generatedAt": { "type": "string", "format": "date-time" },
     "freshnessSlaDays": { "type": "integer", "minimum": 1, "maximum": 365 },
     "sharePointUrl": { "type": "string", "maxLength": 500 },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "baseLocation"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["shared-folder", "github-release", "confluence-attachment", "sharepoint-link", "http-index"]
+        },
+        "baseLocation": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "assetName": { "type": "string", "maxLength": 200 },
+        "pointerAsset": { "type": "string", "maxLength": 200 },
+        "pageId": { "type": "string", "maxLength": 80 },
+        "channel": { "type": "string", "maxLength": 80 },
+        "browseUrl": { "type": "string", "maxLength": 500 },
+        "authProfileRef": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9._-]+$",
+          "maxLength": 80
+        }
+      }
+    },
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "screenshots": {
       "type": "array",

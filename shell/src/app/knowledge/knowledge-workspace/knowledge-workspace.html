@@ -115,9 +115,149 @@
   <div class="knowledge-workspace__toolbar">
     <div class="knowledge-workspace__inline">
       <span hlmBadge variant="secondary">{{ vm.systems().length }} systems</span>
-      <span hlmBadge variant="outline">{{ vm.selectedBundleCount() }} selected for Claude bundle</span>
+      <span hlmBadge variant="outline">{{ vm.selectedBundleCount() }} selected for bundle</span>
     </div>
     <div class="knowledge-workspace__actions">
+      <button
+        hlmBtn
+        size="sm"
+        type="button"
+        [disabled]="vm.selectedBundleCount() === 0 || vm.busy()"
+        (click)="vm.launchSelectedAssistant()"
+      >
+        <ng-icon hlmIcon name="lucideTerminal" />
+        Launch {{ vm.assistantName() }}
+      </button>
+
+      <button
+        hlmBtn
+        size="sm"
+        variant="outline"
+        type="button"
+        [disabled]="vm.busy()"
+        (click)="vm.checkAllUpstream()"
+      >
+        <ng-icon hlmIcon name="lucideRefreshCw" />
+        Check upstream
+      </button>
+
+      <hlm-dialog #sourceDialog="hlmDialog">
+        <button hlmBtn size="sm" variant="outline" hlmDialogTrigger (click)="vm.prepareNewRuntimeSource()">
+          <ng-icon hlmIcon name="lucideLink2" />
+          Add KB source
+        </button>
+        <hlm-dialog-content *hlmDialogPortal>
+          <hlm-dialog-header>
+            <h2 hlmDialogTitle>Add or configure Knowledge Base source</h2>
+            <p hlmDialogDescription>
+              Register a new Knowledge Base module at runtime or update a system's distribution source (GitHub Release,
+              Confluence attachment, shared folder, SharePoint link, or HTTP index).
+            </p>
+          </hlm-dialog-header>
+          <form class="knowledge-workspace__stack">
+            <hlm-field>
+              <label hlmFieldLabel for="kb-src-id">System ID (kebab-case)</label>
+              <input hlmInput id="kb-src-id" placeholder="e.g. billing-core" [formField]="vm.runtimeSourceForm.systemId" />
+              @for (err of vm.runtimeSourceForm.systemId().errors(); track err.kind) {
+                <hlm-field-error>{{ err.message }}</hlm-field-error>
+              }
+            </hlm-field>
+            <hlm-field>
+              <label hlmFieldLabel for="kb-src-name">Display name</label>
+              <input hlmInput id="kb-src-name" placeholder="e.g. Billing Core" [formField]="vm.runtimeSourceForm.name" />
+              @for (err of vm.runtimeSourceForm.name().errors(); track err.kind) {
+                <hlm-field-error>{{ err.message }}</hlm-field-error>
+              }
+            </hlm-field>
+            <div class="knowledge-workspace__grid">
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-owner">Owner</label>
+                <input hlmInput id="kb-src-owner" placeholder="Owning team" [formField]="vm.runtimeSourceForm.owner" />
+              </hlm-field>
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-domain">Domain</label>
+                <input hlmInput id="kb-src-domain" placeholder="Platform / Finance" [formField]="vm.runtimeSourceForm.domain" />
+              </hlm-field>
+            </div>
+            <hlm-field>
+              <label hlmFieldLabel for="kb-src-type">Distribution provider</label>
+              <hlm-select
+                [value]="vm.runtimeSourceForm.distributionType().value()"
+                (valueChange)="vm.setDistributionType($event)"
+              >
+                <hlm-select-trigger buttonId="kb-src-type" width="full">
+                  <hlm-select-value placeholder="Choose distribution provider" />
+                </hlm-select-trigger>
+                <hlm-select-content *hlmSelectPortal>
+                  @for (opt of vm.distributionOptions; track opt.value) {
+                    <hlm-select-item [value]="opt.value">{{ opt.label }}</hlm-select-item>
+                  }
+                </hlm-select-content>
+              </hlm-select>
+            </hlm-field>
+            <hlm-field>
+              <label hlmFieldLabel for="kb-src-location">Base location</label>
+              <input
+                hlmInput
+                id="kb-src-location"
+                placeholder="GitHub repo URL, Confluence page URL, folder path, or HTTP URL"
+                [formField]="vm.runtimeSourceForm.baseLocation"
+              />
+              @for (err of vm.runtimeSourceForm.baseLocation().errors(); track err.kind) {
+                <hlm-field-error>{{ err.message }}</hlm-field-error>
+              }
+            </hlm-field>
+            <div class="knowledge-workspace__grid">
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-asset">Asset filename (optional)</label>
+                <input
+                  hlmInput
+                  id="kb-src-asset"
+                  placeholder="e.g. dojo-knowledge-workspace.zip"
+                  [formField]="vm.runtimeSourceForm.assetName"
+                />
+              </hlm-field>
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-pointer">Pointer JSON (optional)</label>
+                <input
+                  hlmInput
+                  id="kb-src-pointer"
+                  placeholder="e.g. dojo-latest.json"
+                  [formField]="vm.runtimeSourceForm.pointerAsset"
+                />
+              </hlm-field>
+            </div>
+            <div class="knowledge-workspace__grid">
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-page">Confluence page ID (optional)</label>
+                <input hlmInput id="kb-src-page" placeholder="e.g. 12345678" [formField]="vm.runtimeSourceForm.pageId" />
+              </hlm-field>
+              <hlm-field>
+                <label hlmFieldLabel for="kb-src-auth">Auth profile ref (optional)</label>
+                <input
+                  hlmInput
+                  id="kb-src-auth"
+                  placeholder="e.g. github-private (token in host env)"
+                  [formField]="vm.runtimeSourceForm.authProfileRef"
+                />
+              </hlm-field>
+            </div>
+          </form>
+          <hlm-dialog-footer>
+            <button hlmBtn size="sm" variant="outline" type="button" (click)="sourceDialog.close()">Cancel</button>
+            <button
+              hlmBtn
+              size="sm"
+              type="button"
+              [disabled]="vm.busy()"
+              (click)="vm.submitRuntimeSource(sourceDialog.close.bind(sourceDialog))"
+            >
+              Save source
+            </button>
+          </hlm-dialog-footer>
+        </hlm-dialog-content>
+      </hlm-dialog>
+
       <hlm-dialog #freshnessDialog="hlmDialog">
         <button hlmBtn size="sm" variant="outline" hlmDialogTrigger>
           <ng-icon hlmIcon name="lucideFileCheck" />
@@ -434,11 +574,64 @@
                 </div>
                 <div class="knowledge-workspace__inline">
                   <span hlmBadge variant="default">v{{ detail.current.version }}</span>
+                  @if (detail.current.distribution; as dist) {
+                    <span hlmBadge variant="outline">{{ vm.distributionLabel(dist.type) }}</span>
+                  }
                   @if (detail.updateAvailable) {
                     <span hlmBadge variant="warning">Newer than your copy (v{{ detail.userDownloadedVersion }})</span>
                   }
                 </div>
               </div>
+              @if (detail.current.distribution; as dist) {
+                <div class="knowledge-workspace__row">
+                  <div class="knowledge-workspace__inline">
+                    <span hlmMuted>Source:</span>
+                    <code hlmCode>{{ dist.baseLocation }}</code>
+                    @if (vm.selectedUpstreamProbe(); as probe) {
+                      <span
+                        hlmBadge
+                        [variant]="probe.status === 'update-available' ? 'warning' : probe.status === 'up-to-date' ? 'success' : 'secondary'"
+                      >
+                        {{ probe.status }}
+                      </span>
+                    }
+                  </div>
+                  <div class="knowledge-workspace__actions">
+                    <button
+                      hlmBtn
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      [disabled]="vm.busy()"
+                      (click)="vm.checkSystemUpstream(detail.current.systemId)"
+                    >
+                      <ng-icon hlmIcon name="lucideRefreshCw" />
+                      Check upstream
+                    </button>
+                    @if (dist.type !== 'sharepoint-link') {
+                      <button
+                        hlmBtn
+                        size="sm"
+                        type="button"
+                        [disabled]="vm.busy()"
+                        (click)="vm.pullSystemUpstream(detail.current.systemId)"
+                      >
+                        <ng-icon hlmIcon name="lucideCloudDownload" />
+                        Pull latest
+                      </button>
+                    }
+                    <button
+                      hlmBtn
+                      size="sm"
+                      variant="ghost"
+                      type="button"
+                      (click)="vm.prepareEditSystemSource(detail.current); sourceDialog.open()"
+                    >
+                      Configure source
+                    </button>
+                  </div>
+                </div>
+              }
             </hlm-card-header>
             <div hlmCardContent class="knowledge-workspace__stack">
               <div class="knowledge-workspace__split">

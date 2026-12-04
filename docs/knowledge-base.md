@@ -60,11 +60,21 @@ All portable tooling lives under `knowledge/` with zero external runtime depende
 - **Publisher MCP (`knowledge/mcp/knowledge-publisher-mcp.mjs`):** Exposes `list_systems`, `get_published_kit`, `validate_kit`, `diff_kits`, `build_workspace`, and `submit_kit_draft`.
 - **Reader MCP (`knowledge/mcp/knowledge-reader-mcp.mjs`, optional):** Exposes `check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, and `submit_intent_draft` for local Claude Desktop or Claude Code sessions.
 
-## Download-and-link distribution and freshness detection
+## Pluggable per-system distribution, runtime registration, and freshness detection
 
-The MVP uses a **download-and-link** model: Dojo hosts versioned downloads and stores optional SharePoint/Teams folder links per system and workspace without requiring Microsoft Graph write permissions. Update detection works through three complementary checks:
+Each system in the Knowledge Base declares its own `distribution` source (`type`, `baseLocation`, optional `assetName`, `pointerAsset`, `pageId`, `browseUrl`, and server-side `authProfileRef`) in `manifest.json` or via runtime registration (`POST /api/modules/knowledge/sources`, persisted to `Host__Knowledge__RegistryPath` so runtime-added KB modules survive restarts):
 
-1. **Per-user download ledger:** Whenever a user downloads a single system or multi-system ZIP from the Knowledge Base UI, the backend records `{ userSubject, systemId, version, sha256, downloadedAt }`. When a newer version passes the Gate, the UI surfaces an **Updated context available** banner, highlights outdated systems with a semantic warning badge, shows the structured capability/gap diff, and pushes a notification via `DOJO_EVENT_BUS`.
+- **`github-release`:** Queries GitHub Releases (`/repos/{owner}/{repo}/releases/latest`), reads the lightweight `<systemId>-latest.json` pointer (or `.sha256` sidecar) emitted by the producer skills and `knowledge/scripts/build-dojo-kit.mjs`, and downloads assets via GitHub's API asset endpoint (stripping `Authorization` on signed `302` redirects). Works anonymously for public repos and supports **private repos** via server/environment PAT (`Host__Knowledge__AuthProfiles__<ref>__Token`, `DOJO_GITHUB_TOKEN`, or `GITHUB_TOKEN`) without ever exposing secrets to manifests or the browser.
+- **`confluence-attachment`:** Queries Confluence REST API (`/api/v2/pages/{pageId}/attachments`) using server-side Basic or Bearer auth (`authProfileRef` or `DOJO_CONFLUENCE_TOKEN` / `CONFLUENCE_TOKEN`), inspects `<systemId>-latest.json` or attachment versions, and downloads the ZIP attachment.
+- **`shared-folder`:** Scans a local, UNC, or OneDrive/SharePoint-synced folder for `<systemId>-latest.json` or versioned `manifest.json` directories and imports packages completely offline.
+- **`sharepoint-link`:** Preserves zero-Graph download-and-link distribution using a browser link (`browseUrl`).
+- **`http-index`:** Fetches `<baseLocation>/<systemId>-latest.json` and downloads the referenced ZIP over HTTP/HTTPS with optional `authProfileRef` Bearer auth.
+
+When **Pull latest** runs (`POST /api/modules/knowledge/systems/{id}/pull-upstream`), `Dojo.Host` verifies the SHA-256 digest, extracts with zip-slip protection into `Host__Knowledge__CachePath`, loads the updated version live, and publishes an SSE notification. Users can also click **Launch `<Assistant>`** in the toolbar to sync the selected systems locally and start their configured AI assistant (for example Claude Code, Claude Desktop, VS Code, Cursor, or a custom CLI configured in `/settings`) directly inside the synced workspace folder.
+
+Local workspace freshness checks continue to work through three complementary layers:
+
+1. **Per-user download ledger & upstream probes:** Whenever a user downloads a bundle or clicks **Check upstream**, the backend compares local versions and SHA-256 hashes against both the host catalog and each system's upstream distribution provider, surfacing an **Updated context available** banner, capability/gap diffs, and `DOJO_EVENT_BUS` notifications.
 2. **Local manifest check in UI:** Users can open **Check local folder** in the Knowledge Base UI and paste (or load) their local `workspace-manifest.json` to compare every bundled system against the latest approved versions.
 3. **Reader MCP check inside Claude:** Calling `check_workspace_freshness` from Claude Desktop or Claude Code checks the local `workspace-manifest.json` against `POST /api/modules/knowledge/freshness` before answering questions or drafting an intent.
 

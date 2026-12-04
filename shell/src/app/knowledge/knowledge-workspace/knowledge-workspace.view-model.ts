@@ -8,21 +8,28 @@ import {
   DOJO_NAV,
   DOJO_STATUS_MESSAGES,
 } from '@satish-krishna/dojo-shell-contract';
+import { DesktopSettingsOperations } from '../../operations/desktop-settings.operations';
 import { KnowledgeOperations } from '../../operations/knowledge.operations';
 import {
+  DISTRIBUTION_TYPE_OPTIONS,
   type AddSystemFormModel,
   type DraftIntentFormModel,
   type FreshnessManifestFormModel,
   type KnowledgeDiffResponse,
+  type KnowledgeDistributionType,
   type KnowledgeFreshnessResponse,
   type KnowledgeOverviewResponse,
   type KnowledgeScreenshot,
   type KnowledgeSearchResponse,
   type KnowledgeSystemDetailResponse,
   type KnowledgeSystemSummary,
+  type KnowledgeSystemVersion,
+  type KnowledgeUpstreamProbe,
+  type RuntimeSourceFormModel,
   addSystemSchema,
   draftIntentSchema,
   freshnessManifestSchema,
+  runtimeSourceSchema,
 } from '../knowledge.models';
 import { SAMPLE_OUTDATED_MANIFEST_JSON } from '../knowledge.sample-fallback';
 
@@ -33,6 +40,7 @@ import { SAMPLE_OUTDATED_MANIFEST_JSON } from '../knowledge.sample-fallback';
 @Injectable()
 export class KnowledgeWorkspaceViewModel {
   private readonly ops = inject(KnowledgeOperations);
+  private readonly settingsOps = inject(DesktopSettingsOperations);
   private readonly brand = inject(DOJO_BRAND);
   private readonly nav = inject(DOJO_NAV);
   private readonly bus = inject(DOJO_EVENT_BUS);
@@ -77,6 +85,31 @@ export class KnowledgeWorkspaceViewModel {
   });
   readonly freshnessForm = form(this.freshnessModel, (path) => validateStandardSchema(path, freshnessManifestSchema));
 
+  private readonly runtimeSourceModel = signal<RuntimeSourceFormModel>({
+    systemId: '',
+    name: '',
+    owner: '',
+    domain: 'Platform',
+    summary: '',
+    distributionType: 'github-release',
+    baseLocation: '',
+    assetName: '',
+    pointerAsset: '',
+    pageId: '',
+    authProfileRef: '',
+  });
+  readonly runtimeSourceForm = form(this.runtimeSourceModel, (path) =>
+    validateStandardSchema(path, runtimeSourceSchema),
+  );
+
+  readonly distributionOptions = DISTRIBUTION_TYPE_OPTIONS;
+  readonly assistantName = signal('Claude Code');
+  readonly upstreamProbes = signal<Readonly<Record<string, KnowledgeUpstreamProbe>>>({});
+  readonly selectedUpstreamProbe = computed(() => {
+    const id = this.selectedSystemId();
+    return id ? (this.upstreamProbes()[id] ?? null) : null;
+  });
+
   readonly systems = computed(() => this.overview()?.systems ?? []);
   readonly workspaces = computed(() => this.overview()?.workspaces ?? []);
   readonly articles = computed(() => this.overview()?.articles ?? []);
@@ -101,6 +134,14 @@ export class KnowledgeWorkspaceViewModel {
         disabled: computed(() => this.selectedBundleCount() === 0 || this.busy()),
         execute: () => {
           void this.downloadSelectedBundle();
+        },
+      },
+      {
+        id: 'check-upstream',
+        label: 'Check upstream',
+        disabled: this.busy,
+        execute: () => {
+          void this.checkAllUpstream();
         },
       },
       {
@@ -129,7 +170,19 @@ export class KnowledgeWorkspaceViewModel {
       this.destroyRef,
     );
 
+    void this.loadAssistantSettings();
     void this.refresh();
+  }
+
+  private async loadAssistantSettings(): Promise<void> {
+    try {
+      const snap = await this.settingsOps.load();
+      if (snap.effectiveAssistantName) {
+        this.assistantName.set(snap.effectiveAssistantName);
+      }
+    } catch {
+      // Keep default label if settings cannot be loaded.
+    }
   }
 
   async refresh(): Promise<void> {
@@ -296,6 +349,163 @@ export class KnowledgeWorkspaceViewModel {
         this.busy.set(false);
       }
     });
+  }
+
+  distributionLabel(type: string | null | undefined): string {
+    const found = DISTRIBUTION_TYPE_OPTIONS.find((opt) => opt.value === type);
+    return found?.label ?? type ?? 'Not configured';
+  }
+
+  setDistributionType(value: string | null | undefined): void {
+    if (!value) return;
+    this.runtimeSourceModel.update((cur) => ({ ...cur, distributionType: value as KnowledgeDistributionType }));
+  }
+
+  prepareNewRuntimeSource(): void {
+    this.runtimeSourceModel.set({
+      systemId: '',
+      name: '',
+      owner: '',
+      domain: 'Platform',
+      summary: '',
+      distributionType: 'github-release',
+      baseLocation: '',
+      assetName: '',
+      pointerAsset: '',
+      pageId: '',
+      authProfileRef: '',
+    });
+  }
+
+  prepareEditSystemSource(sys: KnowledgeSystemVersion): void {
+    const dist = sys.distribution;
+    this.runtimeSourceModel.set({
+      systemId: sys.systemId,
+      name: sys.name,
+      owner: sys.owner,
+      domain: sys.domain,
+      summary: sys.summary,
+      distributionType: dist?.type ?? 'github-release',
+      baseLocation: dist?.baseLocation ?? sys.sharePointUrl ?? '',
+      assetName: dist?.assetName ?? `${sys.systemId}-knowledge-workspace.zip`,
+      pointerAsset: dist?.pointerAsset ?? `${sys.systemId}-latest.json`,
+      pageId: dist?.pageId ?? '',
+      authProfileRef: dist?.authProfileRef ?? '',
+    });
+  }
+
+  async submitRuntimeSource(closeDialog: () => void): Promise<void> {
+    await submit(this.runtimeSourceForm, async () => {
+      const m = this.runtimeSourceModel();
+      this.busy.set(true);
+      try {
+        const distribution = {
+          type: m.distributionType,
+          baseLocation: m.baseLocation.trim(),
+          assetName: m.assetName.trim() || null,
+          pointerAsset: m.pointerAsset.trim() || null,
+          pageId: m.pageId.trim() || null,
+          authProfileRef: m.authProfileRef.trim() || null,
+        };
+        const exists = this.systems().some((s) => s.systemId === m.systemId.trim());
+        if (exists) {
+          await this.ops.updateDistribution(m.systemId.trim(), distribution);
+          this.statusMessage.set(
+            `Updated distribution source for ${m.name} (${this.distributionLabel(distribution.type)}).`,
+          );
+        } else {
+          await this.ops.registerSource({
+            systemId: m.systemId.trim(),
+            name: m.name.trim(),
+            owner: m.owner.trim(),
+            domain: m.domain.trim(),
+            summary: m.summary.trim(),
+            distribution,
+          });
+          this.statusMessage.set(
+            `Added runtime Knowledge Base module "${m.name.trim()}" (${this.distributionLabel(distribution.type)}). Click Pull latest to fetch its package.`,
+          );
+        }
+        await this.refresh();
+        await this.selectSystem(m.systemId.trim());
+        closeDialog();
+      } catch (err) {
+        this.statusMessage.set(`Could not save Knowledge Base source: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        this.busy.set(false);
+      }
+    });
+  }
+
+  async checkAllUpstream(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const probes = await this.ops.checkUpstream();
+      const map: Record<string, KnowledgeUpstreamProbe> = {};
+      for (const p of probes) map[p.systemId] = p;
+      this.upstreamProbes.set(map);
+      const updates = probes.filter((p) => p.status === 'update-available').length;
+      this.statusMessage.set(
+        updates > 0
+          ? `Upstream check complete: ${updates} system${updates === 1 ? '' : 's'} have a newer package ready to pull.`
+          : `Checked ${probes.length} configured source${probes.length === 1 ? '' : 's'}: all reachable systems are current.`,
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async checkSystemUpstream(systemId: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      const probes = await this.ops.checkUpstream(systemId);
+      if (probes.length > 0) {
+        const probe = probes[0];
+        this.upstreamProbes.update((cur) => ({ ...cur, [systemId]: probe }));
+        this.statusMessage.set(probe.detail);
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async pullSystemUpstream(systemId: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      const res = await this.ops.pullUpstream(systemId);
+      this.statusMessage.set(res.detail);
+      await this.refresh();
+      await this.selectSystem(systemId);
+    } catch (err) {
+      this.statusMessage.set(`Upstream pull failed: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async launchSelectedAssistant(): Promise<void> {
+    const selected = this.bundleSystemIds();
+    if (selected.length === 0) return;
+    this.busy.set(true);
+    try {
+      const name = selected.length === 1 ? `${selected[0]}-workspace` : 'multi-system-knowledge-workspace';
+      const result = await this.ops.launchAssistant(
+        name,
+        selected,
+        this.articles().map((a) => a.articleId),
+      );
+      this.statusMessage.set(
+        result.launchedDirectly
+          ? `Launched ${result.assistantName} in ${result.targetDir} using "${result.command}".`
+          : `Downloaded ${result.targetDir}. Unzip it and launch ${result.assistantName} with: ${result.command}`,
+      );
+    } catch (err) {
+      this.statusMessage.set(
+        `Could not launch ${this.assistantName()}: ${err instanceof Error ? err.message : String(err)} (configure the launch command in Settings).`,
+      );
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   private async runDownload(

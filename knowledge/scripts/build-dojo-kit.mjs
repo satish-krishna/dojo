@@ -96,8 +96,23 @@ createZip(workspaceDir, zipPath);
 const sha256 = createHash('sha256').update(readFileSync(zipPath)).digest('hex');
 writeFileSync(`${zipPath}.sha256`, `${sha256}  dojo-knowledge-workspace.zip\n`, 'utf8');
 
+const pointerPath = join(outRoot, 'dojo-latest.json');
+const pointerPayload = {
+  schemaVersion: 1,
+  systemId: validation.manifest.systemId,
+  name: validation.manifest.name,
+  version: validation.manifest.version,
+  sha256,
+  kitSha256: validation.sha256,
+  assetFile: 'dojo-knowledge-workspace.zip',
+  generatedAt: built.manifest.generatedAt,
+  summary: validation.manifest.summary,
+};
+writeFileSync(pointerPath, `${JSON.stringify(pointerPayload, null, 2)}\n`, 'utf8');
+
 const sizeKb = (statSync(zipPath).size / 1024).toFixed(1);
 console.log(`Validated Dojo kit:  v${validation.manifest.version} (sha256=${validation.sha256}, ~${validation.estimatedTokens} tokens)`);
 console.log(`Workspace folder:    ${built.outDir}`);
 console.log(`Release archive:     ${zipPath} (${sizeKb} kB)`);
+console.log(`Pointer metadata:    ${pointerPath}`);
 console.log(`Archive SHA-256:     ${sha256}`);

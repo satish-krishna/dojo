@@ -12,13 +12,14 @@ Use this skill inside any application repository to build a standardized Knowled
 - `systemId`: kebab-case identifier (for example `billing-core` or `claims-portal`).
 - `version`: semantic version for this snapshot (for example `1.0.0`, or bump minor/patch relative to `get_published_kit(systemId)` from the Publisher MCP).
 - `owner`: owning team or lead name.
-- `sharePointUrl` (optional): SharePoint or Teams folder link where the approved package will be shared.
+- `distribution` (optional): distribution provider metadata (`type`: `github-release` | `confluence-attachment` | `shared-folder` | `sharepoint-link` | `http-index`, `baseLocation`, optional `assetName`, `pointerAsset`, `pageId`, `browseUrl`, and `authProfileRef` — never raw tokens).
+- `sharePointUrl` (optional): SharePoint or Teams folder link (shorthand for `sharepoint-link` distribution).
 - `appUrl` (optional): local or staging UI URL to capture clean, redacted UI screenshots.
 
 ## Extraction procedure
 
 1. **Discover capabilities from source of truth.** Read API routes, OpenAPI/AsyncAPI specs, domain models, validation rules, feature flags, workflow state machines, integration adapters, ADRs, and READMEs. Focus on externally observable business behavior rather than internal classes.
-2. **Write `manifest.json`.** Populate `schemaVersion: 1`, `systemId`, `name`, `version`, `owner`, `domain`, `summary`, `tags`, `sourceCommit` (from `git rev-parse --short HEAD`), `generatedAt` (UTC ISO-8601), `freshnessSlaDays` (default `30`), optional `sharePointUrl`, and `screenshots`.
+2. **Write `manifest.json`.** Populate `schemaVersion: 1`, `systemId`, `name`, `version`, `owner`, `domain`, `summary`, `tags`, `sourceCommit` (from `git rev-parse --short HEAD`), `generatedAt` (UTC ISO-8601), `freshnessSlaDays` (default `30`), optional `distribution` (and/or `sharePointUrl`), and `screenshots`.
 3. **Write `capabilities.json`.** Follow `knowledge/schemas/capabilities.schema.json` strictly. For every real capability include `id` (`cap.<systemId>.<slug>`), `name`, `domain`, `status` (`supported`, `beta`, `partial`, `deprecated`), `summary`, `actors`, `rules`, `limits`, `relatedSystems`, `sharedConcepts`, and `screenshotIds`. Also record explicit `knownGaps` (`gap.<systemId>.<slug>`), `integrations` (with `targetSystemId`, `direction`, `mechanism`, `sharedIdentifiers`, `summary`), and `concepts` (glossary terms with `name`, `identifier`, `definition`).
 4. **Write plain-English Markdown files:**
    - `overview.md`: purpose, primary users, explicit in-scope responsibilities, and explicit out-of-scope boundaries.
@@ -30,7 +31,7 @@ Use this skill inside any application repository to build a standardized Knowled
    - `changelog.md`: human-readable release notes for this version (use the `knowledge-diff` skill when updating an existing system).
 5. **Capture UI screenshots (when the target system has a UI).** If `appUrl` is available or Playwright/browser tooling is configured, capture key screens at `1280x800` into `screenshots/<screen-slug>.png` (or `.webp`/`.svg` wireframe when running against fixtures). Mask or replace any real customer data, emails, tokens, or account numbers before saving. Register every captured file in `manifest.json` under `screenshots` with `id`, `file`, `title`, `caption`, and linked `capabilityIds`.
 6. **Sanitize and validate.** Run the `knowledge-sanitize` skill, then call `validate_kit(localDir)` via `dojo-knowledge-publisher` MCP (or `node knowledge/mcp/kit-engine.mjs validate <dir>`) until zero errors remain.
-7. **Submit draft to the Gate.** Call `submit_kit_draft(systemId, localDir)` via `dojo-knowledge-publisher` MCP so automated checks run and a named system owner approves publication.
+7. **Emit `<systemId>-latest.json` pointer and publish.** When packaging for a distribution channel (GitHub Release, Confluence attachment, shared folder, or HTTP index), emit the companion `<systemId>-latest.json` pointer file (`schemaVersion`, `systemId`, `version`, `sha256`, `assetFile`, `generatedAt`, `summary`) alongside the ZIP archive so Dojo can detect updates without downloading the full ZIP. Submit drafts through `submit_kit_draft(systemId, localDir)` via `dojo-knowledge-publisher` MCP when publishing through Dojo's Gate.
 
 ## Hard rules
 

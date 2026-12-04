@@ -39,6 +39,46 @@ public sealed record KnowledgeConcept(
     string? Identifier,
     string Definition);
 
+public sealed record KnowledgeDistributionConfig(
+    string Type,
+    string BaseLocation,
+    string? AssetName = null,
+    string? PointerAsset = null,
+    string? PageId = null,
+    string? Channel = null,
+    string? BrowseUrl = null,
+    string? AuthProfileRef = null);
+
+public sealed record KnowledgeUpstreamProbe(
+    string SystemId,
+    string ProviderType,
+    string Status,
+    string? LocalVersion,
+    string? UpstreamVersion,
+    string? UpstreamSha256,
+    string? PublishedAt,
+    string? DownloadUrl,
+    string? BrowseUrl,
+    string Detail);
+
+public sealed record KnowledgePullResult(
+    string SystemId,
+    string ProviderType,
+    bool Updated,
+    string Version,
+    string? Sha256,
+    string Detail);
+
+public sealed record KnowledgeRegisterSourceRequest(
+    string SystemId,
+    string Name,
+    string Owner,
+    string Domain,
+    string Summary,
+    KnowledgeDistributionConfig Distribution,
+    string? Version = null,
+    IReadOnlyList<string>? Tags = null);
+
 public sealed record KnowledgeSystemVersion(
     string SystemId,
     string Name,
@@ -58,7 +98,8 @@ public sealed record KnowledgeSystemVersion(
     IReadOnlyList<KnowledgeIntegration> Integrations,
     IReadOnlyList<KnowledgeConcept> Concepts,
     IReadOnlyDictionary<string, string> MarkdownFiles,
-    IReadOnlyDictionary<string, byte[]> BinaryAssets);
+    IReadOnlyDictionary<string, byte[]> BinaryAssets,
+    KnowledgeDistributionConfig? Distribution = null);
 
 public sealed record KnowledgeSystemSummary(
     string SystemId,
@@ -78,7 +119,8 @@ public sealed record KnowledgeSystemSummary(
     int ScreenshotCount,
     string? UserDownloadedVersion,
     string? UserDownloadedAt,
-    bool UpdateAvailable);
+    bool UpdateAvailable,
+    KnowledgeDistributionConfig? Distribution = null);
 
 public sealed record KnowledgeArticle(
     string ArticleId,

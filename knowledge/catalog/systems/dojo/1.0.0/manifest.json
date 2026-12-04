@@ -11,6 +11,14 @@
   "generatedAt": "2026-12-04T00:00:00Z",
   "freshnessSlaDays": 30,
   "sharePointUrl": "https://github.com/satish-krishna/dojo/releases/latest/download/dojo-knowledge-workspace.zip",
+  "distribution": {
+    "type": "github-release",
+    "baseLocation": "https://github.com/satish-krishna/dojo",
+    "assetName": "dojo-knowledge-workspace.zip",
+    "pointerAsset": "dojo-latest.json",
+    "channel": "latest",
+    "browseUrl": "https://github.com/satish-krishna/dojo/releases/latest"
+  },
   "screenshots": [
     {
       "id": "shell-dojo-dark",

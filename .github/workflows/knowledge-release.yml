@@ -39,6 +39,7 @@ jobs:
           path: |
             knowledge/dist/dojo-knowledge-workspace.zip
             knowledge/dist/dojo-knowledge-workspace.zip.sha256
+            knowledge/dist/dojo-latest.json
           if-no-files-found: error
 
       - name: Attach Dojo Knowledge Base ZIP to GitHub Release
@@ -51,11 +52,13 @@ jobs:
             gh release upload "$TARGET_TAG" \
               knowledge/dist/dojo-knowledge-workspace.zip \
               knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
+              knowledge/dist/dojo-latest.json \
               --clobber
           else
             gh release create "$TARGET_TAG" \
               knowledge/dist/dojo-knowledge-workspace.zip \
               knowledge/dist/dojo-knowledge-workspace.zip.sha256 \
+              knowledge/dist/dojo-latest.json \
               --title "Dojo $TARGET_TAG" \
-              --notes "Includes the validated portable Dojo Platform Knowledge Base workspace (dojo-knowledge-workspace.zip) ready for Claude Desktop and Claude Code."
+              --notes "Includes the validated portable Dojo Platform Knowledge Base workspace (dojo-knowledge-workspace.zip) and dojo-latest.json pointer ready for Claude Desktop and Claude Code."
           fi

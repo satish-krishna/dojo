@@ -13,6 +13,8 @@ interface RawDesktopSettingsSnapshot {
   readonly sidecarMode: 'local-sidecar' | 'external-host';
   readonly effectiveWorkspaceRoot: string;
   readonly effectiveCatalogDir: string;
+  readonly effectiveAssistantName: string;
+  readonly effectiveAssistantCommand: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
 }
@@ -109,6 +111,8 @@ export class DesktopSettingsOperations {
       sidecarUrl: settings.sidecarUrl.trim().replace(/\/+$/, ''),
       knowledgeWorkspaceRoot: settings.knowledgeWorkspaceRoot.trim(),
       knowledgeCatalogDir: settings.knowledgeCatalogDir.trim(),
+      assistantName: (settings.assistantName ?? '').trim(),
+      assistantLaunchCommand: (settings.assistantLaunchCommand ?? '').trim(),
     };
   }
 
@@ -121,6 +125,8 @@ export class DesktopSettingsOperations {
         sidecarUrl: typeof parsed.sidecarUrl === 'string' ? parsed.sidecarUrl : '',
         knowledgeWorkspaceRoot: typeof parsed.knowledgeWorkspaceRoot === 'string' ? parsed.knowledgeWorkspaceRoot : '',
         knowledgeCatalogDir: typeof parsed.knowledgeCatalogDir === 'string' ? parsed.knowledgeCatalogDir : '',
+        assistantName: typeof parsed.assistantName === 'string' ? parsed.assistantName : '',
+        assistantLaunchCommand: typeof parsed.assistantLaunchCommand === 'string' ? parsed.assistantLaunchCommand : '',
       });
     } catch {
       return EMPTY_DESKTOP_SETTINGS;
@@ -154,6 +160,8 @@ export class DesktopSettingsOperations {
       sidecarMode: 'browser',
       effectiveWorkspaceRoot: settings.knowledgeWorkspaceRoot || 'Browser downloads folder',
       effectiveCatalogDir: settings.knowledgeCatalogDir || 'Managed by connected host',
+      effectiveAssistantName: settings.assistantName || 'Claude Code',
+      effectiveAssistantCommand: settings.assistantLaunchCommand || 'claude',
       settingsFilePath: 'Browser local storage',
       isPortable: false,
       isDesktop: false,

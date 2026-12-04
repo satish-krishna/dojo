@@ -33,12 +33,15 @@ describe('SettingsPage', () => {
     vm.settingsForm.sidecarUrl().value.set('https://console.internal.example/');
     vm.settingsForm.knowledgeWorkspaceRoot().value.set('/tmp/kb-workspaces');
     vm.settingsForm.knowledgeCatalogDir().value.set('/tmp/kb-catalog');
+    vm.applyAssistantPreset(vm.assistantPresets[3]);
     await vm.save();
     fixture.detectChanges();
 
     expect(vm.snapshot()?.settings.sidecarUrl).toBe('https://console.internal.example');
     expect(vm.snapshot()?.effectiveWorkspaceRoot).toBe('/tmp/kb-workspaces');
     expect(vm.snapshot()?.effectiveCatalogDir).toBe('/tmp/kb-catalog');
+    expect(vm.snapshot()?.effectiveAssistantName).toBe('Cursor');
+    expect(vm.snapshot()?.effectiveAssistantCommand).toBe('cursor "{folder}"');
     expect(vm.statusMessage()).toContain('Preferences saved');
 
     await vm.resetToDefaults();
@@ -51,11 +54,19 @@ describe('SettingsPage', () => {
       calls.push({ cmd, args });
       if (cmd === 'desktop_get_settings') {
         return {
-          settings: { sidecarUrl: '', knowledgeWorkspaceRoot: '', knowledgeCatalogDir: '' },
+          settings: {
+            sidecarUrl: '',
+            knowledgeWorkspaceRoot: '',
+            knowledgeCatalogDir: '',
+            assistantName: '',
+            assistantLaunchCommand: '',
+          },
           activeSidecarUrl: 'http://127.0.0.1:41234',
           sidecarMode: 'local-sidecar',
           effectiveWorkspaceRoot: '/portable/data/workspaces',
-          effectiveCatalogDir: '/portable/resources/knowledge/samples',
+          effectiveCatalogDir: '/portable/resources/knowledge/catalog',
+          effectiveAssistantName: 'Claude Code',
+          effectiveAssistantCommand: 'claude',
           settingsFilePath: '/portable/data/desktop-settings.json',
           isPortable: true,
         } as T;
@@ -67,6 +78,8 @@ describe('SettingsPage', () => {
           sidecarMode: 'external-host',
           effectiveWorkspaceRoot: '/shared/workspaces',
           effectiveCatalogDir: '/shared/catalog',
+          effectiveAssistantName: 'Claude Code',
+          effectiveAssistantCommand: 'claude',
           settingsFilePath: '/portable/data/desktop-settings.json',
           isPortable: true,
         } as T;
