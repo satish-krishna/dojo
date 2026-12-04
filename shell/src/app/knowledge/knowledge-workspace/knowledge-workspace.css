@@ -1,11 +1,11 @@
 @reference "../../../styles.css";
 
 .knowledge-workspace {
-  @apply grid gap-6;
+  @apply grid gap-3;
 }
 
-.knowledge-workspace__toolbar {
-  @apply flex flex-wrap items-center justify-between gap-3;
+.knowledge-workspace__strip {
+  @apply flex flex-wrap items-center justify-between gap-2;
 }
 
 .knowledge-workspace__row {
@@ -16,12 +16,8 @@
   @apply flex flex-wrap items-center gap-2;
 }
 
-.knowledge-workspace__actions {
-  @apply flex flex-wrap items-center gap-2;
-}
-
 .knowledge-workspace__stack {
-  @apply grid gap-4;
+  @apply grid gap-3;
 }
 
 .knowledge-workspace__stack-tight {
@@ -29,31 +25,27 @@
 }
 
 .knowledge-workspace__split {
-  @apply grid grid-cols-1 gap-4 lg:grid-cols-2;
+  @apply grid grid-cols-1 gap-3 lg:grid-cols-2;
 }
 
 .knowledge-workspace__grid {
-  @apply grid grid-cols-1 gap-4 md:grid-cols-2;
-}
-
-.knowledge-workspace__shots {
-  @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+  @apply grid grid-cols-1 gap-3 md:grid-cols-2;
 }
 
 .knowledge-workspace__shot-img {
   @apply h-auto w-full;
 }
 
-.knowledge-workspace__code-wrap {
-  @apply min-w-0 overflow-x-auto;
+.knowledge-workspace__docs-layout {
+  @apply grid grid-cols-1 items-start gap-3 lg:grid-cols-[14rem_minmax(0,1fr)];
 }
 
-.knowledge-workspace__docs-layout {
-  @apply grid grid-cols-1 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)];
+.knowledge-workspace__docs-layout--focus {
+  @apply grid grid-cols-1 items-start gap-3;
 }
 
 .knowledge-workspace__docs-nav {
-  @apply flex gap-1.5 overflow-x-auto lg:grid lg:overflow-visible;
+  @apply flex gap-1 overflow-x-auto lg:grid lg:overflow-visible;
 }
 
 .knowledge-workspace__docs-item {
@@ -62,4 +54,8 @@
 
 .knowledge-workspace__reader {
   @apply min-w-0;
+}
+
+.knowledge-workspace__sheet-actions {
+  @apply mx-4 grid flex-1 content-start gap-2 overflow-y-auto;
 }

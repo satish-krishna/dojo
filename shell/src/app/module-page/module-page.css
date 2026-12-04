@@ -4,6 +4,10 @@
   @apply grid content-start gap-6 p-6;
 }
 
+.module-page--workspace {
+  @apply gap-3 p-4;
+}
+
 .module-page__crumbs {
   @apply flex flex-wrap items-center gap-1;
 }

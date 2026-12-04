@@ -17,9 +17,12 @@ import {
   lucideImage,
   lucideLayers,
   lucideLink2,
+  lucideMaximize2,
+  lucideMinimize2,
   lucidePlus,
   lucideRefreshCw,
   lucideSearch,
+  lucideSlidersHorizontal,
   lucideSparkles,
   lucideTerminal,
 } from '@ng-icons/lucide';
@@ -48,20 +51,30 @@ import { HlmIcon } from '@spartan-ng/helm/icon';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
+import {
+  HlmSheet,
+  HlmSheetContent,
+  HlmSheetDescription,
+  HlmSheetFooter,
+  HlmSheetHeader,
+  HlmSheetPortal,
+  HlmSheetTitle,
+  HlmSheetTrigger,
+} from '@spartan-ng/helm/sheet';
 import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } from '@spartan-ng/helm/table';
 import { HlmTabs, HlmTabsContent, HlmTabsList, HlmTabsTrigger } from '@spartan-ng/helm/tabs';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmH3, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
 import { StatusTicker } from '../../shared/status-ticker';
+import { ModuleIcon } from '../../ui/module-icon/module-icon';
 import { MarkdownDoc } from '../markdown-doc/markdown-doc';
 import { MermaidDiagram } from '../mermaid-diagram/mermaid-diagram';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 
 /**
- * Multi-system Knowledge Base module UI: browse systems, in-app Markdown context docs & Mermaid
- * diagrams, capabilities, known gaps, captured UI screenshots, auto-synthesized cross-system
- * landscape, KB articles, distribution sources, freshness updates, configurable AI assistant
- * launch, and Claude-ready bundle downloads.
+ * Multi-system Knowledge Base module UI: compact single-strip workspace header, default in-app
+ * Markdown context docs & Mermaid diagrams reader with Focus view, systems & screenshots browser,
+ * interactive cross-system landscape, rendered KB articles, and Actions sheet.
  */
 @Component({
   selector: 'app-knowledge-workspace',
@@ -91,6 +104,14 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmInput,
     HlmSelectImports,
     HlmSeparator,
+    HlmSheet,
+    HlmSheetContent,
+    HlmSheetDescription,
+    HlmSheetFooter,
+    HlmSheetHeader,
+    HlmSheetPortal,
+    HlmSheetTitle,
+    HlmSheetTrigger,
     HlmTable,
     HlmTableContainer,
     HlmTBody,
@@ -107,6 +128,7 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmH3,
     HlmMuted,
     HlmSmall,
+    ModuleIcon,
     StatusTicker,
     MarkdownDoc,
     MermaidDiagram,
@@ -129,13 +151,19 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
       lucideImage,
       lucideLayers,
       lucideLink2,
+      lucideMaximize2,
+      lucideMinimize2,
       lucidePlus,
       lucideRefreshCw,
       lucideSearch,
+      lucideSlidersHorizontal,
       lucideSparkles,
       lucideTerminal,
     }),
   ],
+  host: {
+    '(document:keydown.escape)': 'vm.exitFocusMode()',
+  },
   templateUrl: './knowledge-workspace.html',
   styleUrl: './knowledge-workspace.css',
 })

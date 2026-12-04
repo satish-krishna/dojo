@@ -22,14 +22,45 @@ describe('KnowledgeWorkspace', () => {
     return { fixture, vm };
   }
 
-  it('renders multiple systems, update-available banner, capabilities, known gaps, and screenshots', async () => {
+  it('opens directly on Context Docs & Diagrams with compact header, rendered Markdown, and Mermaid SVG', async () => {
     const { fixture, vm } = await setup('engineering');
+    expect(vm.activeTab()).toBe('docs');
     expect(vm.systems().length).toBe(2);
     expect(vm.outdatedSystems().length).toBe(1);
-    expect(vm.selectedDetail()?.current.screenshots.length).toBe(2);
+    expect(vm.activeDocEntry()?.file).toBe('overview.md');
+    expect(vm.activeDocEntry()?.hasDiagram).toBe(true);
 
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('header.knowledge-workspace__strip')).not.toBeNull();
+    expect(root.querySelector('[data-markdown-doc]')).not.toBeNull();
+    expect(root.querySelector('[data-mermaid-diagram] svg')).not.toBeNull();
+    expect(root.textContent ?? '').toContain('Updated context available for download');
+  });
+
+  it('toggles Focus view to hide workspace chrome and doc rail and restores on exit', async () => {
+    const { fixture, vm } = await setup('engineering');
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(vm.focusMode()).toBe(false);
+    vm.toggleFocusMode();
+    fixture.detectChanges();
+    expect(vm.focusMode()).toBe(true);
+    expect(root.querySelector('header.knowledge-workspace__strip')).toBeNull();
+    expect(root.querySelector('nav[aria-label="System context documents"], [aria-label="System context documents"]')).toBeNull();
+
+    vm.exitFocusMode();
+    fixture.detectChanges();
+    expect(vm.focusMode()).toBe(false);
+    expect(root.querySelector('header.knowledge-workspace__strip')).not.toBeNull();
+  });
+
+  it('renders multiple systems, capabilities, known gaps, and screenshots in the Systems tab', async () => {
+    const { fixture, vm } = await setup('engineering');
+    vm.setActiveTab('systems');
+    fixture.detectChanges();
+
+    expect(vm.selectedDetail()?.current.screenshots.length).toBe(2);
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(text).toContain('Updated context available for download');
     expect(text).toContain('Sample Billing Core');
     expect(text).toContain('Sample Claims Portal');
     expect(text).toContain('Captured UI screenshots');
@@ -48,27 +79,12 @@ describe('KnowledgeWorkspace', () => {
     expect(vm.searchResult()?.totalHits).toBeGreaterThanOrEqual(2);
   });
 
-  it('checks local workspace-manifest.json freshness and flags outdated copies', async () => {
-    const { vm } = await setup('engineering');
+  it('checks local workspace-manifest.json freshness and switches systems via landscape node selection', async () => {
+    const { fixture, vm } = await setup('engineering');
     vm.loadSampleOutdatedManifest();
     await vm.checkLocalFreshness();
     expect(vm.freshnessResult()?.hasUpdates).toBe(true);
     expect(vm.freshnessResult()?.outdatedCount).toBe(1);
-  });
-
-  it('browses system Markdown context docs in-app and renders Mermaid diagrams as SVG', async () => {
-    const { fixture, vm } = await setup('engineering');
-
-    await vm.openSystemDocs('acme-billing', 'overview.md');
-    fixture.detectChanges();
-
-    expect(vm.activeTab()).toBe('docs');
-    expect(vm.activeDocEntry()?.file).toBe('overview.md');
-    expect(vm.activeDocEntry()?.hasDiagram).toBe(true);
-
-    const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('[data-markdown-doc]')).not.toBeNull();
-    expect(root.querySelector('[data-mermaid-diagram] svg')).not.toBeNull();
 
     vm.toggleRawMarkdown();
     fixture.detectChanges();
@@ -78,5 +94,6 @@ describe('KnowledgeWorkspace', () => {
     fixture.detectChanges();
     expect(vm.selectedSystemId()).toBe('acme-claims');
     expect(vm.activeTab()).toBe('docs');
+    expect(vm.showRawMarkdown()).toBe(false);
   });
 });
