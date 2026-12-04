@@ -90,5 +90,6 @@ jobs:
       - run: npm run test:schematics
       - run: npm run check:packages
       - run: npm run build
+      - run: npm run check:bundles
       - run: npm run check:boot
       - run: npm run check:interaction

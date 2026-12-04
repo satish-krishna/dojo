@@ -22,7 +22,7 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 ## Verification
 
-- Shell (`cd shell`): `npm run lint`, `npm test -- --watch=false`, `npm run check:brand`, `npm run check:responsive`, `npm run check:contrast`, `npm run check:wiring`, `npm run typecheck:harness`, `npm run test:harness`, `npm run test:schematics`, `npm run build`, `npm run check:boot`, `npm run check:interaction`.
+- Shell (`cd shell`): `npm run lint`, `npm test -- --watch=false`, `npm run check:brand`, `npm run check:responsive`, `npm run check:contrast`, `npm run check:wiring`, `npm run typecheck:harness`, `npm run test:harness`, `npm run test:schematics`, `npm run check:packages`, `npm run build`, `npm run check:bundles`, `npm run check:boot`, `npm run check:interaction`.
 - Host (`cd host`): `dotnet test Dojo.Host.slnx`.
 - Desktop (`cd desktop`): `npm run test:rust`, `npm run build`.
 - Knowledge Base kit tooling (repo root): `node --test knowledge/mcp/kit-engine.test.mjs`.

@@ -97,8 +97,10 @@ import {
   DOJO_BRAND,
   DOJO_CONTRACT_VERSION,
   DOJO_EVENT_BUS,
+  DOJO_EVENT_TOPICS,
   DOJO_GATED_SAVE,
   DOJO_NAV,
+  createDojoLogger,
   dojoModuleManifestSchema,
   isContractCompatible,
   type DojoModuleManifest,
@@ -114,7 +116,7 @@ export const manifest: DojoModuleManifest = dojoModuleManifestSchema.parse({
 
 export function smokeCheck(): boolean {
   void provideModuleHarness({ brand: 'support' });
-  void [DOJO_AUTH, DOJO_BRAND, DOJO_EVENT_BUS, DOJO_GATED_SAVE, DOJO_NAV, MODULE_HARNESS, inject];
+  void [DOJO_AUTH, DOJO_BRAND, DOJO_EVENT_BUS, DOJO_EVENT_TOPICS.logRecord, DOJO_GATED_SAVE, DOJO_NAV, createDojoLogger, MODULE_HARNESS, inject];
   return isContractCompatible(manifest.contractRange, DOJO_CONTRACT_VERSION);
 }
 `,

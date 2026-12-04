@@ -2,6 +2,7 @@ import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalE
 import { provideHttpClient, withFetch } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideSpartanHlm } from '@spartan-ng/helm/utils';
+import { provideActivityLogging } from './activity';
 import { routes } from './app.routes';
 import { BrandService } from './brand/brand.service';
 import { provideShellIcons } from './brand/shell-icons';
@@ -19,6 +20,7 @@ export const appConfig: ApplicationConfig = {
     // to the base href, so the base URL is empty.
     provideTransport(''),
     provideShellContract(),
+    provideActivityLogging(),
     // The brand is applied before the first render, so no screen ever shows the unbranded fallback for long.
     provideAppInitializer(() => inject(BrandService).load()),
   ],

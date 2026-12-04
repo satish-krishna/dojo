@@ -1,0 +1,57 @@
+@reference "../../styles.css";
+
+.activity-page {
+  @apply grid content-start gap-6 p-6;
+}
+
+.activity-page__crumbs {
+  @apply flex flex-wrap items-center gap-1;
+}
+
+.activity-page__crumb {
+  @apply flex items-center;
+}
+
+.activity-page__header {
+  @apply flex flex-wrap items-start justify-between gap-4;
+}
+
+.activity-page__heading {
+  @apply grid gap-1;
+}
+
+.activity-page__actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.activity-page__filters {
+  @apply grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4;
+}
+
+.activity-page__search-field {
+  @apply sm:col-span-2;
+}
+
+.activity-page__select {
+  @apply min-w-0;
+}
+
+.activity-page__sr-label {
+  @apply sr-only;
+}
+
+.activity-page__list {
+  @apply grid gap-3;
+}
+
+.activity-page__entry-meta {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.activity-page__entry-badges {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.activity-page__attributes {
+  @apply flex flex-wrap items-center gap-1;
+}

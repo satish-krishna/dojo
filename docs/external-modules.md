@@ -229,7 +229,7 @@ export interface DojoEventBusPort {
 }
 ```
 
-Standard namespaced topics (`<domain>.<entity>.<verb>`) include `gate.submission.created`, `gate.checks.updated`, `gate.decision.recorded`, `run.status.changed`, and `module.notification`. Events with a `notification` block surface automatically in the shell's notifications flyout (the visible face of the bus). The bus is strictly for reactive UI coordination and notifications; it never carries authoritative state or enforces security.
+Standard namespaced topics (`<domain>.<entity>.<verb>`) include `gate.submission.created`, `gate.checks.updated`, `gate.decision.recorded`, `run.status.changed`, `module.notification`, and `log.record`. Events with a `notification` block surface automatically in the shell's notifications flyout (the visible face of the bus). Events on `log.record` (or emitted via the `createDojoLogger(bus, moduleId)` helper exported by `@satish-krishna/dojo-shell-contract`) feed the shell's in-process OpenTelemetry `LoggerProvider` (`OtelActivityLoggerService`), which writes through an OTel `LogRecordExporter` into the abstracted in-session `ACTIVITY_LOG_STORE` (displayed at `/activity` as **User activity**) and supports additional OTel `LogRecordProcessor`s (such as a future OTLP sink) via `DOJO_OTEL_LOG_PROCESSORS`. The bus is strictly for reactive UI coordination, notifications, and session telemetry; it never carries authoritative state or enforces security.
 
 #### 5. Gated-save helper (`DOJO_GATED_SAVE`)
 
@@ -304,6 +304,7 @@ When an external module has a backend service:
 Consistent with Dojo's principle that admission is itself a gated workflow, an external module enters a deployment's `modules.json` only after passing:
 
 - **Federation & contract check**: valid `./manifest` and `./routes`, compatible `@satish-krishna/dojo-shell-contract` semver range, clean load and teardown.
+- **Lazy loading & bundle budgets**: every module route uses `loadComponent` or `loadChildren` (enforced for shell routes by `app.routes.spec.ts` and `npm run check:bundles`); lazy module chunks stay within `120 kB` raw warning / `150 kB` raw error per chunk, and component CSS stays within `2 kB` warning / `4 kB` error.
 - **White-labelling check**: passes ESLint (`seal`/`layout`/`shape`) and Stylelint (`declaration-strict-value`) with zero hardcoded colors, fonts, or product names; passes `npm run check:brand` (schema, assets, WCAG AA 4.5:1 text and 3:1 focus ring in both themes) against at least two brand bundles (such as `deployments/dojo` and `deployments/support-example`).
 - **Gated-save invariant**: every mutating UI flow goes through `DOJO_GATED_SAVE`; module backend rejects unapproved external effects and verifies `draftHash` on execution callbacks.
 - **Security & CSP**: no `eval`, no external font/script CDNs, no global CSS leakage, and no client-side approval spoofing.

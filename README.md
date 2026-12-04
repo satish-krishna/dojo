@@ -31,7 +31,7 @@ Dojo comes in two flavors that are the same system: an **engineering Dojo** that
 
 ## Screenshots
 
-The same compiled `shell/` bundle rendered under two deployment configurations—the default engineering brand (`shell/deployments/dojo/`, dark theme) and the sample customer support brand (`shell/deployments/support-example/`, light theme)—plus the topbar notifications flyout backed by `DOJO_EVENT_BUS`.
+The same compiled `shell/` bundle rendered under two deployment configurations—the default engineering brand (`shell/deployments/dojo/`, dark theme) and the sample customer support brand (`shell/deployments/support-example/`, light theme)—plus the topbar notifications flyout backed by `DOJO_EVENT_BUS` and the `/activity` User activity view backed by the in-process OpenTelemetry logger.
 
 ### Default brand — Dojo (Engineering flavor, dark theme)
 
@@ -45,6 +45,10 @@ The same compiled `shell/` bundle rendered under two deployment configurations�
 
 ![Gate module frame with the right-hand notifications flyout sheet open](docs/assets/shell-notifications-flyout.png)
 
+### User activity (`/activity`, in-process OpenTelemetry logger)
+
+![User activity route showing in-session OpenTelemetry log entries with severity and category filters](docs/assets/shell-user-activity.png)
+
 ## Stack
 
 - **Backend (`host/`):** `.NET 10` (Dojo host BFF, startup brand validator, YARP reverse proxy, SSE event relay, MVP Gate and audit API), with sign-in through Keycloak OIDC.
@@ -53,9 +57,9 @@ The same compiled `shell/` bundle rendered under two deployment configurations�
 
 ## Status
 
-- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`), the topbar notifications flyout, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
 - **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`) with Claude-ready ZIP bundling, freshness tracking, screenshot serving, and auto-synthesized cross-system landscapes.
-- **Built (`knowledge/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, and clearly marked fictional sample fixtures.
+- **Built (`knowledge/` & `desktop/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, clearly marked fictional sample fixtures, and the Tauri v2 desktop wrapper (`desktop/`) bundled with a self-contained `.NET 10` sidecar.
 - **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module, the headless runner service, and full Shokunin workflow integration.
 
 ## Conventions
