@@ -248,50 +248,88 @@ async function main() {
   mkdirSync(opts.outDir, { recursive: true });
 
   const xdgTmp = mkdtempSync(join(tmpdir(), 'dojo-smoke-xdg-'));
+  const runtimeDir = join(xdgTmp, 'runtime');
+  mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
   const children = [];
-  const spawnBg = (cmd, args, extra = {}) => {
-    const child = spawn(cmd, args, { stdio: 'ignore', ...extra });
+  const logs = { xvfb: '', openbox: '', app: '' };
+  const spawnBg = (cmd, args, extra = {}, logKey = null) => {
+    const child = spawn(cmd, args, { stdio: logKey ? ['ignore', 'pipe', 'pipe'] : 'ignore', ...extra });
+    if (logKey) {
+      child.stdout?.on('data', (chunk) => {
+        logs[logKey] += chunk.toString();
+      });
+      child.stderr?.on('data', (chunk) => {
+        logs[logKey] += chunk.toString();
+      });
+    }
     children.push(child);
     return child;
   };
 
   try {
-    spawnBg('Xvfb', [opts.display, '-screen', '0', '1440x940x24', '-ac', '+extension', 'GLX', '+render']);
-    await sleep(1000);
-    spawnBg('openbox', [], { env: { ...process.env, DISPLAY: opts.display } });
+    spawnBg('Xvfb', [opts.display, '-screen', '0', '1440x940x24', '-ac', '+extension', 'GLX', '+render'], {}, 'xvfb');
+    await sleep(1500);
+    spawnBg('openbox', [], { env: { ...process.env, DISPLAY: opts.display } }, 'openbox');
     await sleep(1000);
 
-    const app = spawnBg(binary, [], {
-      cwd: opts.portableDir,
-      env: {
-        ...process.env,
-        DISPLAY: opts.display,
-        XDG_DATA_HOME: join(xdgTmp, 'data'),
-        XDG_CONFIG_HOME: join(xdgTmp, 'config'),
-        XDG_CACHE_HOME: join(xdgTmp, 'cache'),
-        WEBKIT_DISABLE_DMABUF_RENDERER: '1',
-        WEBKIT_DISABLE_COMPOSITING_MODE: '1',
+    const app = spawnBg(
+      binary,
+      [],
+      {
+        cwd: opts.portableDir,
+        env: {
+          ...process.env,
+          DISPLAY: opts.display,
+          GDK_BACKEND: 'x11',
+          NO_AT_BRIDGE: '1',
+          LIBGL_ALWAYS_SOFTWARE: '1',
+          XDG_DATA_HOME: join(xdgTmp, 'data'),
+          XDG_CONFIG_HOME: join(xdgTmp, 'config'),
+          XDG_CACHE_HOME: join(xdgTmp, 'cache'),
+          XDG_RUNTIME_DIR: runtimeDir,
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1',
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1',
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1',
+        },
       },
-    });
+      'app',
+    );
 
     let winId = '';
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let attempt = 0; attempt < 45; attempt++) {
       if (app.exitCode !== null) {
+        console.error('dojo-desktop output:\n' + logs.app);
         throw new Error(`dojo-desktop exited prematurely with code ${app.exitCode}`);
       }
-      try {
-        const found = xdo(opts.display, ['search', '--onlyvisible', '--name', '^Console$']);
-        if (found) {
-          winId = found.split(/\r?\n/)[0].trim();
-          break;
+      for (const query of [
+        ['search', '--onlyvisible', '--pid', String(app.pid)],
+        ['search', '--onlyvisible', '--name', '^Console$'],
+      ]) {
+        try {
+          const found = xdo(opts.display, query);
+          if (found) {
+            winId = found.split(/\r?\n/)[0].trim();
+            break;
+          }
+        } catch {
+          // Window not mapped yet.
         }
-      } catch {
-        // Window not mapped yet.
       }
+      if (winId) break;
       await sleep(1000);
     }
 
     if (!winId) {
+      let visible = '';
+      try {
+        visible = xdo(opts.display, ['search', '--onlyvisible', '--name', '.*']);
+      } catch {
+        visible = '(none)';
+      }
+      console.error('Visible X windows:', visible);
+      console.error('Xvfb log:\n' + logs.xvfb);
+      console.error('Openbox log:\n' + logs.openbox);
+      console.error('dojo-desktop log:\n' + logs.app);
       throw new Error('Timed out waiting for the Dojo desktop window (Console) to appear.');
     }
 
@@ -359,6 +397,7 @@ async function main() {
     }
 
     if (failures.length > 0) {
+      console.error('dojo-desktop log:\n' + logs.app);
       console.error('smoke:desktop FAILED:');
       for (const f of failures) console.error(`  - ${f}`);
       process.exit(1);
