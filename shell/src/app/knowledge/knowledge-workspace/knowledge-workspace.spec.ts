@@ -55,4 +55,28 @@ describe('KnowledgeWorkspace', () => {
     expect(vm.freshnessResult()?.hasUpdates).toBe(true);
     expect(vm.freshnessResult()?.outdatedCount).toBe(1);
   });
+
+  it('browses system Markdown context docs in-app and renders Mermaid diagrams as SVG', async () => {
+    const { fixture, vm } = await setup('engineering');
+
+    await vm.openSystemDocs('acme-billing', 'overview.md');
+    fixture.detectChanges();
+
+    expect(vm.activeTab()).toBe('docs');
+    expect(vm.activeDocEntry()?.file).toBe('overview.md');
+    expect(vm.activeDocEntry()?.hasDiagram).toBe(true);
+
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('[data-markdown-doc]')).not.toBeNull();
+    expect(root.querySelector('[data-mermaid-diagram] svg')).not.toBeNull();
+
+    vm.toggleRawMarkdown();
+    fixture.detectChanges();
+    expect(vm.showRawMarkdown()).toBe(true);
+
+    await vm.onLandscapeNodeSelect({ nodeId: 'acme_claims', label: 'Sample Claims Portal (v1.0.0)' });
+    fixture.detectChanges();
+    expect(vm.selectedSystemId()).toBe('acme-claims');
+    expect(vm.activeTab()).toBe('docs');
+  });
 });

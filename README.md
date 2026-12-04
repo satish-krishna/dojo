@@ -71,6 +71,8 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
 
+![Knowledge Base in-app Context Docs & Diagrams reader rendering Markdown and a live Mermaid architecture flowchart](docs/assets/knowledge-context-docs.png)
+
 ![Knowledge Base module in the default dark brand showing multiple systems, update-available banner, capabilities, known gaps, and UI screenshots](docs/assets/knowledge-dojo-dark.png)
 
 ![Same Knowledge Base module build rendered under the sample Harbor Support Desk light brand](docs/assets/knowledge-support-light.png)

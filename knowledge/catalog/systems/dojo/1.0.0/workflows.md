@@ -2,8 +2,18 @@
 
 ## 1. Non-technical system enquiry and intent drafting
 
+```mermaid
+sequenceDiagram
+    Engineer->>PublisherMCP: Extract and sanitize system kit
+    PublisherMCP->>DojoGate: Submit kit draft (SHA-256)
+    Approver->>DojoGate: Human sign-off
+    DojoGate->>KnowledgeBase: Publish version and emit SSE
+    Stakeholder->>KnowledgeBase: Browse docs and Mermaid diagrams
+    Stakeholder->>ClaudeCode: Sync workspace and draft intent
+```
+
 1. Open the **Knowledge base** module (`/knowledge`) in the web console or portable desktop app.
-2. Browse one or more registered systems, inspect capabilities, known gaps, and UI screenshots, or search across systems.
+2. Browse one or more registered systems, read Markdown docs & Mermaid diagrams in-app, inspect capabilities, known gaps, and UI screenshots, or search across systems.
 3. Click **Download Claude bundle** (in desktop mode this extracts straight into the configured local workspace folder; in web mode it downloads a ZIP archive).
 4. Open that folder in **Claude Desktop** or **Claude Code** and ask what is supported, what is missing, or ask Claude to draft a new intent/spec grounded in the system's verified context.
 

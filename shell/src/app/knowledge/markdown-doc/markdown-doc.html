@@ -1,0 +1,137 @@
+<ng-template #inlineRuns let-tokens>
+  @for (tok of tokens; track $index) {
+    @switch (tok.kind) {
+      @case ('strong') {
+        <strong>{{ tok.text }}</strong>
+      }
+      @case ('em') {
+        <em>{{ tok.text }}</em>
+      }
+      @case ('del') {
+        <del>{{ tok.text }}</del>
+      }
+      @case ('code') {
+        <code hlmCode>{{ tok.text }}</code>
+      }
+      @case ('link') {
+        <a hlmBtn variant="link" size="sm" [href]="tok.href" target="_blank" rel="noopener noreferrer">{{ tok.label }}</a>
+      }
+      @default {
+        <span>{{ tok.text }}</span>
+      }
+    }
+  }
+</ng-template>
+
+@if (showRaw()) {
+  <div class="markdown-doc__scroll">
+    <pre><code hlmCode>{{ vm.markdown() }}</code></pre>
+  </div>
+} @else {
+  <div class="markdown-doc" data-markdown-doc>
+    @for (block of vm.blocks(); track block.id) {
+      @switch (block.kind) {
+        @case ('heading') {
+          @if (block.level === 1) {
+            <h2 hlmH2>
+              <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: block.tokens }" />
+            </h2>
+          } @else if (block.level === 2) {
+            <h3 hlmH3>
+              <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: block.tokens }" />
+            </h3>
+          } @else {
+            <h4 hlmH4>
+              <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: block.tokens }" />
+            </h4>
+          }
+        }
+        @case ('paragraph') {
+          <p hlmP>
+            <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: block.tokens }" />
+          </p>
+        }
+        @case ('blockquote') {
+          <blockquote hlmBlockquote>
+            <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: block.tokens }" />
+          </blockquote>
+        }
+        @case ('list') {
+          @if (block.ordered) {
+            <ol hlmUl>
+              @for (item of block.items; track $index) {
+                <li>
+                  <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: item }" />
+                </li>
+              }
+            </ol>
+          } @else {
+            <ul hlmUl>
+              @for (item of block.items; track $index) {
+                <li>
+                  <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: item }" />
+                </li>
+              }
+            </ul>
+          }
+        }
+        @case ('table') {
+          <div hlmTableContainer>
+            <table hlmTable>
+              <thead hlmTHead>
+                <tr hlmTr>
+                  @for (header of block.headers; track $index) {
+                    <th hlmTh>
+                      <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: header }" />
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody hlmTBody>
+                @for (row of block.rows; track $index) {
+                  <tr hlmTr>
+                    @for (cell of row; track $index) {
+                      <td hlmTd>
+                        <ng-container *ngTemplateOutlet="inlineRuns; context: { $implicit: cell }" />
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @case ('code') {
+          <hlm-card>
+            <hlm-card-header>
+              <div class="markdown-doc__code-bar">
+                <span hlmBadge variant="outline">{{ block.language }}</span>
+                <button
+                  hlmBtn
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  (click)="vm.copyCode(block.id, block.code)"
+                >
+                  <ng-icon hlmIcon [name]="vm.copiedBlockId() === block.id ? 'lucideCheck' : 'lucideCopy'" />
+                  {{ vm.copiedBlockId() === block.id ? 'Copied' : 'Copy' }}
+                </button>
+              </div>
+            </hlm-card-header>
+            <div hlmCardContent>
+              <div class="markdown-doc__scroll">
+                <pre><code hlmCode>{{ block.code }}</code></pre>
+              </div>
+            </div>
+          </hlm-card>
+        }
+        @case ('mermaid') {
+          <app-mermaid-diagram [source]="block.source" />
+        }
+        @case ('hr') {
+          <hlm-separator />
+        }
+      }
+    }
+  </div>
+}

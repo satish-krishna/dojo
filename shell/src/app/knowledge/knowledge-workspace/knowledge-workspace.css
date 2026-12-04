@@ -47,3 +47,19 @@
 .knowledge-workspace__code-wrap {
   @apply min-w-0 overflow-x-auto;
 }
+
+.knowledge-workspace__docs-layout {
+  @apply grid grid-cols-1 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)];
+}
+
+.knowledge-workspace__docs-nav {
+  @apply flex gap-1.5 overflow-x-auto lg:grid lg:overflow-visible;
+}
+
+.knowledge-workspace__docs-item {
+  @apply flex w-full items-center justify-between gap-2;
+}
+
+.knowledge-workspace__reader {
+  @apply min-w-0;
+}

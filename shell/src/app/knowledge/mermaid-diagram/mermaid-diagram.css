@@ -1,0 +1,29 @@
+@reference "../../../styles.css";
+
+.mermaid-diagram {
+  @apply grid min-w-0;
+}
+
+.mermaid-diagram__bar {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.mermaid-diagram__meta {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.mermaid-diagram__controls {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.mermaid-diagram__stage {
+  @apply min-w-0 overflow-x-auto;
+}
+
+.mermaid-diagram__canvas {
+  @apply inline-block min-w-full;
+}
+
+.mermaid-diagram__source {
+  @apply min-w-0 overflow-x-auto;
+}
