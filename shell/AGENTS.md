@@ -1,13 +1,14 @@
 You are an expert in TypeScript, Angular, and scalable web application development. You write functional, maintainable, performant, and accessible code following Angular and TypeScript best practices.
 
-This is the Dojo shell, built from the angular-jig template. Read `README.md` first. Run every command from `shell/`; the shell has its own `package.json`.
+This is the Dojo shell, built from the angular-jig template. Read `README.md` and the root `AGENTS.md` first. Run every command from `shell/`; the shell has its own `package.json`.
 
 ## Dojo rules for the shell
 
 - No brand in code. A product name, color, font, logo, seal, icon choice or a deployment's own word for something comes from the brand bundle (`deployments/<name>/brand.json`, schema in `src/app/brand/brand.schema.ts`), never from a template, stylesheet or TypeScript literal. `src/styles.css` holds only an unbranded grayscale fallback.
-- Which modules a deployment shows is data (`modules.json`), never a code path. There is no flavor-specific code.
+- Which modules a deployment shows (and which external federated remotes back them in `schemaVersion: 2`) is data (`modules.json`), never a code path. Module IDs are open kebab-case slugs, and every enabled module must have a matching entry in `brand.json`. There is no flavor-specific code.
+- Keep the shell contract small (`libs/shell-contract/`, mapped as `@dojo/shell-contract`). External modules receive only `DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, and `DOJO_GATED_SAVE`. Use `@dojo/module-harness` (`libs/module-harness/`) for isolated dual-brand module tests.
 - Every backend call goes through jig's contract layer: add the operation to `src/app/contracts/operations.ts`, its HTTP route and Tauri command to `src/app/contracts/registry.ts`, and call it through a facade in `src/app/operations/`. Nothing above the transport port knows which wire is live, and nothing catches a raw wire error above `NormalizingTransport`.
-- A new brand token or icon goes into the schema, both bundles under `deployments/`, and `npm run check:brand` must pass.
+- A new brand token or icon goes into the schema, both bundles under `deployments/`, `host/Dojo.Host/Brand/BrandBundleValidator.cs`, and `npm run check:brand` must pass.
 
 ## TypeScript Best Practices
 
@@ -32,7 +33,7 @@ This is the Dojo shell, built from the angular-jig template. Read `README.md` fi
 - It MUST follow all WCAG AA minimums, including focus management, color contrast, and ARIA attributes.
 - Every icon-only control needs an accessible name, and it should identify the record rather than repeat a generic verb: `[attr.aria-label]="'Edit ' + hero.name"`. Check first whether the primitive already supplies one — several render an `sr-only` span, and an explicit `aria-label` silently overrides it rather than adding to it.
 - Heading level is a document-outline decision, not a component decision. `hlmCardTitle` is an attribute directive that attaches to any element, and the `<h3>` in spartan's examples is a placeholder. Pick the level the page needs; never skip one.
-- Colour tokens are checked mechanically by `npm run check:contrast`. Text pairs must clear 4.5:1 and the focus ring 3:1, in both themes. A design document is not exempt: the palette that shipped at 2.80:1 came from a spec nobody had run the arithmetic on.
+- Colour tokens are checked mechanically by `npm run check:contrast` and `npm run check:brand`. Text pairs must clear 4.5:1 and the focus ring 3:1, in both themes. A design document is not exempt: the palette that shipped at 2.80:1 came from a spec nobody had run the arithmetic on.
 
 ### Components
 
@@ -72,42 +73,42 @@ Every routed screen is a thin component over a component-scoped ViewModel. This 
 Run these before claiming anything is done. A green board from an earlier state proves nothing about the tree in front of you.
 
 ```bash
-npm run lint             # every house rule the hooks enforce (eslint plugins, the app-css gate, stylelint)
-npm test                 # unit tests
-npm run build            # production build
-npm run check:boot       # every route renders without a runtime error
+npm run lint              # every house rule the hooks enforce (eslint plugins, the app-css gate, stylelint)
+npm test -- --watch=false # unit tests
+npm run check:brand       # brand + module schemas, assets, cross-file coverage, WCAG AA in both themes
+npm run check:contrast    # WCAG AA over the design tokens
+npm run check:wiring      # no orphaned members
+npm run typecheck:harness # harness typecheck
+npm run test:harness      # house rule & digest tests
+npm run test:schematics   # slice generator tests
+npm run build             # production build
+npm run check:boot        # every route renders without a runtime error
 npm run check:interaction # every overlay opens, closes, logs nothing
-npm run check:responsive # 375 / 768 / 1280
-npm run check:contrast   # WCAG AA over the design tokens
-npm run check:wiring     # no orphaned members
+npm run check:responsive  # 375 / 768 / 1280
 ```
 
-Know what each one cannot see. `check:boot` renders and never clicks, so it cannot exercise a dialog, a select or a tab panel. jsdom cannot drive a CDK overlay at all, so no unit test in this repo opens one. A drift counter measures the conformance of code that exists and is blind to code that was never written. When a test and a defect are on opposite sides of a boundary — a template that fails to call a ViewModel method, say — a test that calls the method directly will pass forever. Make the test cross the seam, and prove it by watching it fail before you trust it.
+Know what each one cannot see. `check:boot` renders and never clicks deeply into stateful forms, so it cannot exercise every flow. jsdom cannot drive a CDK overlay at all, so no unit test in this repo opens one. A drift counter measures the conformance of code that exists and is blind to code that was never written. Make tests cross the seam, and prove them by watching them fail before you trust them.
 
 ## When a gate blocks you
 
 There are exactly two correct responses, and the guard's own message says so.
 
 1. Satisfy the rule properly. Appearance on a primitive comes from its `variant`/`size` input or from editing the vendored copy under `libs/ui/` — that path is open and the gate ignores `libs/**`.
-2. If you believe the rule itself is wrong, say so in your final response and stop. That happens: one rule here rejected the documented tab-trigger composition and its corrective message named the wrong fix, and the resulting defect was written exactly as instructed.
+2. If you believe the rule itself is wrong, say so in your final response and stop.
 
 What is never acceptable is making the check unable to see the problem — relocating content onto a non-primitive element, adding a second directive to quiet a counter, repurposing an unrelated variant, or expressing a forbidden class through a `[class.x]` binding the classifier does not read. All of those pass. None of them comply.
 
 ## House frontend conventions
 
-## Before you write spartan markup, ask the docs
+### Before you write spartan markup, ask the docs
 
 The `spartan-ui` MCP server is configured and running. Use it. Reading a Helm file under `libs/ui/` tells you a component's SELECTOR and nothing about how it must be composed, and composition is where these primitives actually break.
 
 - Before writing any `hlm-*` markup you have not written before, call the spartan MCP (`spartan_components_get`, `spartan_docs_get`) or read the matching `rules/*.md` in the `spartan` skill.
-- Grepping `libs/ui/` is not a substitute. It gives you selectors, not required structure, and the difference is not cosmetic: `hlm-dialog-content` must sit on an `*hlmDialogPortal` template, because spartan supplies `BrnDialogRef` through that portal. Render it inline and it compiles, renders, and throws `NG0201` the moment the dialog opens.
-- The same is true of every overlay, not just dialogs. `hlm-select-content` takes `*hlmSelectPortal` and `hlm-sheet-content` takes `*hlmSheetPortal`. The portal is what registers the content template with the overlay; without it the trigger silently does nothing and the content renders inline as permanently-visible DOM. The `no-unportalled-overlay` rule now rejects this at edit time, but it only knows the three families listed in its table.
-- A dialog needs a way to close. Form components under `src/app/ui/` are presentational and know nothing about dialogs, so the host template drives it — a template reference on `<hlm-dialog>` whose `close()` the save and cancel handlers call. A dialog that writes its record and stays open lets a second click create a duplicate.
-- The same applies to icons. `NgIconsModule` is the legacy API and throws at bootstrap; the standalone `NgIcon` plus `provideIcons` is the current one.
-
-This is not a style preference. Every fatal runtime defect this repo has measured came from composing a primitive from its source rather than its documentation.
-
-- Follow the `house-style` skill (`.claude/skills/house-style`) for layout and stylesheets, on top of the SpartanNG (`spartan` skill) docs. In short: every component is a `.ts`/`.html`/`.css` triad; template classes are BEM names only, and Tailwind lives in the component stylesheet through `@apply`, layout utilities only (a primitive's look changes in `libs/ui`, as a variant); grid for regions, flex for inline runs, never nest flex to fake a grid.
+- Grepping `libs/ui/` is not a substitute. `hlm-dialog-content` must sit on an `*hlmDialogPortal` template, `hlm-select-content` on `*hlmSelectPortal`, and `hlm-sheet-content` on `*hlmSheetPortal`.
+- A dialog needs a way to close. Form components under `src/app/ui/` are presentational and know nothing about dialogs, so the host template drives it — a template reference on `<hlm-dialog>` whose `close()` the save and cancel handlers call.
+- Icons use standalone `NgIcon` plus `provideIcons`, never `NgIconsModule`.
+- Follow the `house-style` skill (`.claude/skills/house-style`) for layout and stylesheets, on top of the SpartanNG (`spartan` skill) docs. Every component is a `.ts`/`.html`/`.css` triad; template classes are BEM names only, and Tailwind lives in the component stylesheet through `@apply`, layout utilities only (padding on block root only); grid for regions, flex for inline runs, never nest flex to fake a grid.
 - An entity's domain (model, zod schema, service, example data), its form and its manage screen are generated, not hand-written. Follow the `slice-generator` skill (`.claude/skills/slice-generator`): write `specs/<entity>.json`, check it with `npm run validate:spec -- specs/<entity>.json`, then `ng generate slice --spec specs/<entity>.json`.
 
 ## Templates

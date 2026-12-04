@@ -27,7 +27,7 @@ A bundle the shell cannot use (a missing file, a bad color, an icon outside the 
 
 ## Shell contract for external modules
 
-The shell provides the five capabilities defined in [../docs/external-modules.md](../docs/external-modules.md) through the `@dojo/shell-contract` package (`libs/shell-contract/`), registered at root by `provideShellContract()` (`src/app/shell-contract/`): `DOJO_AUTH`, `DOJO_NAV` (sub-breadcrumbs, per-page command bar, typed intents), `DOJO_BRAND`, `DOJO_EVENT_BUS` (scoped pub/sub backed by the topbar notifications flyout), and `DOJO_GATED_SAVE`. `src/app/federation/remote-module-loader.service.ts` validates remote manifests and contract semver ranges and isolates load failures per module.
+The shell provides the five capabilities defined in [../docs/external-modules.md](../docs/external-modules.md) through `@dojo/shell-contract` (`libs/shell-contract/`), registered at root by `provideShellContract()` (`src/app/shell-contract/`): `DOJO_AUTH` (BFF session hydration via `auth.me`), `DOJO_NAV` (sub-breadcrumbs, per-page command bar, typed intents), `DOJO_BRAND`, `DOJO_EVENT_BUS` (scoped pub/sub backed by the topbar notifications flyout and `ShellEventRelayService` SSE bridge), and `DOJO_GATED_SAVE`. `libs/module-harness/` (`@dojo/module-harness`) provides a local mock shell for developing and dual-brand testing external modules in isolation, and `src/app/federation/remote-module-loader.service.ts` validates remote manifests and contract semver ranges while isolating load failures per module.
 
 ## How it reaches its backends
 
@@ -35,7 +35,7 @@ The shell carries jig's contract layer over unchanged in shape:
 
 ```mermaid
 flowchart LR
-    VM[ViewModels and services] --> OPS[Operations facade<br/>DeploymentOperations / GateOperations]
+    VM[ViewModels and services] --> OPS[Operations facade<br/>DeploymentOperations / AuthOperations / GateOperations]
     OPS --> PORT[Transport port]
     PORT --> NORM[NormalizingTransport<br/>one AppError]
     NORM -->|browser| HTTP[HttpTransport<br/>ROUTES]
@@ -46,7 +46,7 @@ flowchart LR
 - `src/app/transport/` holds the port, both wires, the normalizer that folds every failure into one `AppError`, and `provideTransport`, the one place that asks whether the app runs under Tauri.
 - `src/app/operations/` holds the facades a service or ViewModel injects. They speak operations, never URLs or command names.
 
-Current operations read the deployment's `brand.json` and `modules.json` (`deployment.brand`, `deployment.modules`) and submit gated saves (`gate.submit`). Over HTTP they map to static deployment files and `POST api/gate/submissions` relative to the base href; over IPC they map to `deployment_brand`, `deployment_modules`, and `gate_submit`, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
+Current operations read the deployment's `brand.json` and `modules.json` (`deployment.brand`, `deployment.modules`), read authenticated session identity (`auth.me`), and submit gated saves (`gate.submit`). Over HTTP they map to static deployment files, `GET api/auth/me`, and `POST api/gate/submissions` relative to the base href; over IPC they map to `deployment_brand`, `deployment_modules`, `auth_me`, and `gate_submit`, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
 
 ## Checks
 
@@ -55,18 +55,20 @@ Everything from the template, plus `check:brand`:
 ```bash
 npm run lint              # every house rule (eslint plugins, the app-css gate, stylelint)
 npm test -- --watch=false # unit tests
+npm run check:brand       # every bundle under deployments/: schema, assets, cross-file coverage, WCAG AA in both themes
+npm run check:responsive  # 375 / 768 / 1280
+npm run check:contrast    # WCAG AA over the unbranded fallback in src/styles.css
+npm run check:wiring
+npm run typecheck:harness
+npm run test:harness      # the rules' own tests
+npm run test:schematics
 npm run build
 npm run check:boot        # every route renders, both bundles included
 npm run check:interaction
-npm run check:responsive  # 375 / 768 / 1280
-npm run check:contrast    # WCAG AA over the unbranded fallback in src/styles.css
-npm run check:brand       # every bundle under deployments/: schema, assets, WCAG AA in both themes
-npm run check:wiring
-npm run test:harness      # the rules' own tests
 ```
 
 `check:brand` renders each bundle to the exact stylesheet the shell injects and runs the template's contrast check over it, so a brand is held to the same floors as the shell's own tokens.
 
-## Working with Claude Code
+## Working with coding agents
 
-The template's edit-time gates live in `shell/.claude/`. They run when a Claude Code session is opened in this `shell/` folder; CI runs the same rules on every pull request either way. `CLAUDE.md` and `harness/rules/` explain the house rules.
+The template's edit-time gates live in `shell/.claude/`. CI runs the same house rules on every pull request either way. `AGENTS.md` and `harness/rules/` explain the house rules.

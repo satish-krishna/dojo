@@ -15,8 +15,10 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 - [docs/ui-shell.md](docs/ui-shell.md): the recommended UI shell and module layout.
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
-- [shell/README.md](shell/README.md): the Angular shell, how a deployment is branded, and how it reaches its backends.
+- [shell/README.md](shell/README.md): the Angular shell, `@dojo/shell-contract`, `@dojo/module-harness`, how a deployment is branded, and how it reaches its backends.
+- [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, and MVP Gate/audit API).
 - [CONTRIBUTING.md](CONTRIBUTING.md): branch naming, Conventional Commits, local checks, and pull request rules.
+- [AGENTS.md](AGENTS.md): repository layout, rules, and verification commands for coding agents and contributors.
 
 ## White-labelling is a first-class requirement
 
@@ -26,13 +28,15 @@ Dojo comes in two flavors that are the same system: an **engineering Dojo** that
 
 ## Stack
 
-- **Backend:** .NET (the Dojo host, catalog, gate and audit APIs), with sign-in through Keycloak.
-- **Frontend:** Angular, a web-first shell using Native Federation, with SpartanNG primitives and signals.
+- **Backend (`host/`):** `.NET 10` (Dojo host BFF, startup brand validator, YARP reverse proxy, SSE event relay, MVP Gate and audit API), with sign-in through Keycloak OIDC.
+- **Frontend (`shell/`):** Angular 22, a web-first shell with `@dojo/shell-contract`, `@dojo/module-harness`, SpartanNG primitives, signals, and `jig`'s HTTP/IPC contract layer.
 - **Runner:** a headless service that starts a fresh, isolated agent session per unit of work.
 
 ## Status
 
-The Angular shell is in `shell/`: the console frame, white-labelling from a brand bundle, and jig's contract layer for HTTP and IPC. The modules, the .NET host and the runner are not built yet. Decisions and open questions are in the documents above.
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@dojo/shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`), the topbar notifications flyout, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@dojo/module-harness`, and `jig`'s HTTP/IPC transport layer.
+- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), and MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks.
+- **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module, the headless runner service, and full Shokunin workflow integration.
 
 ## Conventions
 

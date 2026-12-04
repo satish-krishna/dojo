@@ -1,11 +1,11 @@
 # Contributing to Dojo
 
-Thank you for contributing to Dojo. Read [README.md](README.md) and the document under `docs/` for the area you are changing before opening a pull request. If you are working inside the Angular shell, also read [shell/README.md](shell/README.md) and [shell/CLAUDE.md](shell/CLAUDE.md).
+Thank you for contributing to Dojo. Read [README.md](README.md), [AGENTS.md](AGENTS.md), and the document under `docs/` for the area you are changing before opening a pull request. If you are working inside the Angular shell, also read [shell/README.md](shell/README.md) and [shell/AGENTS.md](shell/AGENTS.md); for the `.NET` host, read [host/README.md](host/README.md).
 
 ## Core rules
 
 - **No domain data in this repository.** Context, policies, real catalog entries, business workflow definitions, and audit records live in the repositories of the teams that own them. Samples and fixtures must be clearly marked as such (for example `shell/deployments/support-example/`).
-- **White-labelling is mandatory.** Never hardcode a product name, color, font, logo, seal, or icon choice in code, templates, stylesheets, API responses, or outbound messages. Read them from brand tokens (`docs/white-labelling.md`, `shell/src/app/brand/brand.schema.ts`). Any new brand token or icon must update the schema and every bundle under `shell/deployments/`, and pass `npm run check:brand`.
+- **White-labelling is mandatory.** Never hardcode a product name, color, font, logo, seal, or icon choice in code, templates, stylesheets, API responses, or outbound messages. Read them from brand tokens (`docs/white-labelling.md`, `shell/src/app/brand/brand.schema.ts`). Any new brand token or icon must update the schema, every bundle under `shell/deployments/`, and `host/Dojo.Host/Brand/BrandBundleValidator.cs`, and pass `npm run check:brand`.
 - **No flavor-specific code paths.** Engineering and domain Dojos differ only by data (`modules.json`, catalog, domain knowledge) and brand (`brand.json`).
 - **Documentation style.** Markdown files have no hard wraps (one line per paragraph). Diagrams use Mermaid, never ASCII art.
 - **Branch and pull request workflow.** Never push directly to `main`. Every change goes on a branch and through a pull request.
@@ -36,7 +36,7 @@ Both **every commit in a pull request** and the **pull request title** must foll
 ```
 
 - **Allowed types**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- **Optional scope**: lowercase kebab-case noun naming the area touched, such as `shell`, `brand`, `contracts`, `host`, `gate`, `catalog`, `runner`, `docs`, `ci`, or `deps`.
+- **Optional scope**: lowercase kebab-case noun naming the area touched, such as `shell`, `shell-contract`, `brand`, `contracts`, `host`, `gate`, `catalog`, `runner`, `docs`, `ci`, or `deps`.
 - **Breaking changes**: append `!` before the colon (for example `feat(contracts)!: require schemaVersion 2 for modules.json`) and explain the change in a `BREAKING CHANGE:` footer in the commit body.
 - **Description**: non-empty, imperative mood, no trailing period, and keep the header line at or under 100 characters (72 characters recommended).
 - **Merge and revert commits**: standard Git merge commits (`Merge ...`) and Git revert commits (`Revert "..."`) are permitted on feature branches.
@@ -60,15 +60,23 @@ cd shell
 npm ci
 npm run lint
 npm test -- --watch=false
-npm run check:contrast
 npm run check:brand
+npm run check:responsive
+npm run check:contrast
 npm run check:wiring
 npm run typecheck:harness
+npm run test:harness
 npm run test:schematics
 npm run build
 npm run check:boot
 npm run check:interaction
-npm run check:responsive
+```
+
+### .NET Dojo host (`host/`)
+
+```bash
+cd host
+dotnet test Dojo.Host.slnx
 ```
 
 ### Repository convention check
@@ -81,7 +89,7 @@ node --test .github/scripts/check-conventions.test.mjs
 
 - Branch name matches `<type>/<kebab-case-description>`.
 - Pull request title and every commit follow Conventional Commits 1.0.0.
-- All CI checks pass (`ci / shell` and `pr-conventions / conventions`).
-- Any brand token or icon change updates every bundle under `shell/deployments/` and passes `npm run check:brand`.
+- All CI checks pass (`ci / shell`, `ci / host`, `ci / shell-pr-gates`, and `pr-conventions / conventions`).
+- Any brand token or icon change updates every bundle under `shell/deployments/`, `host/Dojo.Host/Brand/BrandBundleValidator.cs`, and passes `npm run check:brand`.
 - Documentation paragraphs are single lines (no hard wraps) and diagrams are Mermaid.
 - No domain data or secrets are included.
