@@ -1,0 +1,338 @@
+mod sidecar;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::PathBuf;
+use tauri::ipc::{InvokeBody, Request};
+use tauri::{AppHandle, Manager, RunEvent, State};
+use urlencoding::encode;
+
+use crate::sidecar::{extract_zip_safely, slugify, spawn_sidecar, SidecarState};
+
+async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> {
+    let url = format!("{}{}", state.base_url, path);
+    let resp = state
+        .client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("Sidecar GET {path} failed: {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read sidecar response for {path}: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("Sidecar GET {path} returned {status}: {text}"));
+    }
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar GET {path}: {e}"))
+}
+
+async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
+    let url = format!("{}{}", state.base_url, path);
+    let resp = state
+        .client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Sidecar POST {path} failed: {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read sidecar response for {path}: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("Sidecar POST {path} returned {status}: {text}"));
+    }
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar POST {path}: {e}"))
+}
+
+fn body_as_json(request: Request<'_>) -> Result<Value, String> {
+    match request.body() {
+        InvokeBody::Json(val) => Ok(val.clone()),
+        InvokeBody::Raw(bytes) => {
+            serde_json::from_slice(bytes).map_err(|e| format!("Invalid raw IPC JSON body: {e}"))
+        }
+    }
+}
+
+fn deployment_prefix(deployment: Option<String>) -> Result<String, String> {
+    match deployment {
+        Some(name) if !name.trim().is_empty() => {
+            let trimmed = name.trim();
+            if trimmed.contains("..") || trimmed.contains('/') || trimmed.contains('\\') {
+                return Err(format!("Invalid deployment folder name: {trimmed}"));
+            }
+            Ok(format!("/deployments/{}", encode(trimmed)))
+        }
+        _ => Ok("/deployment".to_string()),
+    }
+}
+
+// --- jig COMMANDS parity (shell/src/app/contracts/registry.ts) ---
+
+#[tauri::command]
+async fn deployment_brand(deployment: Option<String>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let prefix = deployment_prefix(deployment)?;
+    forward_get(&state, &format!("{prefix}/brand.json")).await
+}
+
+#[tauri::command]
+async fn deployment_modules(deployment: Option<String>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let prefix = deployment_prefix(deployment)?;
+    forward_get(&state, &format!("{prefix}/modules.json")).await
+}
+
+#[tauri::command]
+async fn auth_me(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/auth/me").await
+}
+
+#[tauri::command]
+async fn gate_submit(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, "/api/gate/submissions", body).await
+}
+
+#[tauri::command]
+async fn knowledge_overview(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/modules/knowledge/overview").await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_system(
+    system_id: String,
+    version: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let mut path = format!("/api/modules/knowledge/systems/{}", encode(&system_id));
+    if let Some(v) = version.filter(|s| !s.trim().is_empty()) {
+        path.push_str(&format!("?version={}", encode(v.trim())));
+    }
+    forward_get(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_diff(
+    system_id: String,
+    from: Option<String>,
+    to: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let mut qs = Vec::new();
+    if let Some(f) = from.filter(|s| !s.trim().is_empty()) {
+        qs.push(format!("from={}", encode(f.trim())));
+    }
+    if let Some(t) = to.filter(|s| !s.trim().is_empty()) {
+        qs.push(format!("to={}", encode(t.trim())));
+    }
+    let suffix = if qs.is_empty() {
+        String::new()
+    } else {
+        format!("?{}", qs.join("&"))
+    };
+    forward_get(
+        &state,
+        &format!("/api/modules/knowledge/systems/{}/diff{suffix}", encode(&system_id)),
+    )
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_search(
+    query: String,
+    systems: Option<Vec<String>>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let mut path = format!("/api/modules/knowledge/search?q={}", encode(&query));
+    if let Some(list) = systems.filter(|v| !v.is_empty()) {
+        path.push_str(&format!("&systems={}", encode(&list.join(","))));
+    }
+    forward_get(&state, &path).await
+}
+
+#[tauri::command]
+async fn knowledge_freshness(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, "/api/modules/knowledge/freshness", body).await
+}
+
+#[tauri::command]
+async fn knowledge_draft(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, "/api/modules/knowledge/drafts", body).await
+}
+
+// --- Desktop-native Knowledge Base commands (direct local folder sync for Claude Desktop / Code) ---
+
+#[tauri::command]
+fn knowledge_sidecar_url(state: State<'_, SidecarState>) -> String {
+    state.base_url.clone()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncWorkspaceArgs {
+    workspace_name: String,
+    system_ids: Vec<String>,
+    article_ids: Option<Vec<String>>,
+    target_dir: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncWorkspaceResult {
+    target_dir: String,
+    file_count: usize,
+    workspace_name: String,
+}
+
+#[tauri::command]
+async fn knowledge_sync_workspace(
+    args: SyncWorkspaceArgs,
+    app: AppHandle,
+    state: State<'_, SidecarState>,
+) -> Result<SyncWorkspaceResult, String> {
+    let url = format!("{}/api/modules/knowledge/bundles/download", state.base_url);
+    let resp = state
+        .client
+        .post(&url)
+        .json(&json!({
+            "workspaceName": args.workspace_name,
+            "systemIds": args.system_ids,
+            "articleIds": args.article_ids.unwrap_or_default(),
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch workspace ZIP from sidecar: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Sidecar bundle download returned {}", resp.status()));
+    }
+
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| format!("Failed to read workspace ZIP bytes: {e}"))?;
+
+    let target_path = match args.target_dir.filter(|s| !s.trim().is_empty()) {
+        Some(custom) => PathBuf::from(custom),
+        None => {
+            let base = app
+                .path()
+                .document_dir()
+                .or_else(|_| app.path().app_data_dir())
+                .map_err(|e| format!("Could not resolve user Documents directory: {e}"))?;
+            base.join("KnowledgeBase").join(slugify(&args.workspace_name))
+        }
+    };
+
+    let file_count = extract_zip_safely(&bytes, &target_path)?;
+    Ok(SyncWorkspaceResult {
+        target_dir: target_path.to_string_lossy().to_string(),
+        file_count,
+        workspace_name: args.workspace_name,
+    })
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn knowledge_check_local_dir(target_dir: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let manifest_path = PathBuf::from(&target_dir).join("workspace-manifest.json");
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("Could not read {}: {e}", manifest_path.display()))?;
+    let parsed: Value = serde_json::from_str(&raw).map_err(|e| format!("Invalid workspace-manifest.json: {e}"))?;
+    let systems = parsed
+        .get("systems")
+        .cloned()
+        .ok_or_else(|| "workspace-manifest.json is missing a 'systems' array".to_string())?;
+    forward_post(&state, "/api/modules/knowledge/freshness", json!({ "systems": systems })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+fn knowledge_open_folder(target_dir: String) -> Result<(), String> {
+    let path = PathBuf::from(&target_dir);
+    if !path.exists() {
+        return Err(format!("Folder does not exist: {}", path.display()));
+    }
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(&path);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&path);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&path);
+        c
+    };
+    cmd.spawn()
+        .map_err(|e| format!("Failed to open folder {}: {e}", path.display()))?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            let sidecar_state = spawn_sidecar(app.handle())?;
+            app.manage(sidecar_state);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            deployment_brand,
+            deployment_modules,
+            auth_me,
+            gate_submit,
+            knowledge_overview,
+            knowledge_system,
+            knowledge_diff,
+            knowledge_search,
+            knowledge_freshness,
+            knowledge_draft,
+            knowledge_sidecar_url,
+            knowledge_sync_workspace,
+            knowledge_check_local_dir,
+            knowledge_open_folder,
+        ])
+        .build(tauri::generate_context!())
+        .expect("failed to build Tauri desktop application");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+            if let Some(state) = app_handle.try_state::<SidecarState>() {
+                state.shutdown();
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_deployment_prefix_and_blocks_traversal() {
+        assert_eq!(deployment_prefix(None).unwrap(), "/deployment");
+        assert_eq!(
+            deployment_prefix(Some("support-example".to_string())).unwrap(),
+            "/deployments/support-example"
+        );
+        assert!(deployment_prefix(Some("../etc".to_string())).is_err());
+    }
+}

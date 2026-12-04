@@ -12,12 +12,28 @@
  * @reuse Add an operation here first, then its ROUTES and COMMANDS entry in registry.ts.
  */
 import type { DojoGateProposal, DojoGateSubmissionResult, DojoUser } from '@satish-krishna/dojo-shell-contract';
+import type {
+  KnowledgeDiffResponse,
+  KnowledgeDraftRequest,
+  KnowledgeDraftResponse,
+  KnowledgeFreshnessRequest,
+  KnowledgeFreshnessResponse,
+  KnowledgeOverviewResponse,
+  KnowledgeSearchResponse,
+  KnowledgeSystemDetailResponse,
+} from '../knowledge/knowledge.models';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };
   'deployment.modules': { req: { deployment: string | null }; res: unknown };
   'auth.me': { req: undefined; res: DojoUser | null };
   'gate.submit': { req: DojoGateProposal; res: DojoGateSubmissionResult };
+  'knowledge.overview': { req: undefined; res: KnowledgeOverviewResponse };
+  'knowledge.system': { req: { systemId: string; version?: string }; res: KnowledgeSystemDetailResponse };
+  'knowledge.diff': { req: { systemId: string; from?: string; to?: string }; res: KnowledgeDiffResponse };
+  'knowledge.search': { req: { query: string; systems?: readonly string[] }; res: KnowledgeSearchResponse };
+  'knowledge.freshness': { req: KnowledgeFreshnessRequest; res: KnowledgeFreshnessResponse };
+  'knowledge.draft': { req: KnowledgeDraftRequest; res: KnowledgeDraftResponse };
 }
 
 export type OperationName = keyof Operations;

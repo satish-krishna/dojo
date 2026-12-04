@@ -1,0 +1,75 @@
+name: desktop-package
+
+on:
+  workflow_dispatch:
+    inputs:
+      brand:
+        description: 'Brand bundle folder under shell/deployments/'
+        required: false
+        default: 'dojo'
+        type: string
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package desktop (${{ matrix.os }} / ${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            bundle_glob: 'desktop/src-tauri/target/release/bundle/**/*'
+          - os: macos-latest
+            rid: osx-arm64
+            bundle_glob: 'desktop/src-tauri/target/release/bundle/dmg/*.dmg'
+          - os: ubuntu-latest
+            rid: linux-x64
+            bundle_glob: 'desktop/src-tauri/target/release/bundle/deb/*.deb'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux WebKit2GTK dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+
+      - name: Build Angular shell
+        working-directory: shell
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publish self-contained .NET 10 sidecar & stage brand bundle
+        working-directory: desktop
+        run: |
+          npm install
+          node scripts/prepare-sidecar.mjs --rid ${{ matrix.rid }} --brand ${{ inputs.brand || 'dojo' }}
+
+      - name: Build Tauri desktop bundle
+        working-directory: desktop
+        run: npx tauri build
+
+      - name: Upload desktop installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: dojo-desktop-${{ matrix.rid }}-${{ inputs.brand || 'dojo' }}
+          path: ${{ matrix.bundle_glob }}
+          if-no-files-found: error

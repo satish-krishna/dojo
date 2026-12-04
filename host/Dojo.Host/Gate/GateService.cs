@@ -76,8 +76,16 @@ public sealed class GateService(
 {
     private readonly ConcurrentDictionary<string, GateSubmissionRecord> _byId = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _byIdempotencyKey = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Func<GateEffectCallbackPayload, CancellationToken, Task<bool>>> _inProcessHandlers = new(StringComparer.Ordinal);
     private readonly object _decisionLock = new();
     private int _sequence;
+
+    public void RegisterInProcessEffectHandler(
+        string moduleId,
+        Func<GateEffectCallbackPayload, CancellationToken, Task<bool>> handler)
+    {
+        _inProcessHandlers[moduleId] = handler;
+    }
 
     public GateSubmissionResponse Submit(GateProposalRequest proposal, string actorSubject, string actorName)
     {
@@ -200,42 +208,53 @@ public sealed class GateService(
         }
 
         var dispatched = false;
-        if (nextStatus == "approved" &&
-            hostOptions.Value.ModuleBackends.TryGetValue(current.Proposal.ModuleId, out var backend) &&
-            !string.IsNullOrWhiteSpace(backend.EffectCallbackUrl))
+        if (nextStatus == "approved")
         {
-            dispatched = await DispatchSignedEffectAsync(
-                backend,
-                new GateEffectCallbackPayload(
-                    gateItemId,
-                    decisionAudit.AuditId,
-                    current.Proposal.ModuleId,
-                    current.Proposal.ResourceType,
-                    current.Proposal.ResourceId,
-                    current.Proposal.Action,
-                    current.Proposal.DraftRef,
-                    current.Proposal.DraftHash,
-                    approverSubject,
-                    now),
-                cancellationToken);
-
-            var effectAudit = new GateAuditEntry(
-                $"aud-{Guid.NewGuid():N}",
+            var effectPayload = new GateEffectCallbackPayload(
                 gateItemId,
-                dispatched ? "effect_executed" : "effect_failed",
-                "system:gate-dispatcher",
-                deployment.GateTerm,
-                DateTimeOffset.UtcNow.ToString("O"),
-                backend.EffectCallbackUrl);
+                decisionAudit.AuditId,
+                current.Proposal.ModuleId,
+                current.Proposal.ResourceType,
+                current.Proposal.ResourceId,
+                current.Proposal.Action,
+                current.Proposal.DraftRef,
+                current.Proposal.DraftHash,
+                approverSubject,
+                now);
 
-            lock (_decisionLock)
+            string? effectTarget = null;
+            if (hostOptions.Value.ModuleBackends.TryGetValue(current.Proposal.ModuleId, out var backend) &&
+                !string.IsNullOrWhiteSpace(backend.EffectCallbackUrl))
             {
-                current = _byId[gateItemId] with
+                effectTarget = backend.EffectCallbackUrl;
+                dispatched = await DispatchSignedEffectAsync(backend, effectPayload, cancellationToken);
+            }
+            else if (_inProcessHandlers.TryGetValue(current.Proposal.ModuleId, out var localHandler))
+            {
+                effectTarget = $"in-process:{current.Proposal.ModuleId}";
+                dispatched = await localHandler(effectPayload, cancellationToken);
+            }
+
+            if (effectTarget is not null)
+            {
+                var effectAudit = new GateAuditEntry(
+                    $"aud-{Guid.NewGuid():N}",
+                    gateItemId,
+                    dispatched ? "effect_executed" : "effect_failed",
+                    "system:gate-dispatcher",
+                    deployment.GateTerm,
+                    DateTimeOffset.UtcNow.ToString("O"),
+                    effectTarget);
+
+                lock (_decisionLock)
                 {
-                    EffectDispatched = dispatched,
-                    AuditTrail = [.. _byId[gateItemId].AuditTrail, effectAudit],
-                };
-                _byId[gateItemId] = current;
+                    current = _byId[gateItemId] with
+                    {
+                        EffectDispatched = dispatched,
+                        AuditTrail = [.. _byId[gateItemId].AuditTrail, effectAudit],
+                    };
+                    _byId[gateItemId] = current;
+                }
             }
         }
 

@@ -58,22 +58,28 @@
       }
     </header>
 
-    <hlm-card>
-      <hlm-card-header>
-        <h2 hlmCardTitle>{{ module.label }} is not plugged in yet</h2>
-        @if (module.remote; as remote) {
-          <p hlmCardDescription>
-            Configured for federated remote {{ remote.remoteEntry }}. Native Federation host wiring will mount its
-            routes in this frame.
-          </p>
-        } @else {
-          <p hlmCardDescription>
-            The shell is ready for it: the menu entry, the breadcrumbs, the command bar, the brand and this frame. The
-            module's own screens load here once it is plugged in.
-          </p>
-        }
-      </hlm-card-header>
-    </hlm-card>
+    @if (module.id === 'knowledge' && !module.remote) {
+      @defer (on immediate) {
+        <app-knowledge-workspace />
+      }
+    } @else {
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>{{ module.label }} is not plugged in yet</h2>
+          @if (module.remote; as remote) {
+            <p hlmCardDescription>
+              Configured for federated remote {{ remote.remoteEntry }}. Native Federation host wiring will mount its
+              routes in this frame.
+            </p>
+          } @else {
+            <p hlmCardDescription>
+              The shell is ready for it: the menu entry, the breadcrumbs, the command bar, the brand and this frame. The
+              module's own screens load here once it is plugged in.
+            </p>
+          }
+        </hlm-card-header>
+      </hlm-card>
+    }
   } @else {
     <hlm-card>
       <hlm-card-header>

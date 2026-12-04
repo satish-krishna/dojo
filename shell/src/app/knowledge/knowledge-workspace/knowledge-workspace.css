@@ -1,0 +1,49 @@
+@reference "../../../styles.css";
+
+.knowledge-workspace {
+  @apply grid gap-6;
+}
+
+.knowledge-workspace__toolbar {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+
+.knowledge-workspace__row {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.knowledge-workspace__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.knowledge-workspace__actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.knowledge-workspace__stack {
+  @apply grid gap-4;
+}
+
+.knowledge-workspace__stack-tight {
+  @apply grid gap-2;
+}
+
+.knowledge-workspace__split {
+  @apply grid grid-cols-1 gap-4 lg:grid-cols-2;
+}
+
+.knowledge-workspace__grid {
+  @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+}
+
+.knowledge-workspace__shots {
+  @apply grid grid-cols-1 gap-4 md:grid-cols-2;
+}
+
+.knowledge-workspace__shot-img {
+  @apply h-auto w-full;
+}
+
+.knowledge-workspace__code-wrap {
+  @apply min-w-0 overflow-x-auto;
+}

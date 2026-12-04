@@ -32,6 +32,35 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
   },
   'auth.me': { method: 'GET', path: () => 'api/auth/me', hasBody: false },
   'gate.submit': { method: 'POST', path: () => 'api/gate/submissions', hasBody: true },
+  'knowledge.overview': { method: 'GET', path: () => 'api/modules/knowledge/overview', hasBody: false },
+  'knowledge.system': {
+    method: 'GET',
+    path: (req) =>
+      `api/modules/knowledge/systems/${encodeURIComponent(req.systemId)}${req.version ? `?version=${encodeURIComponent(req.version)}` : ''}`,
+    hasBody: false,
+  },
+  'knowledge.diff': {
+    method: 'GET',
+    path: (req) => {
+      const qs = new URLSearchParams();
+      if (req.from) qs.set('from', req.from);
+      if (req.to) qs.set('to', req.to);
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return `api/modules/knowledge/systems/${encodeURIComponent(req.systemId)}/diff${suffix}`;
+    },
+    hasBody: false,
+  },
+  'knowledge.search': {
+    method: 'GET',
+    path: (req) => {
+      const qs = new URLSearchParams({ q: req.query });
+      if (req.systems?.length) qs.set('systems', req.systems.join(','));
+      return `api/modules/knowledge/search?${qs.toString()}`;
+    },
+    hasBody: false,
+  },
+  'knowledge.freshness': { method: 'POST', path: () => 'api/modules/knowledge/freshness', hasBody: true },
+  'knowledge.draft': { method: 'POST', path: () => 'api/modules/knowledge/drafts', hasBody: true },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -40,4 +69,10 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'deployment.modules': 'deployment_modules',
   'auth.me': 'auth_me',
   'gate.submit': 'gate_submit',
+  'knowledge.overview': 'knowledge_overview',
+  'knowledge.system': 'knowledge_system',
+  'knowledge.diff': 'knowledge_diff',
+  'knowledge.search': 'knowledge_search',
+  'knowledge.freshness': 'knowledge_freshness',
+  'knowledge.draft': 'knowledge_draft',
 };

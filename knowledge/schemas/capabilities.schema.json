@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dojo.local/schemas/knowledge/capabilities.schema.json",
+  "title": "Dojo Knowledge Base System Capabilities",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "systemId", "version", "capabilities", "knownGaps"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "systemId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[a-zA-Z0-9.-]+)?$" },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "domain", "status", "summary"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^cap\\.[a-z0-9-]+\\.[a-z0-9.-]+$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "domain": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "status": { "enum": ["supported", "beta", "partial", "deprecated"] },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "actors": { "type": "array", "items": { "type": "string" } },
+          "rules": { "type": "array", "items": { "type": "string" } },
+          "limits": { "type": "array", "items": { "type": "string" } },
+          "relatedSystems": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+          },
+          "sharedConcepts": { "type": "array", "items": { "type": "string" } },
+          "screenshotIds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "knownGaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "summary"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^gap\\.[a-z0-9-]+\\.[a-z0-9.-]+$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "workaround": { "type": "string", "maxLength": 400 },
+          "relatedSystems": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+          }
+        }
+      }
+    },
+    "integrations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["targetSystemId", "direction", "summary"],
+        "properties": {
+          "targetSystemId": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "direction": { "enum": ["outbound", "inbound", "bidirectional"] },
+          "mechanism": { "type": "string", "maxLength": 80 },
+          "sharedIdentifiers": { "type": "array", "items": { "type": "string" } },
+          "summary": { "type": "string", "minLength": 1, "maxLength": 400 }
+        }
+      }
+    },
+    "concepts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "definition"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "identifier": { "type": "string", "maxLength": 80 },
+          "definition": { "type": "string", "minLength": 1, "maxLength": 400 }
+        }
+      }
+    }
+  }
+}

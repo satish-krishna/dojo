@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "systemId": "acme-claims",
+  "name": "Sample Claims Portal",
+  "version": "1.0.0",
+  "owner": "Sample Customer Ops Team",
+  "domain": "Operations (Sample)",
+  "summary": "Fictional fixture: captures customer dispute and service claims, validates linked invoices with Billing, and tracks resolution status.",
+  "tags": ["sample", "claims", "disputes", "operations"],
+  "sourceCommit": "44c2e10",
+  "sourceRef": "v1.0.0",
+  "generatedAt": "2026-11-20T09:15:00Z",
+  "freshnessSlaDays": 30,
+  "sharePointUrl": "https://example.sharepoint.com/sites/sample-kb/Shared%20Documents/acme-claims",
+  "screenshots": [
+    {
+      "id": "claim-intake-form",
+      "file": "screenshots/claim-intake-form.svg",
+      "title": "Claim Intake & Invoice Link Screen (Sample)",
+      "caption": "Fictional claims intake screen showing Customer ID lookup, Invoice ID link, and attachment limit.",
+      "capabilityIds": ["cap.acme-claims.intake", "cap.acme-claims.invoice-verification"]
+    }
+  ]
+}

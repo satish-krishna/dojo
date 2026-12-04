@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "systemId": "acme-billing",
+  "name": "Sample Billing Core",
+  "version": "1.1.0",
+  "owner": "Sample Payments Team",
+  "domain": "Finance (Sample)",
+  "summary": "Fictional fixture: manages customer invoices, single-instrument card payments, full refunds, and line-item partial refunds.",
+  "tags": ["sample", "billing", "invoices", "payments", "refunds"],
+  "sourceCommit": "f9e8d7c",
+  "sourceRef": "v1.1.0",
+  "generatedAt": "2026-11-28T14:30:00Z",
+  "freshnessSlaDays": 30,
+  "sharePointUrl": "https://example.sharepoint.com/sites/sample-kb/Shared%20Documents/acme-billing",
+  "screenshots": [
+    {
+      "id": "invoice-overview",
+      "file": "screenshots/invoice-overview.svg",
+      "title": "Invoice Detail & Refund Screen (Sample)",
+      "caption": "Fictional billing screen showing invoice status, line items, and refund actions.",
+      "capabilityIds": ["cap.acme-billing.invoice-issuance", "cap.acme-billing.full-refund"]
+    },
+    {
+      "id": "partial-refund-modal",
+      "file": "screenshots/partial-refund-modal.svg",
+      "title": "Partial Line-Item Refund Dialog (Sample)",
+      "caption": "Fictional dialog allowing specialists to refund individual invoice lines up to remaining unsettled balance.",
+      "capabilityIds": ["cap.acme-billing.partial-refund"]
+    }
+  ]
+}

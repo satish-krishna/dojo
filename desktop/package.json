@@ -1,0 +1,19 @@
+{
+  "name": "dojo-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tauri v2 desktop wrapper over the white-labelled Angular shell with a self-contained .NET 10 Dojo.Host sidecar.",
+  "scripts": {
+    "prepare:sidecar": "node scripts/prepare-sidecar.mjs",
+    "prepare:frontend": "npm --prefix ../shell run build",
+    "prepare:all": "npm run prepare:frontend && npm run prepare:sidecar",
+    "dev": "tauri dev",
+    "build": "npm run prepare:all && tauri build",
+    "build:no-bundle": "npm run prepare:all && tauri build --no-bundle",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

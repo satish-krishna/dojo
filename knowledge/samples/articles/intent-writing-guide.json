@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "articleId": "intent-writing-guide",
+  "title": "How to Draft Grounded Intents from Multi-System Context (Sample KB Article)",
+  "category": "Playbooks",
+  "version": "1.0.0",
+  "owner": "Sample Product Operations",
+  "summary": "Fictional sample KB article explaining how business teams use downloaded Knowledge Base folders in Claude to check what exists before drafting a new intent.",
+  "relatedSystems": ["acme-billing", "acme-claims"],
+  "tags": ["sample", "intent", "claude", "playbook"],
+  "bodyMarkdown": "# How to Draft Grounded Intents (Sample)\n\nBefore proposing a new feature or workflow change, download the latest multi-system Knowledge Base bundle for the systems involved and open Claude Desktop or Claude Code inside that folder.\n\n## Recommended steps\n\n1. Ask Claude to verify freshness from `workspace-manifest.json`.\n2. Ask what is already possible across the bundled systems and review the cited capabilities and screenshots.\n3. Run a gap analysis to see which rules, limits, or handoffs are missing.\n4. Ask Claude to draft an intent using the bundled `draft-intent` skill, then submit it through the Knowledge Base portal for Gate review.",
+  "updatedAt": "2026-11-29T12:00:00Z"
+}

@@ -106,8 +106,8 @@
       "icon": "seal:録"
     },
     "knowledge": {
-      "label": "Domain knowledge",
-      "description": "The context an agent reads when it works in a domain.",
+      "label": "Knowledge base",
+      "description": "Multi-system context packages, screenshots, and articles for people and agents.",
       "icon": "seal:知"
     },
     "workflows": {

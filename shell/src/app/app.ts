@@ -16,13 +16,23 @@ import {
   HlmSidebarTrigger,
   HlmSidebarWrapper,
 } from '@spartan-ng/helm/sidebar';
-import { HlmButtonImports } from '@spartan-ng/helm/button';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
-import { HlmIconImports } from '@spartan-ng/helm/icon';
-import { HlmBadgeImports } from '@spartan-ng/helm/badge';
-import { HlmCardImports } from '@spartan-ng/helm/card';
+import { HlmIcon } from '@spartan-ng/helm/icon';
+import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmCard, HlmCardContent, HlmCardDescription, HlmCardFooter, HlmCardHeader, HlmCardTitle } from '@spartan-ng/helm/card';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
-import { HlmSheetImports } from '@spartan-ng/helm/sheet';
+import {
+  HlmSheet,
+  HlmSheetClose,
+  HlmSheetContent,
+  HlmSheetDescription,
+  HlmSheetFooter,
+  HlmSheetHeader,
+  HlmSheetPortal,
+  HlmSheetTitle,
+  HlmSheetTrigger,
+} from '@spartan-ng/helm/sheet';
 import { HlmCode, HlmLarge, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
 import { AppShellViewModel } from './app-shell.view-model';
 import { ModuleIcon } from './ui/module-icon/module-icon';
@@ -52,13 +62,26 @@ import { ModuleIcon } from './ui/module-icon/module-icon';
     HlmSidebarMenuItem,
     HlmSidebarTrigger,
     HlmSidebarWrapper,
-    HlmButtonImports,
+    HlmButton,
     HlmTooltipImports,
-    HlmIconImports,
-    HlmBadgeImports,
-    HlmCardImports,
+    HlmIcon,
+    HlmBadge,
+    HlmCard,
+    HlmCardContent,
+    HlmCardDescription,
+    HlmCardFooter,
+    HlmCardHeader,
+    HlmCardTitle,
     HlmSeparator,
-    HlmSheetImports,
+    HlmSheet,
+    HlmSheetClose,
+    HlmSheetContent,
+    HlmSheetDescription,
+    HlmSheetFooter,
+    HlmSheetHeader,
+    HlmSheetPortal,
+    HlmSheetTitle,
+    HlmSheetTrigger,
     HlmCode,
     HlmLarge,
     HlmMuted,
