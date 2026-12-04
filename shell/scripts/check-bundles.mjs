@@ -1,0 +1,114 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const STATS_PATH = resolve(ROOT, 'dist/shell/stats.json');
+
+const LAZY_CHUNK_WARN_BYTES = 120 * 1024;
+const LAZY_CHUNK_ERROR_BYTES = 150 * 1024;
+
+// Modules and heavy SDKs that must stay out of the initial bundle and load lazily on demand.
+const FORBIDDEN_INITIAL_INPUTS = [
+  'src/app/home/',
+  'src/app/module-page/',
+  'src/app/activity/activity-page',
+  'src/app/activity/otel-runtime',
+  'node_modules/@opentelemetry/',
+  'node_modules/@angular/forms/',
+];
+
+const EXPECTED_LAZY_CHUNKS = [
+  { label: 'home', inputHint: 'src/app/home/home.ts' },
+  { label: 'module-page', inputHint: 'src/app/module-page/module-page.ts' },
+  { label: 'activity-page', inputHint: 'src/app/activity/activity-page.ts' },
+  { label: 'otel-runtime', inputHint: 'src/app/activity/otel-runtime.ts' },
+];
+
+if (!existsSync(STATS_PATH)) {
+  execFileSync('npx', ['ng', 'build', '--stats-json'], { cwd: ROOT, stdio: 'inherit' });
+}
+
+const stats = JSON.parse(readFileSync(STATS_PATH, 'utf8'));
+const outputs = stats.outputs ?? {};
+
+const entryOutputKey = Object.keys(outputs).find(
+  (key) => key.endsWith('.js') && outputs[key].entryPoint === 'src/main.ts',
+);
+
+if (!entryOutputKey) {
+  console.error('check:bundles failed: could not find main entry output in dist/shell/stats.json');
+  process.exit(1);
+}
+
+// Collect the transitive set of statically imported initial JS chunks starting from main.ts.
+const initialKeys = new Set([entryOutputKey]);
+const queue = [entryOutputKey];
+while (queue.length > 0) {
+  const current = queue.shift();
+  const out = outputs[current];
+  for (const imp of out?.imports ?? []) {
+    if (imp.kind === 'import-statement' && imp.path && outputs[imp.path] && !initialKeys.has(imp.path)) {
+      initialKeys.add(imp.path);
+      queue.push(imp.path);
+    }
+  }
+}
+
+const errors = [];
+const warnings = [];
+
+// 1. Verify no lazy-only module or SDK leaked into any initial JS chunk.
+for (const key of initialKeys) {
+  const inputFiles = Object.keys(outputs[key].inputs ?? {});
+  for (const forbidden of FORBIDDEN_INITIAL_INPUTS) {
+    const match = inputFiles.find((file) => file.includes(forbidden));
+    if (match) {
+      errors.push(`Initial chunk "${key}" eagerly includes "${match}" (forbidden pattern: "${forbidden}").`);
+    }
+  }
+}
+
+// 2. Verify every lazy JS chunk stays within the per-chunk size budget.
+const lazyKeys = Object.keys(outputs).filter((key) => key.endsWith('.js') && !initialKeys.has(key));
+for (const key of lazyKeys) {
+  const bytes = outputs[key].bytes ?? 0;
+  const kb = (bytes / 1024).toFixed(2);
+  if (bytes > LAZY_CHUNK_ERROR_BYTES) {
+    errors.push(`Lazy chunk "${key}" is ${kb} kB, exceeding the ${LAZY_CHUNK_ERROR_BYTES / 1024} kB limit.`);
+  } else if (bytes > LAZY_CHUNK_WARN_BYTES) {
+    warnings.push(`Lazy chunk "${key}" is ${kb} kB, above the ${LAZY_CHUNK_WARN_BYTES / 1024} kB warning threshold.`);
+  }
+}
+
+// 3. Verify all expected feature/runtime chunks are emitted as separate lazy chunks.
+for (const expected of EXPECTED_LAZY_CHUNKS) {
+  const found = lazyKeys.find((key) =>
+    Object.keys(outputs[key].inputs ?? {}).some((file) => file.includes(expected.inputHint)),
+  );
+  if (!found) {
+    errors.push(`Expected lazy chunk "${expected.label}" (${expected.inputHint}) was not emitted as a lazy chunk.`);
+  }
+}
+
+const initialBytes = [...initialKeys].reduce((sum, key) => sum + (outputs[key].bytes ?? 0), 0);
+const lazySummary = lazyKeys
+  .map((key) => `${key.replace(/^browser\//, '')} (${((outputs[key].bytes ?? 0) / 1024).toFixed(2)} kB)`)
+  .join(', ');
+
+console.log(
+  `check:bundles: initial JS ${(initialBytes / 1024).toFixed(2)} kB across ${initialKeys.size} chunk(s); ${lazyKeys.length} lazy chunk(s): ${lazySummary}`,
+);
+
+for (const warning of warnings) {
+  console.warn(`WARN: ${warning}`);
+}
+
+if (errors.length > 0) {
+  for (const error of errors) {
+    console.error(`ERROR: ${error}`);
+  }
+  process.exit(1);
+}
+
+console.log('check:bundles: all lazy-loading invariants and lazy chunk budgets passed.');

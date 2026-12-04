@@ -26,7 +26,8 @@
     "build:digest": "node harness/driver/build-house-digest.mjs",
     "check:brand": "vitest run --config scripts/vitest.config.mjs",
     "build:packages": "node scripts/build-packages.mjs",
-    "check:packages": "node scripts/check-packages.mjs"
+    "check:packages": "node scripts/check-packages.mjs",
+    "check:bundles": "node scripts/check-bundles.mjs"
   },
   "private": true,
   "packageManager": "npm@11.0.0",
@@ -40,6 +41,10 @@
     "@angular/router": "^22.1.0",
     "@ng-icons/core": ">=32.0.0 <34.0.0",
     "@ng-icons/lucide": ">=32.0.0 <34.0.0",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/core": "^3.1.2",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-logs": "^3.1.2",
     "@spartan-ng/brain": "^1.4.1",
     "@tauri-apps/api": "^2.13.0",
     "class-variance-authority": "^0.7.0",

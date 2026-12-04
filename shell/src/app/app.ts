@@ -2,7 +2,20 @@ import { NgOptimizedImage } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
-import { HlmSidebarImports } from '@spartan-ng/helm/sidebar';
+import {
+  HlmSidebar,
+  HlmSidebarContent,
+  HlmSidebarFooter,
+  HlmSidebarGroup,
+  HlmSidebarGroupLabel,
+  HlmSidebarHeader,
+  HlmSidebarInset,
+  HlmSidebarMenu,
+  HlmSidebarMenuButton,
+  HlmSidebarMenuItem,
+  HlmSidebarTrigger,
+  HlmSidebarWrapper,
+} from '@spartan-ng/helm/sidebar';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmTooltipImports } from '@spartan-ng/helm/tooltip';
 import { HlmIconImports } from '@spartan-ng/helm/icon';
@@ -27,7 +40,18 @@ import { ModuleIcon } from './ui/module-icon/module-icon';
     RouterLink,
     RouterLinkActive,
     NgIcon,
-    HlmSidebarImports,
+    HlmSidebar,
+    HlmSidebarContent,
+    HlmSidebarFooter,
+    HlmSidebarGroup,
+    HlmSidebarGroupLabel,
+    HlmSidebarHeader,
+    HlmSidebarInset,
+    HlmSidebarMenu,
+    HlmSidebarMenuButton,
+    HlmSidebarMenuItem,
+    HlmSidebarTrigger,
+    HlmSidebarWrapper,
     HlmButtonImports,
     HlmTooltipImports,
     HlmIconImports,

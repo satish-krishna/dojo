@@ -81,7 +81,8 @@ npm run check:wiring      # no orphaned members
 npm run typecheck:harness # harness typecheck
 npm run test:harness      # house rule & digest tests
 npm run test:schematics   # slice generator tests
-npm run build             # production build
+npm run build             # production build (enforces angular.json bundle budgets)
+npm run check:bundles     # lazy chunk budgets + zero eager route/@angular/forms/@opentelemetry leakage
 npm run check:boot        # every route renders without a runtime error
 npm run check:interaction # every overlay opens, closes, logs nothing
 npm run check:responsive  # 375 / 768 / 1280
