@@ -10,14 +10,16 @@ import { createReaderServer } from './knowledge-reader-mcp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SAMPLES = resolve(HERE, '..', 'samples');
+const CATALOG = resolve(HERE, '..', 'catalog');
+const DOJO_V1 = join(CATALOG, 'systems', 'dojo', '1.0.0');
 const BILLING_V1 = join(SAMPLES, 'systems', 'acme-billing', '1.0.0');
 const BILLING_V11 = join(SAMPLES, 'systems', 'acme-billing', '1.1.0');
 const CLAIMS_V1 = join(SAMPLES, 'systems', 'acme-claims', '1.0.0');
 const SAMPLE_ARTICLE = join(SAMPLES, 'articles', 'intent-writing-guide.json');
 
 describe('kit-engine', () => {
-  it('validates all sample system kits cleanly with deterministic sha256 hashes', () => {
-    for (const dir of [BILLING_V1, BILLING_V11, CLAIMS_V1]) {
+  it('validates the bundled Dojo Platform kit and all sample system kits cleanly with deterministic sha256 hashes', () => {
+    for (const dir of [DOJO_V1, BILLING_V1, BILLING_V11, CLAIMS_V1]) {
       const result = validateKitDir(dir);
       assert.equal(result.valid, true, `Expected ${dir} to be valid, got: ${result.errors.join(', ')}`);
       assert.match(result.sha256, /^[a-f0-9]{64}$/);

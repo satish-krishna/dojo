@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "systemId": "dojo",
+  "version": "1.0.0",
+  "capabilities": [
+    {
+      "id": "cap.dojo.white-label-shell",
+      "name": "White-labelled Angular 22 console shell",
+      "domain": "UI Shell",
+      "status": "supported",
+      "summary": "Renders any brand name, palette, typography, logo, icons, and module list purely from startup JSON bundles with fail-fast WCAG AA contrast validation.",
+      "actors": ["End User", "Platform Operator", "Brand Administrator"],
+      "rules": [
+        "No product names, colors, logos, or flavor branches exist in compiled code",
+        "Every enabled module in modules.json must have matching brand metadata in brand.json",
+        "Text pairs must meet 4.5:1 WCAG AA contrast and focus rings 3.0:1 in both light and dark themes"
+      ],
+      "limits": [
+        "Color tokens must be six-digit hex values",
+        "Module identifiers must be lowercase kebab-case slugs"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["Brand Bundle", "Module Manifest", "Shell Contract"],
+      "screenshotIds": ["shell-dojo-dark", "shell-support-light"]
+    },
+    {
+      "id": "cap.dojo.host-gate-bff",
+      "name": ".NET 10 host with human-only Gate and YARP proxy",
+      "domain": "Backend Host",
+      "status": "supported",
+      "summary": "Serves brand bundles, Keycloak OIDC BFF identity, dynamic module reverse proxying, SSE realtime events, and human-only Gate approvals with HMAC-SHA256 signed effect callbacks.",
+      "actors": ["Named Human Approver", "AI Agent", "Platform Operator"],
+      "rules": [
+        "AI agents can submit drafts to the Gate but cannot approve or reject them",
+        "Startup refuses to boot if the configured brand bundle fails schema or WCAG AA contrast checks",
+        "Approved effects invoke module callbacks signed with X-Dojo-Signature-256"
+      ],
+      "limits": [
+        "MVP Gate and audit ledger are currently in-memory per host instance"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["Gate Submission", "Brand Bundle"],
+      "screenshotIds": ["shell-dojo-dark"]
+    },
+    {
+      "id": "cap.dojo.knowledge-base",
+      "name": "Multi-system Knowledge Base and Claude workspace exporter",
+      "domain": "Knowledge Base",
+      "status": "supported",
+      "summary": "Lets non-technical users browse multi-system capabilities, known gaps, UI screenshots, auto-synthesized landscapes, freshness checks, and download portable Claude Desktop / Claude Code workspaces.",
+      "actors": ["Business Analyst", "Product Manager", "Engineer", "Claude Desktop / Claude Code"],
+      "rules": [
+        "Published system kits and intents pass secret scanning and human Gate approval before going live",
+        "Cross-system landscapes and shared concepts are auto-synthesized deterministically from declared integrations",
+        "Every downloaded workspace includes CLAUDE.md, consumer skills, workspace-manifest.json, screenshots, and an offline index.html viewer"
+      ],
+      "limits": [
+        "SharePoint and Teams integration is download-and-link only (no automated Microsoft Graph write sync)",
+        "Recommended context budget is under 25,000 tokens per system version"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["System Context Kit", "Workspace Manifest", "Gate Submission"],
+      "screenshotIds": ["knowledge-dojo-dark"]
+    },
+    {
+      "id": "cap.dojo.desktop-portable",
+      "name": "Tauri v2 desktop wrapper with self-contained .NET 10 sidecar and portable mode",
+      "domain": "Desktop Packaging",
+      "status": "supported",
+      "summary": "Packages the embedded Angular shell and a self-contained single-file .NET 10 sidecar as native installers or a zero-install portable folder/archive with direct local Claude workspace sync.",
+      "actors": ["Non-Technical User", "Desktop Operator"],
+      "rules": [
+        "Angular static assets are embedded inside the Tauri binary and never fetched from the web",
+        "Presence of portable.marker switches settings and default workspaces to ./data/ beside the executable",
+        "ZIP extraction enforces zip-slip path traversal protection"
+      ],
+      "limits": [
+        "Windows targets require Edge WebView2 (preinstalled on Windows 10/11)",
+        "Native desktop builds must be compiled on the target operating system or via GitHub Actions matrix"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["Workspace Manifest", "Brand Bundle"],
+      "screenshotIds": ["shell-settings"]
+    },
+    {
+      "id": "cap.dojo.runtime-settings",
+      "name": "Runtime Settings screen for sidecar URL and Knowledge Base folders",
+      "domain": "Configuration",
+      "status": "supported",
+      "summary": "Provides the /settings route to point the desktop app at the bundled local sidecar or an external host URL, test /healthz connectivity, and configure local workspace and catalog folder paths.",
+      "actors": ["End User", "Desktop Operator"],
+      "rules": [
+        "Saving in desktop mode persists desktop-settings.json and reconfigures or restarts the sidecar live",
+        "Browser mode persists preferences locally without throwing network errors"
+      ],
+      "limits": [
+        "Local sidecar restart and direct OS folder sync are only active in the desktop wrapper"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["System Context Kit", "Workspace Manifest"],
+      "screenshotIds": ["shell-settings"]
+    },
+    {
+      "id": "cap.dojo.shared-status-messages",
+      "name": "Shared DOJO_STATUS_MESSAGES service, StatusTicker, and Coming Soon frames",
+      "domain": "Shell Contract",
+      "status": "supported",
+      "summary": "Allows any module to register custom categories of rotating status/progress messages and render them via the shared StatusTicker component for Coming Soon views or live operation progress.",
+      "actors": ["Module Author", "End User"],
+      "rules": [
+        "Unknown or empty message categories fall back cleanly to the built-in waiting category",
+        "Auto-rotation respects prefers-reduced-motion accessibility settings"
+      ],
+      "limits": [
+        "Default rotation interval is fixed at 5 seconds with manual Pause/Resume and Next quip controls"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["Shell Contract"],
+      "screenshotIds": ["shell-coming-soon"]
+    },
+    {
+      "id": "cap.dojo.user-activity-otel",
+      "name": "In-process OpenTelemetry User Activity log",
+      "domain": "Observability",
+      "status": "supported",
+      "summary": "Captures structured action, result, and failure logs across shell and modules through createDojoLogger and displays filterable session activity on /activity.",
+      "actors": ["End User", "Support Engineer"],
+      "rules": [
+        "OpenTelemetry runtime loads lazily so initial shell bundle size stays within budget"
+      ],
+      "limits": [
+        "Default in-memory activity store holds current session entries only unless an external OTLP processor is registered"
+      ],
+      "relatedSystems": [],
+      "sharedConcepts": ["Shell Contract"],
+      "screenshotIds": ["shell-dojo-dark"]
+    }
+  ],
+  "knownGaps": [
+    {
+      "id": "gap.dojo.native-federation-runtime",
+      "name": "End-to-end Native Federation remote mounting",
+      "summary": "Schema v2 remote descriptors and contract packages are built, but live @angular-architects/native-federation remote loading is not yet wired into a deployed external module.",
+      "workaround": "Develop and test modules against @satish-krishna/dojo-module-harness or mount first-party workspaces via lazy @defer routes.",
+      "relatedSystems": []
+    },
+    {
+      "id": "gap.dojo.persistent-gate-store",
+      "name": "Persistent database backing for Gate, audit log, and Knowledge Base",
+      "summary": "Gate submissions, audit entries, and runtime-approved Knowledge Base drafts are currently stored in memory inside Dojo.Host.",
+      "workaround": "Persist system context kits as versioned files in a local or synced catalog folder configured via Host__Knowledge__CatalogPath or /settings.",
+      "relatedSystems": []
+    },
+    {
+      "id": "gap.dojo.headless-runner",
+      "name": "Headless agent runner service and live Runs / Workflows / Code / Catalog screens",
+      "summary": "The headless runner that spawns isolated agent sessions per unit of work and the dedicated Gate, Runs, Code, Workflows, and Agent Catalog UI screens are not built yet (they render Coming Soon frames).",
+      "workaround": "Run producer and consumer Claude skills locally with Claude Desktop or Claude Code against exported Knowledge Base workspaces.",
+      "relatedSystems": []
+    },
+    {
+      "id": "gap.dojo.sharepoint-write-sync",
+      "name": "Automated Microsoft Graph write sync to SharePoint / Teams",
+      "summary": "Dojo intentionally uses download-and-link for SharePoint and Teams rather than writing files via Microsoft Graph APIs.",
+      "workaround": "Download a workspace ZIP (or point /settings at a OneDrive/SharePoint-synced folder) and link the shared folder URL in the system manifest.",
+      "relatedSystems": []
+    }
+  ],
+  "integrations": [
+    {
+      "targetSystemId": "claude-local",
+      "direction": "outbound",
+      "mechanism": "Portable workspace ZIP + optional stdio MCP servers",
+      "sharedIdentifiers": ["System ID", "Workspace Manifest"],
+      "summary": "Exports CLAUDE.md, consumer skills, markdown context, and UI screenshots so Claude Desktop or Claude Code can answer system questions and draft new intents locally without Git access."
+    },
+    {
+      "targetSystemId": "github-releases",
+      "direction": "outbound",
+      "mechanism": "GitHub Actions release asset (ZIP + SHA-256)",
+      "sharedIdentifiers": ["System ID", "Semantic Version"],
+      "summary": "Publishes validated dojo-knowledge-workspace.zip archives and desktop installers/portable bundles on release tags."
+    },
+    {
+      "targetSystemId": "keycloak-oidc",
+      "direction": "inbound",
+      "mechanism": "OIDC BFF cookie session (/api/auth/me)",
+      "sharedIdentifiers": ["User Subject"],
+      "summary": "Authenticates named human approvers and surfaces non-authoritative identity claims to the shell while keeping token exchange server-side."
+    }
+  ],
+  "concepts": [
+    {
+      "name": "Brand Bundle",
+      "identifier": "deployments/<name>/brand.json",
+      "definition": "Startup configuration file defining product name, terminology, light/dark WCAG AA palettes, typography, logo, and module metadata without changing application code."
+    },
+    {
+      "name": "Shell Contract",
+      "identifier": "@satish-krishna/dojo-shell-contract",
+      "definition": "Versioned Angular DI tokens (DOJO_AUTH, DOJO_NAV, DOJO_BRAND, DOJO_EVENT_BUS, DOJO_GATED_SAVE, DOJO_STATUS_MESSAGES) forming the sole runtime seam between the shell and modules."
+    },
+    {
+      "name": "Gate Submission",
+      "identifier": "gateItemId",
+      "definition": "A proposed change (draftRef + draftHash + preview) awaiting automatic checks and a named human decision before side effects execute."
+    },
+    {
+      "name": "System Context Kit",
+      "identifier": "systems/<systemId>/<version>/",
+      "definition": "Versioned, secret-scanned bundle of plain-language Markdown, capabilities.json, manifest.json, and UI screenshots describing what a system can and cannot do."
+    },
+    {
+      "name": "Workspace Manifest",
+      "identifier": "workspace-manifest.json",
+      "definition": "Inventory of system IDs, versions, and SHA-256 hashes inside a downloaded Claude workspace used to detect when newer approved context is available."
+    }
+  ]
+}

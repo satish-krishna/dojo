@@ -112,6 +112,9 @@ try {
   cpSync(join(REPO_ROOT, 'knowledge', 'templates'), join(RESOURCES_DIR, 'knowledge', 'templates'), { recursive: true });
   cpSync(join(REPO_ROOT, 'knowledge', 'skills'), join(RESOURCES_DIR, 'knowledge', 'skills'), { recursive: true });
   cpSync(join(REPO_ROOT, 'knowledge', 'schemas'), join(RESOURCES_DIR, 'knowledge', 'schemas'), { recursive: true });
+  if (existsSync(join(REPO_ROOT, 'knowledge', 'catalog'))) {
+    cpSync(join(REPO_ROOT, 'knowledge', 'catalog'), join(RESOURCES_DIR, 'knowledge', 'catalog'), { recursive: true });
+  }
 
   if (!skipSamples) {
     cpSync(join(REPO_ROOT, 'knowledge', 'samples'), join(RESOURCES_DIR, 'knowledge', 'samples'), { recursive: true });

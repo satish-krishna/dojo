@@ -13,13 +13,22 @@ No real organization, product, or domain data lives here. Real system contexts a
 - `mcp/kit-engine.mjs`: Zero-dependency CLI and library for validating kits (schema, secret/PII scan, screenshot existence, token budget), computing diffs, auto-synthesizing cross-system Mermaid landscapes and shared concepts, and building portable Claude folders with an offline `index.html` viewer.
 - `mcp/knowledge-publisher-mcp.mjs`: Engineer-side stdio MCP server (`list_systems`, `get_published_kit`, `validate_kit`, `diff_kits`, `build_workspace`, `submit_kit_draft`).
 - `mcp/knowledge-reader-mcp.mjs`: Optional consumer-side stdio MCP server for Claude Desktop and Claude Code (`check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, `submit_intent_draft`).
+- `catalog/`: Bundled self-knowledge catalog for the **Dojo Platform** itself (`systems/dojo/1.0.0/` with real UI screenshots and `articles/dojo-release-and-packaging-guide.json`), staged into desktop/portable builds as the first Knowledge Base entry and published to GitHub Releases.
+- `scripts/build-dojo-kit.mjs`: Validates `catalog/systems/dojo/1.0.0/` and builds the portable `dojo-knowledge-workspace.zip` + `.sha256` release asset.
 - `samples/`: Fictional fixtures (`acme-billing` v1.0.0 and v1.1.0, `acme-claims` v1.0.0, synthetic SVG screenshots, and a sample KB article) used for automated tests and dual-brand demos.
+
+## Bundled Dojo Knowledge Base & GitHub Releases
+
+`.github/workflows/knowledge-release.yml` validates `knowledge/catalog/systems/dojo/1.0.0/`, runs `node knowledge/scripts/build-dojo-kit.mjs`, and attaches `dojo-knowledge-workspace.zip` (plus `.sha256`) to every `v*` GitHub Release. When the repository is public, anyone can download the latest workspace without Git or a GitHub account via `https://github.com/satish-krishna/dojo/releases/latest/download/dojo-knowledge-workspace.zip`; while the repository is private, direct GitHub Release downloads require GitHub read authentication, or users can browse and export the same bundled Dojo kit directly from the offline desktop/portable app or a copy shared via SharePoint/Teams.
 
 ## Quick CLI usage
 
 ```bash
 # Validate a system context folder (schema, secret scan, screenshot files, SHA-256)
-node knowledge/mcp/kit-engine.mjs validate knowledge/samples/systems/acme-billing/1.1.0
+node knowledge/mcp/kit-engine.mjs validate knowledge/catalog/systems/dojo/1.0.0
+
+# Build the portable Dojo Platform Knowledge Base ZIP + SHA-256 checksum
+node knowledge/scripts/build-dojo-kit.mjs
 
 # Diff two versions of a system
 node knowledge/mcp/kit-engine.mjs diff \

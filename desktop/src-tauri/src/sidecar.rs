@@ -300,6 +300,7 @@ fn launch_local_sidecar(app: &AppHandle, catalog_override: Option<&Path>) -> Res
         root.join("shell").join("deployments")
     };
     let knowledge_root = root.join("knowledge");
+    let bundled_catalog_path = knowledge_root.join("catalog");
     let samples_path = knowledge_root.join("samples");
 
     let mut cmd = app
@@ -316,6 +317,10 @@ fn launch_local_sidecar(app: &AppHandle, catalog_override: Option<&Path>) -> Res
     if let Some(catalog) = catalog_override {
         cmd = cmd
             .env("Host__Knowledge__CatalogPath", catalog.to_string_lossy().to_string())
+            .env("Host__Knowledge__SampleFixturesPath", "");
+    } else if bundled_catalog_path.exists() {
+        cmd = cmd
+            .env("Host__Knowledge__CatalogPath", bundled_catalog_path.to_string_lossy().to_string())
             .env("Host__Knowledge__SampleFixturesPath", "");
     } else if samples_path.exists() {
         cmd = cmd
@@ -361,7 +366,12 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
     let settings = load_settings_from_path(&settings_path);
     let default_workspace_root = resolve_default_workspace_root(app, portable_root.as_deref());
     let root = resolve_resources_root(app);
-    let default_catalog_dir = root.join("knowledge").join("samples");
+    let catalog_candidate = root.join("knowledge").join("catalog");
+    let default_catalog_dir = if catalog_candidate.exists() {
+        catalog_candidate
+    } else {
+        root.join("knowledge").join("samples")
+    };
 
     // Precedence: saved settings sidecarUrl > DOJO_SIDECAR_URL env var > bundled local .NET 10 sidecar.
     let env_url = std::env::var("DOJO_SIDECAR_URL")
