@@ -13,7 +13,6 @@
  *                                     [--skip-samples] [--debug] [--skip-frontend] [--skip-sidecar]
  *                                     [--out dist/portable]
  */
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -28,6 +27,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureNpmDeps, psQuote, runCommand as run } from '../../scripts/exec-utils.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = resolve(HERE, '..');
@@ -75,26 +75,6 @@ function parseArgs(argv) {
   return { rid, brand, skipSamples, debug, skipFrontend, skipSidecar, outDir };
 }
 
-const WIN_SHELL_CMDS = new Set(['npm', 'npx']);
-
-function run(cmd, args, cwd) {
-  if (process.platform === 'win32' && WIN_SHELL_CMDS.has(cmd)) {
-    const npmExecPath = process.env.npm_execpath;
-    if (cmd === 'npm' && npmExecPath && /\.[cm]?js$/i.test(npmExecPath) && existsSync(npmExecPath)) {
-      execFileSync(process.execPath, [npmExecPath, ...args], { cwd, stdio: 'inherit' });
-      return;
-    }
-    const quotedArgs = args.map((arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg));
-    execFileSync(cmd, quotedArgs, { cwd, stdio: 'inherit', shell: true });
-    return;
-  }
-  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
-}
-
-function psQuote(value) {
-  return `'${value.replace(/'/g, "''")}'`;
-}
-
 function readProductName(resourcesDir) {
   try {
     const brandJson = JSON.parse(readFileSync(join(resourcesDir, 'deployment', 'brand.json'), 'utf8'));
@@ -127,14 +107,6 @@ function createArchive(parentDir, folderName) {
   rmSync(tarPath, { force: true });
   run('tar', ['-czf', tarPath, '-C', parentDir, folderName], parentDir);
   return tarPath;
-}
-
-function ensureNpmDeps(dir, markerPackage) {
-  const markerPath = join(dir, 'node_modules', ...markerPackage.split('/'));
-  if (existsSync(markerPath)) return;
-  const installCmd = existsSync(join(dir, 'package-lock.json')) ? 'ci' : 'install';
-  console.log(`Installing missing npm dependencies in ${dir} (npm ${installCmd})...`);
-  run('npm', [installCmd], dir);
 }
 
 const opts = parseArgs(process.argv.slice(2));

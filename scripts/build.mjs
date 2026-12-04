@@ -13,43 +13,15 @@
  *   desktop    Ensure all dependencies and build native OS desktop installers
  *   test       Run unit tests across shell/, host/, knowledge/, desktop/ (Rust), and .github/ conventions
  */
-import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureNpmDeps, runCommand as run } from './exec-utils.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 const SHELL_DIR = join(REPO_ROOT, 'shell');
 const HOST_DIR = join(REPO_ROOT, 'host');
 const DESKTOP_DIR = join(REPO_ROOT, 'desktop');
-
-const WIN_SHELL_CMDS = new Set(['npm', 'npx']);
-
-function run(cmd, args, cwd) {
-  if (process.platform === 'win32' && WIN_SHELL_CMDS.has(cmd)) {
-    const npmExecPath = process.env.npm_execpath;
-    if (cmd === 'npm' && npmExecPath && /\.[cm]?js$/i.test(npmExecPath) && existsSync(npmExecPath)) {
-      execFileSync(process.execPath, [npmExecPath, ...args], { cwd, stdio: 'inherit' });
-      return;
-    }
-    const quotedArgs = args.map((arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg));
-    execFileSync(cmd, quotedArgs, { cwd, stdio: 'inherit', shell: true });
-    return;
-  }
-  execFileSync(cmd, args, { cwd, stdio: 'inherit' });
-}
-
-function ensureNpmDeps(dir, markerPackage, force = false) {
-  const markerPath = join(dir, 'node_modules', ...markerPackage.split('/'));
-  if (!force && existsSync(markerPath)) {
-    return;
-  }
-  const hasLock = existsSync(join(dir, 'package-lock.json'));
-  const installCmd = hasLock ? 'ci' : 'install';
-  console.log(`Installing npm dependencies in ${dir} (npm ${installCmd})...`);
-  run('npm', [installCmd], dir);
-}
 
 const [command = 'build', ...extraArgs] = process.argv.slice(2);
 
@@ -93,8 +65,13 @@ switch (command) {
     run('npm', ['run', 'build', ...extraArgs], DESKTOP_DIR);
     break;
 
+  case 'smoke:desktop':
+    run(process.execPath, [join(DESKTOP_DIR, 'scripts', 'smoke-desktop.mjs'), ...extraArgs], DESKTOP_DIR);
+    break;
+
   case 'test':
     ensureNpmDeps(SHELL_DIR, '@angular/build');
+    run(process.execPath, ['--test', join(REPO_ROOT, 'scripts', 'build.test.mjs')], REPO_ROOT);
     run('npm', ['test', '--', '--watch=false'], SHELL_DIR);
     run('dotnet', ['test', 'Dojo.Host.slnx', '--configuration', 'Release'], HOST_DIR);
     run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'mcp', 'kit-engine.test.mjs')], REPO_ROOT);
@@ -103,6 +80,6 @@ switch (command) {
     break;
 
   default:
-    console.error(`Unknown command '${command}'. Supported: setup, shell, host, knowledge, build, portable, desktop, test.`);
+    console.error(`Unknown command '${command}'. Supported: setup, shell, host, knowledge, build, portable, desktop, smoke:desktop, test.`);
     process.exit(2);
 }

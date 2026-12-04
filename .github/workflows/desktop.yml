@@ -45,11 +45,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install Linux WebKit2GTK dependencies
+      - name: Install Linux WebKit2GTK & Xvfb smoke-test dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev pkg-config xvfb openbox xdotool scrot
 
       - name: Build Angular shell
         working-directory: shell
@@ -70,6 +70,18 @@ jobs:
       - name: Package portable desktop archive
         working-directory: desktop
         run: node scripts/package-portable.mjs --rid ${{ matrix.rid }} --brand ${{ inputs.brand || 'dojo' }} --skip-frontend --skip-sidecar
+
+      - name: Smoke test Linux portable desktop & capture screenshots
+        if: runner.os == 'Linux'
+        run: npm run smoke:desktop -- --brand ${{ inputs.brand || 'dojo' }}
+
+      - name: Upload desktop smoke screenshots
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dojo-desktop-smoke-screenshots-${{ inputs.brand || 'dojo' }}
+          path: desktop/dist/smoke-screenshots/*.png
+          if-no-files-found: ignore
 
       - name: Upload desktop installers
         uses: actions/upload-artifact@v4

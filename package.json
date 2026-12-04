@@ -12,6 +12,7 @@
     "build:knowledge": "node scripts/build.mjs knowledge",
     "build:portable": "node scripts/build.mjs portable",
     "build:desktop": "node scripts/build.mjs desktop",
+    "smoke:desktop": "node scripts/build.mjs smoke:desktop",
     "test": "node scripts/build.mjs test"
   }
 }
