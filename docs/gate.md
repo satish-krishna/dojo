@@ -53,7 +53,7 @@ sequenceDiagram
 
 ## Who may decide
 
-The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. The Gate itself is unchanged by this module: decisions are approve or decline, any signed-in person may decide, and storage is in memory. Named approvers, evidence and durable storage are separate, later work.
+The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. The Gate itself is unchanged by this module: decisions are approve or decline, any signed-in person may decide, and storage is in memory. Named approvers, evidence and durable storage are separate, later work, planned in [plans/gate-hardening.md](plans/gate-hardening.md).
 
 ## Sample fixture mode
 
