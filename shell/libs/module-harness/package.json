@@ -1,6 +1,7 @@
 {
   "name": "@satish-krishna/dojo-module-harness",
   "version": "0.2.0",
+  "license": "MIT",
   "description": "Local mock shell harness for developing and testing external Dojo modules without running the full stack.",
   "type": "module",
   "main": "./dist/index.js",
