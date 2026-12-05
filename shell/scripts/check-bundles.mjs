@@ -3,10 +3,24 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const STATS_PATH = resolve(ROOT, 'dist/shell/stats.json');
+const STATS_CANDIDATES = [
+  resolve(ROOT, 'dist/shell/browser-stats.json'),
+  resolve(ROOT, 'dist/shell/stats.json'),
+];
+const findStatsPath = () => STATS_CANDIDATES.find((candidate) => existsSync(candidate)) ?? null;
 
 const LAZY_CHUNK_WARN_BYTES = 120 * 1024;
 const LAZY_CHUNK_ERROR_BYTES = 150 * 1024;
+// Dedicated lazy-only third-party studio/editor/graph vendor chunks (never loaded in initial bundle).
+const STUDIO_VENDOR_ERROR_BYTES = 4500 * 1024;
+const STUDIO_VENDOR_INPUT_HINTS = [
+  'node_modules/@satish-krishna/shokunin-studio/',
+  'node_modules/@satish-krishna/shokunin-client/',
+  'node_modules/monaco-editor/',
+  'node_modules/@foblex/',
+  'node_modules/@dagrejs/',
+  'node_modules/jsonc-parser/',
+];
 
 // Modules and heavy SDKs that must stay out of the initial bundle and load lazily on demand.
 const FORBIDDEN_INITIAL_INPUTS = [
@@ -14,11 +28,16 @@ const FORBIDDEN_INITIAL_INPUTS = [
   'src/app/module-page/',
   // Every module under src/app/modules/ loads lazily (lint: lazy/no-eager-module-import).
   'src/app/modules/',
+  'src/app/shared/shokunin/',
   'src/app/activity/activity-page',
   'src/app/activity/otel-runtime',
   'src/app/settings/settings-page',
   'node_modules/@opentelemetry/',
   'node_modules/@angular/forms/',
+  'node_modules/@satish-krishna/shokunin-studio/',
+  'node_modules/@satish-krishna/shokunin-client/',
+  'node_modules/monaco-editor/',
+  'node_modules/@foblex/',
 ];
 
 const EXPECTED_LAZY_CHUNKS = [
@@ -29,13 +48,23 @@ const EXPECTED_LAZY_CHUNKS = [
   { label: 'settings-page', inputHint: 'src/app/settings/settings-page.ts' },
   { label: 'knowledge module', inputHint: 'src/app/modules/knowledge/knowledge-workspace/knowledge-workspace.ts' },
   { label: 'gate module', inputHint: 'src/app/modules/gate/gate-inbox/gate-inbox.ts' },
+  { label: 'workflows module', inputHint: 'src/app/modules/workflows/workflows-module.ts' },
+  { label: 'statecharts module', inputHint: 'src/app/modules/statecharts/statecharts-module.ts' },
+  { label: 'entities module', inputHint: 'src/app/modules/entities/entities-module.ts' },
+  { label: 'runs module', inputHint: 'src/app/modules/runs/runs-module.ts' },
 ];
 
-if (!existsSync(STATS_PATH)) {
+let statsPath = findStatsPath();
+if (!statsPath) {
   execFileSync('npx', ['ng', 'build', '--stats-json'], { cwd: ROOT, stdio: 'inherit' });
+  statsPath = findStatsPath();
+}
+if (!statsPath) {
+  console.error(`check:bundles failed: could not find stats JSON at ${STATS_CANDIDATES.join(' or ')}`);
+  process.exit(1);
 }
 
-const stats = JSON.parse(readFileSync(STATS_PATH, 'utf8'));
+const stats = JSON.parse(readFileSync(statsPath, 'utf8'));
 const outputs = stats.outputs ?? {};
 
 const entryOutputKey = Object.keys(outputs).find(
@@ -80,6 +109,18 @@ const lazyKeys = Object.keys(outputs).filter((key) => key.endsWith('.js') && !in
 for (const key of lazyKeys) {
   const bytes = outputs[key].bytes ?? 0;
   const kb = (bytes / 1024).toFixed(2);
+  const inputFiles = Object.keys(outputs[key].inputs ?? {});
+  const isStudioVendorChunk = inputFiles.some((file) =>
+    STUDIO_VENDOR_INPUT_HINTS.some((hint) => file.includes(hint)),
+  );
+  if (isStudioVendorChunk) {
+    if (bytes > STUDIO_VENDOR_ERROR_BYTES) {
+      errors.push(
+        `Lazy Studio vendor chunk "${key}" is ${kb} kB, exceeding the ${STUDIO_VENDOR_ERROR_BYTES / 1024} kB limit.`,
+      );
+    }
+    continue;
+  }
   if (bytes > LAZY_CHUNK_ERROR_BYTES) {
     errors.push(`Lazy chunk "${key}" is ${kb} kB, exceeding the ${LAZY_CHUNK_ERROR_BYTES / 1024} kB limit.`);
   } else if (bytes > LAZY_CHUNK_WARN_BYTES) {

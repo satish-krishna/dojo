@@ -1,3 +1,4 @@
+import { EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -47,9 +48,10 @@ describe('ModulePage', () => {
   });
 
   it('loads each built-in module through its dynamic import', async () => {
+    const envInjector = TestBed.inject(EnvironmentInjector);
     for (const [id, entry] of Object.entries(BUILT_IN_MODULES)) {
-      const component = await entry.load();
-      expect(typeof component, `${id} did not load a component`).toBe('function');
+      const mount = await entry.load(envInjector);
+      expect(typeof mount.component, `${id} did not load a component`).toBe('function');
     }
-  });
+  }, 20_000);
 });

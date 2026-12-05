@@ -33,6 +33,9 @@ describe('SettingsPage', () => {
     vm.settingsForm.sidecarUrl().value.set('https://console.internal.example/');
     vm.settingsForm.knowledgeWorkspaceRoot().value.set('/tmp/kb-workspaces');
     vm.settingsForm.knowledgeCatalogDir().value.set('/tmp/kb-catalog');
+    vm.settingsForm.workflowEngineMode().value.set('remote');
+    vm.settingsForm.workflowDataDir().value.set('/tmp/workflow-data');
+    vm.settingsForm.workflowRemoteUrl().value.set('https://workflows.internal.example/');
     vm.applyAssistantPreset(vm.assistantPresets[3]);
     await vm.save();
     fixture.detectChanges();
@@ -42,10 +45,14 @@ describe('SettingsPage', () => {
     expect(vm.snapshot()?.effectiveCatalogDir).toBe('/tmp/kb-catalog');
     expect(vm.snapshot()?.effectiveAssistantName).toBe('Cursor');
     expect(vm.snapshot()?.effectiveAssistantCommand).toBe('cursor "{folder}"');
+    expect(vm.snapshot()?.effectiveWorkflowEngineMode).toBe('remote');
+    expect(vm.snapshot()?.effectiveWorkflowDataDir).toBe('/tmp/workflow-data');
+    expect(vm.snapshot()?.effectiveWorkflowRemoteUrl).toBe('https://workflows.internal.example');
     expect(vm.statusMessage()).toContain('Preferences saved');
 
     await vm.resetToDefaults();
     expect(vm.snapshot()?.settings.sidecarUrl).toBe('');
+    expect(vm.snapshot()?.effectiveWorkflowEngineMode).toBe('embedded');
   });
 
   it('delegates load, save, test, and reset to Tauri IPC commands in desktop mode', async () => {
@@ -60,6 +67,9 @@ describe('SettingsPage', () => {
             knowledgeCatalogDir: '',
             assistantName: '',
             assistantLaunchCommand: '',
+            workflowEngineMode: '',
+            workflowDataDir: '',
+            workflowRemoteUrl: '',
           },
           activeSidecarUrl: 'http://127.0.0.1:41234',
           sidecarMode: 'local-sidecar',
@@ -67,6 +77,9 @@ describe('SettingsPage', () => {
           effectiveCatalogDir: '/portable/resources/knowledge/catalog',
           effectiveAssistantName: 'Claude Code',
           effectiveAssistantCommand: 'claude',
+          effectiveWorkflowEngineMode: 'embedded',
+          effectiveWorkflowDataDir: '/portable/data/workflows',
+          effectiveWorkflowRemoteUrl: '',
           settingsFilePath: '/portable/data/desktop-settings.json',
           isPortable: true,
         } as T;
@@ -80,6 +93,9 @@ describe('SettingsPage', () => {
           effectiveCatalogDir: '/shared/catalog',
           effectiveAssistantName: 'Claude Code',
           effectiveAssistantCommand: 'claude',
+          effectiveWorkflowEngineMode: 'remote',
+          effectiveWorkflowDataDir: '/shared/workflows',
+          effectiveWorkflowRemoteUrl: 'http://127.0.0.1:5300',
           settingsFilePath: '/portable/data/desktop-settings.json',
           isPortable: true,
         } as T;
@@ -113,16 +129,21 @@ describe('SettingsPage', () => {
 
     expect(vm.snapshot()?.isDesktop).toBe(true);
     expect(vm.snapshot()?.isPortable).toBe(true);
+    expect(vm.snapshot()?.effectiveWorkflowEngineMode).toBe('embedded');
 
     vm.settingsForm.sidecarUrl().value.set('http://127.0.0.1:5200');
     vm.settingsForm.knowledgeWorkspaceRoot().value.set('/shared/workspaces');
     vm.settingsForm.knowledgeCatalogDir().value.set('/shared/catalog');
+    vm.settingsForm.workflowEngineMode().value.set('remote');
+    vm.settingsForm.workflowDataDir().value.set('/shared/workflows');
+    vm.settingsForm.workflowRemoteUrl().value.set('http://127.0.0.1:5300');
 
     await vm.testConnection();
     expect(vm.testResult()?.reachable).toBe(true);
 
     await vm.save();
     expect(vm.snapshot()?.sidecarMode).toBe('external-host');
+    expect(vm.snapshot()?.effectiveWorkflowEngineMode).toBe('remote');
     expect(calls.map((c) => c.cmd)).toContain('desktop_save_settings');
     expect(calls.map((c) => c.cmd)).toContain('desktop_test_sidecar');
   });

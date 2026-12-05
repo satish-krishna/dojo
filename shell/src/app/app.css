@@ -34,7 +34,7 @@
 }
 
 .app__content {
-  @apply flex-1 overflow-y-auto;
+  @apply flex min-h-0 flex-1 flex-col overflow-y-auto;
 }
 
 .app__sheet-title-row {

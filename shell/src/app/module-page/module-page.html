@@ -1,8 +1,20 @@
 @if (vm.module(); as module) {
-  @if (vm.builtIn()?.layout === 'workspace') {
+  @if (vm.builtIn()?.layout === 'fullbleed') {
+    <section class="module-page__fullbleed" [attr.data-dojo-module]="module.id">
+      @if (vm.moduleMount(); as mount) {
+        <ng-container
+          [ngComponentOutlet]="mount.component"
+          [ngComponentOutletEnvironmentInjector]="mount.environmentInjector"
+        />
+      }
+    </section>
+  } @else if (vm.builtIn()?.layout === 'workspace') {
     <section class="module-page module-page--workspace" [attr.data-dojo-module]="module.id">
-      @if (vm.moduleComponent(); as component) {
-        <ng-container [ngComponentOutlet]="component" />
+      @if (vm.moduleMount(); as mount) {
+        <ng-container
+          [ngComponentOutlet]="mount.component"
+          [ngComponentOutletEnvironmentInjector]="mount.environmentInjector"
+        />
       }
     </section>
   } @else {

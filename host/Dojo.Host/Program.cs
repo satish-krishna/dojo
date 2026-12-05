@@ -7,6 +7,7 @@ using Dojo.Host.Knowledge;
 using Dojo.Host.Logging;
 using Dojo.Host.Options;
 using Dojo.Host.Proxy;
+using Dojo.Host.Shokunin;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.FileProviders;
@@ -47,6 +48,8 @@ builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
+builder.AddDojoShokunin();
+
 builder.Services.AddSingleton<IProxyConfigProvider, ModuleProxyConfigProvider>();
 builder.Services
     .AddReverseProxy()
@@ -77,12 +80,20 @@ if (!string.IsNullOrWhiteSpace(startupAuth?.Authority) && !string.IsNullOrWhiteS
         });
     builder.Services.AddAuthorization();
 }
+else
+{
+    // Register core authentication services without a default scheme so embedded Shokunin's
+    // UseAuthentication() branch succeeds in local/desktop mode without overriding test schemes.
+    builder.Services.AddAuthentication();
+}
 
 var app = builder.Build();
 
 // Fail fast at startup if the active deployment bundle fails schema, asset, or WCAG AA contrast checks.
 var validatedDeployment = app.Services.GetRequiredService<ValidatedDeployment>();
 var hostOptions = app.Services.GetRequiredService<IOptions<DojoHostOptions>>().Value;
+
+await app.InitializeDojoShokuninAsync();
 
 if (app.Services.GetService<Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider>() is not null)
 {
@@ -182,11 +193,11 @@ app.MapGet("/api/events", async (HttpContext http, EventRelayHub relay, Cancella
     }
 });
 
-app.MapPost("/api/gate/submissions", (GateProposalRequest proposal, HttpContext http, GateService gate) =>
+app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpContext http, GateService gate, CancellationToken ct) =>
 {
     var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
     var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? "Anonymous";
-    var response = gate.Submit(proposal, subject, name);
+    var response = await gate.SubmitAsync(proposal, subject, name, ct);
     return Results.Accepted($"/api/gate/submissions/{response.GateItemId}", response);
 });
 
@@ -338,6 +349,8 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
         return applied ? Results.Ok(new { applied = true }) : Results.Problem(title: error ?? "Effect failed", statusCode: 400);
     });
 }
+
+app.MapDojoShokunin();
 
 app.MapReverseProxy();
 

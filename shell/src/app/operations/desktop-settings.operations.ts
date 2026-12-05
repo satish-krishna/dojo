@@ -15,6 +15,9 @@ interface RawDesktopSettingsSnapshot {
   readonly effectiveCatalogDir: string;
   readonly effectiveAssistantName: string;
   readonly effectiveAssistantCommand: string;
+  readonly effectiveWorkflowEngineMode?: string;
+  readonly effectiveWorkflowDataDir?: string;
+  readonly effectiveWorkflowRemoteUrl?: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
 }
@@ -23,8 +26,8 @@ const BROWSER_STORAGE_KEY = 'console.desktop.settings.v1';
 
 /**
  * Operations facade for reading, persisting, resetting, and probing desktop runtime settings
- * (sidecar URL and Knowledge Base folder paths). Uses Tauri IPC commands when running inside the
- * desktop wrapper, and persists cleanly to browser localStorage when running on the web.
+ * (sidecar URL, workflow engine mode/paths, and Knowledge Base folder locations). Uses Tauri IPC
+ * commands when running inside the desktop wrapper, and persists cleanly to browser localStorage on the web.
  */
 @Injectable({ providedIn: 'root' })
 export class DesktopSettingsOperations {
@@ -38,7 +41,7 @@ export class DesktopSettingsOperations {
   async load(): Promise<DesktopSettingsSnapshot> {
     if (this.wire === 'ipc' && this.invokeFn) {
       const raw = await this.invokeFn<RawDesktopSettingsSnapshot>('desktop_get_settings');
-      return { ...raw, isDesktop: true };
+      return this.fromDesktopRaw(raw);
     }
     return this.buildBrowserSnapshot(this.readBrowserSettings());
   }
@@ -47,7 +50,7 @@ export class DesktopSettingsOperations {
     const cleaned = this.normalize(settings);
     if (this.wire === 'ipc' && this.invokeFn) {
       const raw = await this.invokeFn<RawDesktopSettingsSnapshot>('desktop_save_settings', { settings: cleaned });
-      return { ...raw, isDesktop: true };
+      return this.fromDesktopRaw(raw);
     }
     this.writeBrowserSettings(cleaned);
     return this.buildBrowserSnapshot(cleaned);
@@ -56,7 +59,7 @@ export class DesktopSettingsOperations {
   async reset(): Promise<DesktopSettingsSnapshot> {
     if (this.wire === 'ipc' && this.invokeFn) {
       const raw = await this.invokeFn<RawDesktopSettingsSnapshot>('desktop_reset_settings');
-      return { ...raw, isDesktop: true };
+      return this.fromDesktopRaw(raw);
     }
     this.clearBrowserSettings();
     return this.buildBrowserSnapshot(EMPTY_DESKTOP_SETTINGS);
@@ -106,13 +109,29 @@ export class DesktopSettingsOperations {
     }
   }
 
-  private normalize(settings: DesktopSettings): DesktopSettings {
+  private fromDesktopRaw(raw: RawDesktopSettingsSnapshot): DesktopSettingsSnapshot {
+    const normalized = this.normalize(raw.settings);
     return {
-      sidecarUrl: settings.sidecarUrl.trim().replace(/\/+$/, ''),
-      knowledgeWorkspaceRoot: settings.knowledgeWorkspaceRoot.trim(),
-      knowledgeCatalogDir: settings.knowledgeCatalogDir.trim(),
+      ...raw,
+      settings: normalized,
+      effectiveWorkflowEngineMode: raw.effectiveWorkflowEngineMode || (normalized.workflowEngineMode === 'remote' ? 'remote' : 'embedded'),
+      effectiveWorkflowDataDir: raw.effectiveWorkflowDataDir || 'Managed by local sidecar',
+      effectiveWorkflowRemoteUrl: raw.effectiveWorkflowRemoteUrl || '',
+      isDesktop: true,
+    };
+  }
+
+  private normalize(settings: Partial<DesktopSettings>): DesktopSettings {
+    const rawMode = (settings.workflowEngineMode ?? '').trim().toLowerCase();
+    return {
+      sidecarUrl: (settings.sidecarUrl ?? '').trim().replace(/\/+$/, ''),
+      knowledgeWorkspaceRoot: (settings.knowledgeWorkspaceRoot ?? '').trim(),
+      knowledgeCatalogDir: (settings.knowledgeCatalogDir ?? '').trim(),
       assistantName: (settings.assistantName ?? '').trim(),
       assistantLaunchCommand: (settings.assistantLaunchCommand ?? '').trim(),
+      workflowEngineMode: rawMode === 'remote' ? 'remote' : '',
+      workflowDataDir: (settings.workflowDataDir ?? '').trim(),
+      workflowRemoteUrl: (settings.workflowRemoteUrl ?? '').trim().replace(/\/+$/, ''),
     };
   }
 
@@ -121,13 +140,7 @@ export class DesktopSettingsOperations {
       const raw = globalThis.localStorage?.getItem(BROWSER_STORAGE_KEY);
       if (!raw) return EMPTY_DESKTOP_SETTINGS;
       const parsed = JSON.parse(raw) as Partial<DesktopSettings>;
-      return this.normalize({
-        sidecarUrl: typeof parsed.sidecarUrl === 'string' ? parsed.sidecarUrl : '',
-        knowledgeWorkspaceRoot: typeof parsed.knowledgeWorkspaceRoot === 'string' ? parsed.knowledgeWorkspaceRoot : '',
-        knowledgeCatalogDir: typeof parsed.knowledgeCatalogDir === 'string' ? parsed.knowledgeCatalogDir : '',
-        assistantName: typeof parsed.assistantName === 'string' ? parsed.assistantName : '',
-        assistantLaunchCommand: typeof parsed.assistantLaunchCommand === 'string' ? parsed.assistantLaunchCommand : '',
-      });
+      return this.normalize(parsed);
     } catch {
       return EMPTY_DESKTOP_SETTINGS;
     }
@@ -154,6 +167,7 @@ export class DesktopSettingsOperations {
       typeof globalThis.location?.origin === 'string' && globalThis.location.origin !== 'null'
         ? globalThis.location.origin
         : 'Same origin';
+    const isRemote = settings.workflowEngineMode === 'remote' && settings.workflowRemoteUrl.length > 0;
     return {
       settings,
       activeSidecarUrl: settings.sidecarUrl || origin,
@@ -162,6 +176,9 @@ export class DesktopSettingsOperations {
       effectiveCatalogDir: settings.knowledgeCatalogDir || 'Managed by connected host',
       effectiveAssistantName: settings.assistantName || 'Claude Code',
       effectiveAssistantCommand: settings.assistantLaunchCommand || 'claude',
+      effectiveWorkflowEngineMode: isRemote ? 'remote' : 'embedded',
+      effectiveWorkflowDataDir: settings.workflowDataDir || 'Managed by connected host',
+      effectiveWorkflowRemoteUrl: isRemote ? settings.workflowRemoteUrl : '',
       settingsFilePath: 'Browser local storage',
       isPortable: false,
       isDesktop: false,

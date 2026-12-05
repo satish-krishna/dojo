@@ -1,12 +1,22 @@
-import type { Type } from '@angular/core';
+import type { EnvironmentInjector, Type } from '@angular/core';
 
-/** How the module page hosts a built-in module: `workspace` gives it the whole page, `framed` keeps the shell's frame. */
-export type BuiltInModuleLayout = 'workspace' | 'framed';
+/**
+ * How the module page hosts a built-in module:
+ * - `workspace`: gives the module the whole content area with compact padding.
+ * - `fullbleed`: constrains the content area as a full-height flex column (for split canvas + editor studios).
+ * - `framed`: keeps the shell's breadcrumb and heading frame around the module.
+ */
+export type BuiltInModuleLayout = 'workspace' | 'fullbleed' | 'framed';
+
+export interface BuiltInModuleMount {
+  readonly component: Type<unknown>;
+  readonly environmentInjector?: EnvironmentInjector;
+}
 
 export interface BuiltInModule {
   readonly layout: BuiltInModuleLayout;
-  /** Loads the module's root component. Always a dynamic import, so a module is a chunk of its own. */
-  readonly load: () => Promise<Type<unknown>>;
+  /** Loads the module's root component (and optional module EnvironmentInjector). Always a dynamic import. */
+  readonly load: (parentInjector: EnvironmentInjector) => Promise<BuiltInModuleMount>;
 }
 
 /**
@@ -19,10 +29,36 @@ export interface BuiltInModule {
 export const BUILT_IN_MODULES: Readonly<Record<string, BuiltInModule>> = {
   knowledge: {
     layout: 'workspace',
-    load: () => import('../modules/knowledge/knowledge-workspace/knowledge-workspace').then((m) => m.KnowledgeWorkspace),
+    load: () =>
+      import('../modules/knowledge/knowledge-workspace/knowledge-workspace').then((m) => ({
+        component: m.KnowledgeWorkspace,
+      })),
   },
   gate: {
     layout: 'framed',
-    load: () => import('../modules/gate/gate-inbox/gate-inbox').then((m) => m.GateInbox),
+    load: () =>
+      import('../modules/gate/gate-inbox/gate-inbox').then((m) => ({
+        component: m.GateInbox,
+      })),
+  },
+  workflows: {
+    layout: 'fullbleed',
+    load: (parentInjector) =>
+      import('../modules/workflows/workflows-module').then((m) => m.loadWorkflowsModule(parentInjector)),
+  },
+  statecharts: {
+    layout: 'fullbleed',
+    load: (parentInjector) =>
+      import('../modules/statecharts/statecharts-module').then((m) => m.loadStatechartsModule(parentInjector)),
+  },
+  entities: {
+    layout: 'fullbleed',
+    load: (parentInjector) =>
+      import('../modules/entities/entities-module').then((m) => m.loadEntitiesModule(parentInjector)),
+  },
+  runs: {
+    layout: 'fullbleed',
+    load: (parentInjector) =>
+      import('../modules/runs/runs-module').then((m) => m.loadRunsModule(parentInjector)),
   },
 };

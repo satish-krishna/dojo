@@ -114,6 +114,16 @@
       "description": "The steps a request goes through, with a review at each save.",
       "icon": "icon:workflow"
     },
+    "statecharts": {
+      "label": "Lifecycles",
+      "description": "Author and validate the lifecycle states and rules for support cases.",
+      "icon": "icon:git-branch"
+    },
+    "entities": {
+      "label": "Records",
+      "description": "Active case lifecycles, child items, and transition history.",
+      "icon": "icon:boxes"
+    },
     "runs": {
       "label": "Jobs",
       "description": "Every assistant job and what it did.",

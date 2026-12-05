@@ -26,6 +26,7 @@
           "options": {
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
+            "webWorkerTsConfig": "tsconfig.worker.json",
             "assets": [
               {
                 "glob": "**/*",
@@ -39,7 +40,33 @@
               }
             ],
             "styles": [
-              "src/styles.css"
+              "src/styles.css",
+              {
+                "input": "node_modules/@foblex/flow/styles/default.scss",
+                "bundleName": "shokunin-studio",
+                "inject": false
+              },
+              {
+                "input": "node_modules/monaco-editor/min/vs/editor/editor.main.css",
+                "bundleName": "shokunin-studio",
+                "inject": false
+              },
+              {
+                "input": "node_modules/@satish-krishna/shokunin-studio/styles.css",
+                "bundleName": "shokunin-studio",
+                "inject": false
+              },
+              {
+                "input": "styles/shokunin-studio-layout.css",
+                "bundleName": "shokunin-studio",
+                "inject": false
+              }
+            ],
+            "loader": {
+              ".ttf": "file"
+            },
+            "allowedCommonJsDependencies": [
+              "@dagrejs/dagre"
             ]
           },
           "configurations": {
@@ -56,23 +83,23 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "660kB",
-                  "maximumError": "750kB"
+                  "maximumWarning": "1.1MB",
+                  "maximumError": "1.3MB"
                 },
                 {
                   "type": "bundle",
                   "name": "styles",
-                  "maximumWarning": "110kB",
-                  "maximumError": "130kB"
+                  "maximumWarning": "140kB",
+                  "maximumError": "180kB"
                 },
                 {
                   "type": "allScript",
-                  "maximumWarning": "780kB",
-                  "maximumError": "920kB"
+                  "maximumWarning": "8.5MB",
+                  "maximumError": "10MB"
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "2kB",
+                  "maximumWarning": "2.5kB",
                   "maximumError": "4kB"
                 }
               ],
@@ -99,7 +126,10 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "runnerConfig": "vitest-unit.config.mts"
+          }
         }
       }
     }

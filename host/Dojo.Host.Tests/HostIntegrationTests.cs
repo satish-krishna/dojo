@@ -285,6 +285,7 @@ public sealed class HostIntegrationTests
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
+            builder.UseSetting("Host:Shokunin:DataPath", Path.Combine(Path.GetTempPath(), $"dojo-shokunin-hosttest-{Guid.NewGuid():N}"));
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 var settings = new Dictionary<string, string?>
