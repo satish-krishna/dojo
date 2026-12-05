@@ -65,10 +65,10 @@ import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } 
 import { HlmTabs, HlmTabsContent, HlmTabsList, HlmTabsTrigger } from '@spartan-ng/helm/tabs';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmH3, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
-import { StatusTicker } from '../../shared/status-ticker';
-import { ModuleIcon } from '../../ui/module-icon/module-icon';
-import { MarkdownDoc } from '../markdown-doc/markdown-doc';
-import { MermaidDiagram } from '../mermaid-diagram/mermaid-diagram';
+import { StatusTicker } from '../../../shared/status-ticker';
+import { ModuleIcon } from '../../../ui/module-icon/module-icon';
+import { MarkdownDoc } from '../../../shared/markdown/markdown-doc/markdown-doc';
+import { MermaidDiagram } from '../../../shared/markdown/mermaid-diagram/mermaid-diagram';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 
 /**

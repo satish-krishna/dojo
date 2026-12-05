@@ -12,6 +12,8 @@ const LAZY_CHUNK_ERROR_BYTES = 150 * 1024;
 const FORBIDDEN_INITIAL_INPUTS = [
   'src/app/home/',
   'src/app/module-page/',
+  // Every module under src/app/modules/ loads lazily (lint: lazy/no-eager-module-import).
+  'src/app/modules/',
   'src/app/activity/activity-page',
   'src/app/activity/otel-runtime',
   'src/app/settings/settings-page',
@@ -25,6 +27,8 @@ const EXPECTED_LAZY_CHUNKS = [
   { label: 'activity-page', inputHint: 'src/app/activity/activity-page.ts' },
   { label: 'otel-runtime', inputHint: 'src/app/activity/otel-runtime.ts' },
   { label: 'settings-page', inputHint: 'src/app/settings/settings-page.ts' },
+  { label: 'knowledge module', inputHint: 'src/app/modules/knowledge/knowledge-workspace/knowledge-workspace.ts' },
+  { label: 'gate module', inputHint: 'src/app/modules/gate/gate-inbox/gate-inbox.ts' },
 ];
 
 if (!existsSync(STATS_PATH)) {
@@ -80,6 +84,18 @@ for (const key of lazyKeys) {
     errors.push(`Lazy chunk "${key}" is ${kb} kB, exceeding the ${LAZY_CHUNK_ERROR_BYTES / 1024} kB limit.`);
   } else if (bytes > LAZY_CHUNK_WARN_BYTES) {
     warnings.push(`Lazy chunk "${key}" is ${kb} kB, above the ${LAZY_CHUNK_WARN_BYTES / 1024} kB warning threshold.`);
+  }
+}
+
+// 2b. Verify modules stay sealed in the output too: no lazy chunk carries code from two modules.
+for (const key of lazyKeys) {
+  const ids = new Set(
+    Object.keys(outputs[key].inputs ?? {})
+      .map((file) => /src\/app\/modules\/([^/]+)\//.exec(file)?.[1])
+      .filter(Boolean),
+  );
+  if (ids.size > 1) {
+    errors.push(`Lazy chunk "${key}" mixes code from modules ${[...ids].join(', ')}; modules must not import each other.`);
   }
 }
 

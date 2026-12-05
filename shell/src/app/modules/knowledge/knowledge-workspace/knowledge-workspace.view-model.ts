@@ -9,8 +9,8 @@ import {
   DOJO_STATUS_MESSAGES,
   createDojoLogger,
 } from '@satish-krishna/dojo-shell-contract';
-import { DesktopSettingsOperations } from '../../operations/desktop-settings.operations';
-import { KnowledgeOperations } from '../../operations/knowledge.operations';
+import { DesktopSettingsOperations } from '../../../operations/desktop-settings.operations';
+import { KnowledgeOperations } from '../knowledge.operations';
 import {
   DISTRIBUTION_TYPE_OPTIONS,
   type AddSystemFormModel,
@@ -33,7 +33,7 @@ import {
   runtimeSourceSchema,
 } from '../knowledge.models';
 import { SAMPLE_OUTDATED_MANIFEST_JSON } from '../knowledge.sample-fallback';
-import { formatDocLabel, hasMermaidBlock, sortDocFileNames } from '../markdown-ast';
+import { formatDocLabel, hasMermaidBlock, sortDocFileNames } from '../../../shared/markdown/markdown-ast';
 
 export type KnowledgeWorkspaceTab = 'systems' | 'docs' | 'explore' | 'articles';
 

@@ -1,0 +1,290 @@
+<section class="gate-inbox" [attr.aria-label]="vm.moduleLabel()">
+  @if (!vm.loading() && !vm.isLiveHost()) {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="gate-inbox__row">
+          <div class="gate-inbox__inline">
+            <ng-icon hlmIcon tone="muted" name="lucideInfo" />
+            <span hlmSmall>Sample fixture mode</span>
+            <span hlmMuted>These items are fictional. Connect the host to see real proposals and record real decisions.</span>
+          </div>
+          <span hlmBadge variant="outline">Fictional fixtures</span>
+        </div>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.loadError(); as error) {
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>Could not load {{ vm.moduleLabel() }}</h2>
+        <p hlmCardDescription>{{ error }}</p>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.selectedId()) {
+    <div class="gate-inbox__inline">
+      <button hlmBtn size="sm" variant="ghost" (click)="vm.close()">
+        <ng-icon hlmIcon name="lucideArrowLeft" />
+        Back to {{ vm.moduleLabel() }}
+      </button>
+    </div>
+
+    @if (vm.selected(); as item) {
+      <hlm-card>
+        <hlm-card-header>
+          <div class="gate-inbox__row">
+            <h2 hlmCardTitle>{{ item.proposal.title }}</h2>
+            <span hlmBadge [variant]="vm.statusVariant(item.status)">{{ vm.statusLabel(item.status) }}</span>
+          </div>
+          <p hlmCardDescription>{{ item.proposal.summary }}</p>
+        </hlm-card-header>
+        <div hlmCardContent>
+          <dl class="gate-inbox__facts">
+            @for (fact of vm.facts(); track fact.label) {
+              <div class="gate-inbox__fact">
+                <dt hlmMuted>{{ fact.label }}</dt>
+                @if (fact.code) {
+                  <dd><code hlmCode>{{ fact.value }}</code></dd>
+                } @else {
+                  <dd hlmSmall>{{ fact.value }}</dd>
+                }
+              </div>
+            }
+          </dl>
+        </div>
+      </hlm-card>
+
+      <div class="gate-inbox__detail">
+        <hlm-card>
+          <hlm-card-header>
+            <h3 hlmCardTitle>Preview</h3>
+            <p hlmCardDescription>What will change if this is approved.</p>
+          </hlm-card-header>
+          <div hlmCardContent>
+            @if (vm.previewMarkdown(); as markdown) {
+              <app-markdown-doc [markdown]="markdown" />
+            } @else if (vm.previewDiff(); as lines) {
+              <div hlmTableContainer>
+                <table hlmTable [attr.aria-label]="'Changes in ' + item.proposal.title">
+                  <thead hlmTHead>
+                    <tr hlmTr>
+                      <th hlmTh class="gate-inbox__diff-marker">Change</th>
+                      <th hlmTh>Line</th>
+                    </tr>
+                  </thead>
+                  <tbody hlmTBody>
+                    @for (line of lines; track $index) {
+                      <tr hlmTr>
+                        <td hlmTd class="gate-inbox__diff-marker">
+                          @switch (line.kind) {
+                            @case ('added') {
+                              <span hlmBadge variant="success">Added</span>
+                            }
+                            @case ('removed') {
+                              <span hlmBadge variant="destructive">Removed</span>
+                            }
+                            @case ('hunk') {
+                              <span hlmBadge variant="secondary">Hunk</span>
+                            }
+                          }
+                        </td>
+                        <td hlmTd><code hlmCode>{{ line.text }}</code></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else if (vm.previewPairs(); as pairs) {
+              <div hlmTableContainer>
+                <table hlmTable [attr.aria-label]="'Values in ' + item.proposal.title">
+                  <thead hlmTHead>
+                    <tr hlmTr>
+                      <th hlmTh>Field</th>
+                      <th hlmTh>Value</th>
+                    </tr>
+                  </thead>
+                  <tbody hlmTBody>
+                    @for (pair of pairs; track pair.key) {
+                      <tr hlmTr>
+                        <td hlmTd><code hlmCode>{{ pair.key }}</code></td>
+                        <td hlmTd>{{ pair.value }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </hlm-card>
+
+        <div class="gate-inbox__side">
+          @if (item.status === 'awaiting_approval') {
+            <hlm-card>
+              <hlm-card-header>
+                <h3 hlmCardTitle>Decide</h3>
+                <p hlmCardDescription>
+                  Your decision is recorded under your name. Approving lets the module apply this change.
+                </p>
+              </hlm-card-header>
+              <div hlmCardContent>
+                <form class="gate-inbox__stack">
+                  <hlm-field>
+                    <label hlmFieldLabel for="gate-decision-comment">Comment</label>
+                    <textarea
+                      hlmTextarea
+                      id="gate-decision-comment"
+                      rows="4"
+                      [formField]="vm.decisionForm.comment"
+                    ></textarea>
+                    <p hlmFieldDescription>Optional when approving, required when declining.</p>
+                    @for (err of vm.decisionForm.comment().errors(); track err.kind) {
+                      <hlm-field-error>{{ err.message }}</hlm-field-error>
+                    }
+                  </hlm-field>
+                  @if (vm.decisionError(); as error) {
+                    <p hlmSmall role="alert">{{ error }}</p>
+                  }
+                  @if (vm.isLiveHost() && !vm.signedIn()) {
+                    <p hlmMuted>Sign in to decide. Only a named {{ vm.approverTerm() }} can approve or decline.</p>
+                  }
+                </form>
+              </div>
+              <hlm-card-footer>
+                <div class="gate-inbox__actions">
+                  <button
+                    hlmBtn
+                    size="sm"
+                    type="button"
+                    [disabled]="!vm.canDecide()"
+                    [attr.aria-label]="'Approve ' + item.proposal.title"
+                    (click)="vm.approve()"
+                  >
+                    <ng-icon hlmIcon name="lucideCheck" />
+                    Approve
+                  </button>
+                  <button
+                    hlmBtn
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                    [disabled]="!vm.canDecide()"
+                    [attr.aria-label]="'Decline ' + item.proposal.title"
+                    (click)="vm.decline()"
+                  >
+                    <ng-icon hlmIcon name="lucideX" />
+                    Decline
+                  </button>
+                </div>
+              </hlm-card-footer>
+            </hlm-card>
+          } @else if (item.decisionComment) {
+            <hlm-card>
+              <hlm-card-header>
+                <h3 hlmCardTitle>{{ vm.approverTerm() }} comment</h3>
+                <p hlmCardDescription>{{ item.decisionComment }}</p>
+              </hlm-card-header>
+            </hlm-card>
+          }
+
+          <hlm-card>
+            <hlm-card-header>
+              <h3 hlmCardTitle>Audit trail</h3>
+              <p hlmCardDescription>Every step, in order. Entries are never changed or removed.</p>
+            </hlm-card-header>
+            <div hlmCardContent>
+              <ol class="gate-inbox__trail">
+                @for (entry of item.auditTrail; track entry.auditId; let last = $last) {
+                  <li class="gate-inbox__trail-entry">
+                    <div class="gate-inbox__inline">
+                      <span hlmSmall>{{ vm.auditLabel(entry) }}</span>
+                      <span hlmMuted>{{ vm.when(entry.timestamp) }}</span>
+                    </div>
+                    <span hlmMuted>{{ entry.actorName }}</span>
+                    @if (entry.detail) {
+                      <span hlmMuted>{{ entry.detail }}</span>
+                    }
+                  </li>
+                  @if (!last) {
+                    <hlm-separator />
+                  }
+                }
+              </ol>
+            </div>
+          </hlm-card>
+        </div>
+      </div>
+    } @else if (vm.missingSelection()) {
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>Nothing here</h2>
+          <p hlmCardDescription>{{ vm.moduleLabel() }} has no item {{ vm.selectedId() }}.</p>
+        </hlm-card-header>
+      </hlm-card>
+    }
+  } @else {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="gate-inbox__row">
+          <h2 hlmCardTitle>{{ vm.moduleLabel() }} inbox</h2>
+          <div class="gate-inbox__inline" role="group" [attr.aria-label]="'Filter ' + vm.moduleLabel()">
+            @for (option of vm.filters(); track option.id) {
+              <button
+                hlmBtn
+                size="sm"
+                [variant]="vm.filter() === option.id ? 'default' : 'outline'"
+                [attr.aria-pressed]="vm.filter() === option.id"
+                (click)="vm.setFilter(option.id)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <p hlmCardDescription>
+          Every save an agent or a person proposes waits here until a named {{ vm.approverTerm() }} decides.
+        </p>
+      </hlm-card-header>
+      <div hlmCardContent>
+        @if (vm.loading()) {
+          <p hlmMuted>Loading…</p>
+        } @else if (vm.visibleItems().length === 0) {
+          <p hlmMuted>Nothing to show. New proposals appear here as soon as they are sent.</p>
+        } @else {
+          <div hlmTableContainer>
+            <table hlmTable>
+              <thead hlmTHead>
+                <tr hlmTr>
+                  <th hlmTh>Proposal</th>
+                  <th hlmTh>Sent by</th>
+                  <th hlmTh>Sent</th>
+                  <th hlmTh>Status</th>
+                </tr>
+              </thead>
+              <tbody hlmTBody>
+                @for (item of vm.visibleItems(); track item.gateItemId) {
+                  <tr hlmTr>
+                    <td hlmTd class="gate-inbox__title-cell">
+                      <div class="gate-inbox__stack">
+                        <button hlmBtn variant="link" size="sm" class="gate-inbox__open" (click)="vm.open(item.gateItemId)">
+                          {{ item.proposal.title }}
+                        </button>
+                        <span hlmMuted>{{ item.proposal.moduleId }} · {{ item.proposal.action }} {{ item.proposal.resourceType }}</span>
+                      </div>
+                    </td>
+                    <td hlmTd>{{ item.submittedByName }}</td>
+                    <td hlmTd>{{ vm.when(item.submittedAt) }}</td>
+                    <td hlmTd>
+                      <span hlmBadge [variant]="vm.statusVariant(item.status)">{{ vm.statusLabel(item.status) }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </hlm-card>
+  }
+</section>

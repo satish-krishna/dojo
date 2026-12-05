@@ -130,6 +130,31 @@ async fn gate_submit(request: Request<'_>, state: State<'_, SidecarState>) -> Re
 }
 
 #[tauri::command]
+async fn gate_list(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/gate/submissions").await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn gate_get(gate_item_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("/api/gate/submissions/{}", encode(&gate_item_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn gate_decide(
+    gate_item_id: String,
+    decision: String,
+    comment: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    forward_post(
+        &state,
+        &format!("/api/gate/submissions/{}/decide", encode(&gate_item_id)),
+        json!({ "decision": decision, "comment": comment }),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn knowledge_overview(state: State<'_, SidecarState>) -> Result<Value, String> {
     forward_get(&state, "/api/modules/knowledge/overview").await
 }
@@ -466,6 +491,9 @@ pub fn run() {
             deployment_modules,
             auth_me,
             gate_submit,
+            gate_list,
+            gate_get,
+            gate_decide,
             knowledge_overview,
             knowledge_system,
             knowledge_diff,
