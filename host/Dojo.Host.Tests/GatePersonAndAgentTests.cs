@@ -120,8 +120,9 @@ public sealed class GatePersonAndAgentTests : IDisposable
         var decision = await person.PostAsJsonAsync($"/api/gate/submissions/{id}/decide", new GateDecisionRequest("approve", "Looks right"));
         decision.EnsureSuccessStatusCode();
         var record = await decision.Content.ReadFromJsonAsync<GateSubmissionRecord>();
-        Assert.Equal("approved", record!.Status);
+        Assert.Equal("applying", record!.Status);
         Assert.Equal(DojoActor.LocalPersonSubject, record.DecidedBySubject);
+        Assert.Equal("applied", (await GateTestSupport.WaitForStatusAsync(person, id, "applied", "effect_failed")).Status);
     }
 
     [Fact]

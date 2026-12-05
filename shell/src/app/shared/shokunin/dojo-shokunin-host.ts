@@ -198,6 +198,15 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
       },
       destroyRef,
     );
+
+    // The Gate applies an approved definition after the decision; refresh again once it reports the change applied.
+    bus.on(
+      'gate.effect.applied',
+      () => {
+        void childInjector.get(StudioService).refreshDiscovery();
+      },
+      destroyRef,
+    );
   });
 
   cachedInjectors.set(parentInjector, childInjector);

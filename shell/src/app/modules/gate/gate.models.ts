@@ -1,8 +1,22 @@
 import * as z from 'zod/mini';
 import type { DojoGateAction, DojoGatePreview } from '@satish-krishna/dojo-shell-contract';
 
-/** Where a submission stands. The host's decide endpoint moves `awaiting_approval` to `approved` or `rejected`. */
-export type GateItemStatus = 'pending_checks' | 'awaiting_approval' | 'approved' | 'rejected';
+/**
+ * Where a submission stands (lifecycle version 2, `docs/gate.md`). Approving moves it to `applying` while the change is
+ * delivered, then `applied`, or `effect_failed` until the person retries. Declining sends it back (`declined`),
+ * rejecting stops it (`rejected`), and the submitter may withdraw it while it waits. `approved` appears only on items
+ * filed under the first version.
+ */
+export type GateItemStatus =
+  | 'pending_checks'
+  | 'awaiting_approval'
+  | 'applying'
+  | 'applied'
+  | 'effect_failed'
+  | 'declined'
+  | 'rejected'
+  | 'withdrawn'
+  | 'approved';
 
 /** The decision a person records. The host refuses any other value and refuses agent deciders. */
 export type GateDecision = 'approve' | 'decline';

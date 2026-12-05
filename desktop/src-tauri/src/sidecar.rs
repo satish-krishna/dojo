@@ -447,6 +447,12 @@ fn launch_local_sidecar(
         .env(
             "Host__Shokunin__RemoteUrl",
             if is_remote_wf { workflow_remote_url.trim() } else { "" },
+        )
+        // The Gate lives on the embedded engine. Choosing a remote engine in Settings is the explicit choice to keep
+        // the Gate in memory for this session; the host refuses a remote engine without it.
+        .env(
+            "Host__Gate__AllowInMemoryStore",
+            if is_remote_wf { "true" } else { "false" },
         );
 
     if let Some(catalog) = catalog_override {

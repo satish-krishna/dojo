@@ -34,6 +34,16 @@ public static class ShokuninHostSetup
 
         if (!shokuninConfig.IsEmbedded)
         {
+            var gateOptions = builder.Configuration
+                .GetSection(DojoHostOptions.SectionName)
+                .Get<DojoHostOptions>()?.Gate ?? new GateOptions();
+            if (!gateOptions.AllowInMemoryStore)
+            {
+                throw new InvalidOperationException(
+                    "The Gate keeps its records on the embedded workflow engine, and Host:Shokunin:Mode is 'Remote'. " +
+                    "Set Host:Gate:AllowInMemoryStore to true to keep the Gate in memory (lost when the host stops), or use the embedded engine.");
+            }
+
             builder.Services.AddSingleton<IGateStore, InMemoryGateStore>();
             return;
         }
@@ -77,7 +87,8 @@ public static class ShokuninHostSetup
             shokunin
                 .UseCustomAuth<DojoShokuninCurrentUser>()
                 .ConfigureWeb(web => web.ConfigureForEmbeddedApp(routePrefix: EmbeddedRoutePrefix))
-                .AddStep<HttpCallStep>("http-call");
+                .AddStep<HttpCallStep>("http-call")
+                .AddStep<GateEffectStep>(ShokuninGateStore.EffectStepType);
         });
 
         builder.Services.AddSingleton<IEntityTransitionObserver, ShokuninEventRelayObserver>();

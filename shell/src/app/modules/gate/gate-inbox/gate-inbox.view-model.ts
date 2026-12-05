@@ -40,14 +40,23 @@ type BadgeVariant = 'warning' | 'success' | 'destructive' | 'secondary';
 const STATUS_VIEW: Record<GateItemStatus, { label: string; variant: BadgeVariant }> = {
   pending_checks: { label: 'Checks running', variant: 'secondary' },
   awaiting_approval: { label: 'Waiting', variant: 'warning' },
+  applying: { label: 'Applying', variant: 'secondary' },
+  applied: { label: 'Applied', variant: 'success' },
+  effect_failed: { label: 'Change failed', variant: 'destructive' },
+  declined: { label: 'Sent back', variant: 'destructive' },
+  rejected: { label: 'Rejected', variant: 'destructive' },
+  withdrawn: { label: 'Withdrawn', variant: 'secondary' },
   approved: { label: 'Approved', variant: 'success' },
-  rejected: { label: 'Declined', variant: 'destructive' },
 };
 
 const AUDIT_LABELS: Record<string, string> = {
   submitted: 'Submitted',
   approved: 'Approved',
-  rejected: 'Declined',
+  declined: 'Sent back',
+  rejected: 'Rejected',
+  reopened: 'Reopened',
+  withdrawn: 'Withdrawn',
+  effect_retry: 'Change retried',
   effect_executed: 'Change applied',
   effect_failed: 'Change failed to apply',
 };
@@ -266,7 +275,7 @@ export class GateInboxViewModel {
 }
 
 function isDecided(status: GateItemStatus): boolean {
-  return status === 'approved' || status === 'rejected';
+  return status !== 'pending_checks' && status !== 'awaiting_approval';
 }
 
 function messageOf(error: unknown): string {

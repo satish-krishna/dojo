@@ -43,6 +43,7 @@ builder.Services.AddSingleton<DesktopSecret>(sp => DesktopSecret.Load(
     sp.GetRequiredService<IHostEnvironment>(),
     Console.In));
 builder.Services.AddSingleton<EventRelayHub>();
+builder.Services.AddSingleton<GateEffectExecutor>();
 builder.Services.AddSingleton<GateService>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
@@ -206,15 +207,43 @@ app.MapGet("/api/events", async (HttpContext http, EventRelayHub relay, Cancella
     }
 });
 
-app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpContext http, GateService gate, CancellationToken ct) =>
+static GateActor GateActorOf(HttpContext http)
 {
     var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
-    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? "Anonymous";
-    var response = await gate.SubmitAsync(proposal, subject, name, ct);
-    return Results.Accepted($"/api/gate/submissions/{response.GateItemId}", response);
+    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;
+    return new GateActor(subject, name, DojoActor.IsPerson(http.User));
+}
+
+static IResult GateResult(GateOutcome outcome) =>
+    outcome.Error is not null
+        ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode)
+        : Results.Ok(outcome.Record);
+
+app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpContext http, GateService gate, CancellationToken ct) =>
+{
+    var actor = GateActorOf(http);
+    var outcome = await gate.SubmitAsync(proposal, actor.Subject, actor.Name, ct);
+    if (outcome.Error is not null || outcome.Record is null)
+    {
+        return Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode);
+    }
+
+    var record = outcome.Record;
+    return Results.Accepted(
+        $"/api/gate/submissions/{record.GateItemId}",
+        new GateSubmissionResponse(record.GateItemId, record.Status, record.SubmittedAt));
 });
 
-app.MapGet("/api/gate/submissions", (GateService gate) => Results.Ok(gate.List()));
+app.MapGet("/api/gate/submissions", async (string? state, int? limit, string? after, HttpContext http, GateService gate, CancellationToken ct) =>
+{
+    var page = await gate.ListAsync(GateListQuery.Create(state, limit, after), ct);
+    if (page.Next is not null)
+    {
+        http.Response.Headers["X-Dojo-Next-Cursor"] = page.Next;
+    }
+
+    return Results.Ok(page.Items);
+});
 
 app.MapGet("/api/gate/submissions/{gateItemId}", (string gateItemId, GateService gate) =>
 {
@@ -227,18 +256,20 @@ app.MapPost("/api/gate/submissions/{gateItemId}/decide", async (
     GateDecisionRequest request,
     HttpContext http,
     GateService gate,
-    CancellationToken ct) =>
-{
-    var isHuman = DojoActor.IsPerson(http.User);
+    CancellationToken ct) => GateResult(await gate.DecideAsync(gateItemId, request, GateActorOf(http), ct)));
 
-    var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
-    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;
+app.MapPost("/api/gate/submissions/{gateItemId}/withdraw", async (
+    string gateItemId,
+    GateWithdrawRequest? request,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.WithdrawAsync(gateItemId, request?.Reason, GateActorOf(http), ct)));
 
-    var (record, error, statusCode) = await gate.DecideAsync(gateItemId, request, subject, name, isHuman, ct);
-    return error is not null
-        ? Results.Problem(title: error, statusCode: statusCode)
-        : Results.Ok(record);
-});
+app.MapPost("/api/gate/submissions/{gateItemId}/retry-effect", async (
+    string gateItemId,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.RetryEffectAsync(gateItemId, GateActorOf(http), ct)));
 
 // Built-in Knowledge Base module API (deferred to YARP if an external backend is configured for "knowledge").
 if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))

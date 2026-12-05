@@ -1,8 +1,10 @@
-using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Dojo.Host.Gate;
+using Dojo.Host.Options;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Shokunin.Modules.Definitions.Domain;
 using Shokunin.Statecharts.Durable;
 using Shokunin.Statecharts.Runtime;
@@ -10,23 +12,32 @@ using Shokunin.Statecharts.Runtime;
 namespace Dojo.Host.Shokunin;
 
 /// <summary>
-/// Durable <see cref="IGateStore"/> backed by Shokunin's statechart runtime.
-/// Each Gate submission is persisted as a durable <c>dojo-gate-submission</c> entity pinned to the
-/// platform statechart definition, giving every proposal durable storage across restarts and an atomic
-/// Shokunin transition log alongside Dojo's Gate audit trail.
+/// Durable <see cref="IGateStore"/> on the embedded engine. Each proposal is a <c>dojo-gate-submission</c> statechart entity
+/// whose id comes from its idempotency key, so the engine's own store refuses a duplicate. Version 2 of the statechart
+/// carries the whole lifecycle (<see cref="GateLifecycle"/>); an approved change is delivered by the <c>applying</c>
+/// state's activity, the <c>dojo-gate-apply-effect</c> workflow, with bounded retries. Events carry only what they add,
+/// and the audit trail is read from the engine's append-only transition log. Items filed under version 1 finish on it.
 /// </summary>
-public sealed class ShokuninGateStore(IServiceScopeFactory scopeFactory) : IGateStore
+public sealed class ShokuninGateStore(
+    IServiceScopeFactory scopeFactory,
+    GateEffectExecutor effects,
+    IOptions<DojoHostOptions> hostOptions) : IGateStore
 {
     public const string GateDefinitionId = "dojo-gate-submission";
     public const string GateEntityType = "dojo-gate-submission";
+    public const string EffectWorkflowId = "dojo-gate-apply-effect";
+    public const string EffectStepType = "dojo-gate-effect";
+    public const string SystemActor = "system:gate-dispatcher";
 
-    private const string GateStatechartJson = """
+    private const int LifecycleVersion = 2;
+
+    public const string GateStatechartJson = """
         {
           "entityType": "dojo-gate-submission",
-          "version": 1,
+          "version": 2,
           "metadata": {
             "displayName": "Gate Submission",
-            "description": "Platform statechart governing gated proposals from submission through human approval or decline.",
+            "description": "Platform statechart for gated proposals: the person approves, declines, rejects or reopens; the approved change is applied with bounded retries.",
             "category": "Platform",
             "tags": ["platform", "gate"]
           },
@@ -34,30 +45,77 @@ public sealed class ShokuninGateStore(IServiceScopeFactory scopeFactory) : IGate
           "states": {
             "awaiting_approval": {
               "on": {
-                "gate.approve": [{ "to": "approved" }],
-                "gate.decline": [{ "to": "rejected" }]
+                "gate.approve": [{ "to": "applying" }],
+                "gate.decline": [{ "to": "declined" }],
+                "gate.reject": [{ "to": "rejected" }],
+                "gate.withdraw": [{ "to": "withdrawn" }]
               }
             },
-            "approved": {
+            "declined": {
               "on": {
-                "gate.effect.recorded": [{ "to": "approved" }]
+                "gate.revise": [{ "to": "awaiting_approval" }],
+                "gate.reopen": [{ "to": "awaiting_approval" }]
               }
             },
             "rejected": {
-              "terminal": true
-            }
+              "on": {
+                "gate.reopen": [{ "to": "awaiting_approval" }]
+              }
+            },
+            "applying": {
+              "activity": "dojo-gate-apply-effect",
+              "on": {
+                "gate.effect.applied": [{ "to": "applied" }],
+                "activity.failed": [{ "to": "effect_failed" }]
+              }
+            },
+            "effect_failed": {
+              "on": {
+                "gate.retry_effect": [{ "to": "applying" }]
+              }
+            },
+            "applied": { "terminal": true },
+            "withdrawn": { "terminal": true }
           }
         }
         """;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    private readonly ConcurrentDictionary<string, string> _byIdempotencyKey = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _initLock = new(1, 1);
-    private readonly SemaphoreSlim _writeLock = new(1, 1);
     private volatile bool _initialized;
-    private int _definitionVersion = 1;
-    private int _sequence;
+    private int _definitionVersion;
+
+    /// <summary>The effect workflow: one step that delivers the change, retried on failure, then failing the activity.</summary>
+    public static string EffectWorkflowJson(GateOptions options)
+    {
+        var interval = TimeSpan.TryParse(options.EffectRetryInterval, CultureInfo.InvariantCulture, out var parsed) && parsed > TimeSpan.Zero
+            ? parsed
+            : TimeSpan.FromSeconds(5);
+        var retries = Math.Clamp(options.EffectMaxRetries, 0, 20);
+        return $$"""
+            {
+              "id": "{{EffectWorkflowId}}",
+              "version": 1,
+              "metadata": {
+                "displayName": "Apply approved change",
+                "description": "Platform activity: delivers a change the person approved to the module that owns it.",
+                "category": "Platform",
+                "emittedEvents": [
+                  { "event": "{{GateLifecycle.EffectAppliedEvent}}", "description": "The module accepted the change." }
+                ]
+              },
+              "steps": [
+                {
+                  "id": "deliver",
+                  "stepType": "{{EffectStepType}}",
+                  "inputPath": "$",
+                  "onError": { "behavior": "retry", "retryInterval": "{{interval.ToString("c", CultureInfo.InvariantCulture)}}", "maxRetries": {{retries}}, "onExhausted": "terminate" }
+                }
+              ]
+            }
+            """;
+    }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -76,61 +134,25 @@ public sealed class ShokuninGateStore(IServiceScopeFactory scopeFactory) : IGate
 
             using var scope = scopeFactory.CreateScope();
             var publisher = scope.ServiceProvider.GetRequiredService<DefinitionPublisher>();
-            var published = await publisher.Publish(
-                new DefinitionDraft(GateDefinitionId, DefinitionKind.Statechart, GateStatechartJson, "system:dojo-host"),
-                cancellationToken);
 
+            // The activity first: the statechart names it.
+            var workflow = await publisher.Publish(
+                new DefinitionDraft(EffectWorkflowId, DefinitionKind.Workflow, EffectWorkflowJson(hostOptions.Value.Gate), SystemActor),
+                cancellationToken);
+            if (!workflow.IsSuccess)
+            {
+                throw new InvalidOperationException($"Failed to register platform workflow '{EffectWorkflowId}': {workflow.Error?.Message}");
+            }
+
+            var published = await publisher.Publish(
+                new DefinitionDraft(GateDefinitionId, DefinitionKind.Statechart, GateStatechartJson, SystemActor),
+                cancellationToken);
             if (!published.IsSuccess || published.Value is null)
             {
-                throw new InvalidOperationException(
-                    $"Failed to register platform statechart '{GateDefinitionId}': {published.Error?.Message}");
+                throw new InvalidOperationException($"Failed to register platform statechart '{GateDefinitionId}': {published.Error?.Message}");
             }
 
             _definitionVersion = published.Value.Record.Version;
-
-            // Hydrate idempotency index and sequence counter from existing durable gate entities.
-            var query = scope.ServiceProvider.GetRequiredService<IEntityQuery>();
-            EntityKey? cursor = null;
-            var maxSeq = 0;
-
-            while (true)
-            {
-                var page = await query.Query(
-                    new EntityQuery(
-                        EntityType: GateEntityType,
-                        State: null,
-                        Status: null,
-                        Sort: EntitySort.CreatedUtc,
-                        Order: SortOrder.Asc,
-                        After: cursor,
-                        Limit: 100),
-                    cancellationToken);
-
-                foreach (var entity in page.Items)
-                {
-                    var record = DeserializeRecord(entity);
-                    if (record is not null)
-                    {
-                        _byIdempotencyKey[record.Proposal.IdempotencyKey] = record.GateItemId;
-                    }
-
-                    if (entity.Id.StartsWith("gate-", StringComparison.Ordinal) &&
-                        int.TryParse(entity.Id.AsSpan("gate-".Length), out var num) &&
-                        num > maxSeq)
-                    {
-                        maxSeq = num;
-                    }
-                }
-
-                if (page.Next is null || page.Items.Count == 0)
-                {
-                    break;
-                }
-
-                cursor = page.Next;
-            }
-
-            _sequence = maxSeq;
             _initialized = true;
         }
         finally
@@ -139,250 +161,335 @@ public sealed class ShokuninGateStore(IServiceScopeFactory scopeFactory) : IGate
         }
     }
 
-    public async Task<(GateSubmissionRecord Record, bool Created)> SubmitAsync(
+    public async Task<GateSubmitOutcome> SubmitAsync(
         GateProposalRequest proposal,
         string actorSubject,
         string actorName,
         CancellationToken cancellationToken)
     {
         await InitializeAsync(cancellationToken);
+        var id = GateItemIds.FromIdempotencyKey(proposal.IdempotencyKey);
 
-        await _writeLock.WaitAsync(cancellationToken);
+        if (Find(id) is { } existing)
+        {
+            return Repeat(existing, proposal);
+        }
+
+        var data = new JsonObject
+        {
+            ["lifecycle"] = LifecycleVersion,
+            ["proposal"] = JsonSerializer.SerializeToNode(proposal, JsonOptions),
+            ["submittedBy"] = new JsonObject { ["subject"] = actorSubject, ["name"] = actorName },
+            ["submittedAt"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["revision"] = 1,
+            ["decision"] = null,
+            ["effect"] = null,
+            ["notes"] = new JsonObject(),
+        };
+
         try
         {
-            if (_byIdempotencyKey.TryGetValue(proposal.IdempotencyKey, out var existingId))
-            {
-                var existing = Find(existingId);
-                if (existing is not null)
-                {
-                    return (existing, false);
-                }
-            }
-
-            var id = $"gate-{Interlocked.Increment(ref _sequence)}";
-            var now = DateTimeOffset.UtcNow.ToString("O");
-            var audit = new GateAuditEntry(
-                $"aud-{Guid.NewGuid():N}",
-                id,
-                "submitted",
-                actorSubject,
-                actorName,
-                now,
-                $"{proposal.Action} {proposal.resourceKey()} (draft {proposal.DraftRef})");
-
-            var record = new GateSubmissionRecord(
-                id,
-                proposal,
-                actorSubject,
-                actorName,
-                now,
-                "awaiting_approval",
-                null,
-                null,
-                null,
-                null,
-                false,
-                [audit]);
-
-            var data = SerializeData(record);
             using var scope = scopeFactory.CreateScope();
             var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
             await dispatcher.Create(id, GateDefinitionId, _definitionVersion, data);
-
-            _byIdempotencyKey[proposal.IdempotencyKey] = id;
-            return (record, true);
         }
-        finally
+        catch (ConcurrencyException)
         {
-            _writeLock.Release();
+            // Another caller filed the same key first; the store is the referee.
+            var winner = Find(id) ?? throw new InvalidOperationException($"Submission '{id}' exists but could not be read.");
+            return Repeat(winner, proposal);
         }
+
+        var created = Find(id) ?? throw new InvalidOperationException($"Submission '{id}' was created but could not be read.");
+        return new GateSubmitOutcome(created, true, null, 201);
     }
 
-    public IReadOnlyList<GateSubmissionRecord> List()
+    public async Task<GatePage> ListAsync(GateListQuery query, CancellationToken cancellationToken)
     {
-        EnsureInitializedSync();
+        await InitializeAsync(cancellationToken);
         using var scope = scopeFactory.CreateScope();
-        var query = scope.ServiceProvider.GetRequiredService<IEntityQuery>();
-        var items = new List<GateSubmissionRecord>();
-        EntityKey? cursor = null;
+        var entityQuery = scope.ServiceProvider.GetRequiredService<IEntityQuery>();
+        var store = scope.ServiceProvider.GetRequiredService<IEntityStore>();
 
-        while (true)
-        {
-            var page = query.Query(
-                new EntityQuery(
-                    EntityType: GateEntityType,
-                    State: null,
-                    Status: null,
-                    Sort: EntitySort.CreatedUtc,
-                    Order: SortOrder.Desc,
-                    After: cursor,
-                    Limit: 100),
-                CancellationToken.None).GetAwaiter().GetResult();
+        var page = await entityQuery.Query(
+            new EntityQuery(
+                EntityType: GateEntityType,
+                State: query.State,
+                Status: null,
+                Sort: EntitySort.CreatedUtc,
+                Order: SortOrder.Desc,
+                After: DecodeCursor(query.After),
+                Limit: query.Limit),
+            cancellationToken);
 
-            foreach (var entity in page.Items)
-            {
-                var record = DeserializeRecord(entity);
-                if (record is not null)
-                {
-                    items.Add(record);
-                }
-            }
-
-            if (page.Next is null || page.Items.Count == 0)
-            {
-                break;
-            }
-
-            cursor = page.Next;
-        }
-
-        return items.OrderByDescending(r => r.SubmittedAt, StringComparer.Ordinal).ToList();
+        var items = page.Items.Select(entity => Read(entity, store)).OfType<GateSubmissionRecord>().ToList();
+        return new GatePage(items, page.Next is null || page.Items.Count == 0 ? null : EncodeCursor(page.Next));
     }
 
     public GateSubmissionRecord? Find(string gateItemId)
     {
-        EnsureInitializedSync();
         using var scope = scopeFactory.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<IEntityStore>();
         var entity = store.Load(gateItemId);
-        return entity is null || !string.Equals(entity.EntityType, GateEntityType, StringComparison.Ordinal)
-            ? null
-            : DeserializeRecord(entity);
+        return entity is null || !IsGateEntity(entity) ? null : Read(entity, store);
     }
 
-    public async Task<(GateSubmissionRecord? Record, GateAuditEntry? DecisionAudit, string? Error, int StatusCode)> RecordDecisionAsync(
-        string gateItemId,
-        string decision,
-        string? comment,
-        string approverSubject,
-        string approverName,
-        CancellationToken cancellationToken)
+    /// <summary>The payload the effect activity delivers for an item in <c>applying</c>, or null when it is not in that state.</summary>
+    public GateEffectCallbackPayload? EffectPayloadFor(string gateItemId)
     {
-        await InitializeAsync(cancellationToken);
-
-        await _writeLock.WaitAsync(cancellationToken);
-        try
-        {
-            var current = Find(gateItemId);
-            if (current is null)
-            {
-                return (null, null, $"Submission '{gateItemId}' was not found.", 404);
-            }
-
-            if (current.Status != "awaiting_approval")
-            {
-                return (null, null, $"Submission '{gateItemId}' is already '{current.Status}'.", 409);
-            }
-
-            var now = DateTimeOffset.UtcNow.ToString("O");
-            var nextStatus = decision == "approve" ? "approved" : "rejected";
-            var decisionAudit = new GateAuditEntry(
-                $"aud-{Guid.NewGuid():N}",
-                gateItemId,
-                nextStatus,
-                approverSubject,
-                approverName,
-                now,
-                comment);
-
-            var updated = current with
-            {
-                Status = nextStatus,
-                DecidedBySubject = approverSubject,
-                DecidedByName = approverName,
-                DecidedAt = now,
-                DecisionComment = comment,
-                AuditTrail = [.. current.AuditTrail, decisionAudit],
-            };
-
-            var evtName = decision == "approve" ? "gate.approve" : "gate.decline";
-            using var scope = scopeFactory.CreateScope();
-            var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
-            var outcome = await dispatcher.Dispatch(
-                gateItemId,
-                new StateEvent(evtName, SerializeData(updated), By: approverSubject));
-
-            if (outcome is not DispatchOutcome.Transitioned)
-            {
-                return (null, null, $"Submission '{gateItemId}' could not transition ({outcome}).", 409);
-            }
-
-            return (updated, decisionAudit, null, 200);
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
-    }
-
-    public async Task<GateSubmissionRecord> RecordEffectAsync(
-        string gateItemId,
-        bool dispatched,
-        string effectTarget,
-        string gateTerm,
-        CancellationToken cancellationToken)
-    {
-        await InitializeAsync(cancellationToken);
-
-        await _writeLock.WaitAsync(cancellationToken);
-        try
-        {
-            var current = Find(gateItemId)
-                ?? throw new InvalidOperationException($"Submission '{gateItemId}' was not found.");
-
-            var effectAudit = new GateAuditEntry(
-                $"aud-{Guid.NewGuid():N}",
-                gateItemId,
-                dispatched ? "effect_executed" : "effect_failed",
-                "system:gate-dispatcher",
-                gateTerm,
-                DateTimeOffset.UtcNow.ToString("O"),
-                effectTarget);
-
-            var updated = current with
-            {
-                EffectDispatched = dispatched,
-                AuditTrail = [.. current.AuditTrail, effectAudit],
-            };
-
-            using var scope = scopeFactory.CreateScope();
-            var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
-            await dispatcher.Dispatch(
-                gateItemId,
-                new StateEvent("gate.effect.recorded", SerializeData(updated), By: "system:gate-dispatcher"));
-
-            return updated;
-        }
-        finally
-        {
-            _writeLock.Release();
-        }
-    }
-
-    private void EnsureInitializedSync()
-    {
-        if (!_initialized)
-        {
-            InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
-        }
-    }
-
-    private static JsonObject SerializeData(GateSubmissionRecord record)
-    {
-        var node = JsonSerializer.SerializeToNode(record, JsonOptions) as JsonObject
-            ?? throw new InvalidOperationException("Failed to serialize GateSubmissionRecord to JsonObject.");
-        return node;
-    }
-
-    private static GateSubmissionRecord? DeserializeRecord(EntityInstance entity)
-    {
-        var record = entity.Data.Deserialize<GateSubmissionRecord>(JsonOptions);
-        if (record is null)
+        using var scope = scopeFactory.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IEntityStore>();
+        var entity = store.Load(gateItemId);
+        if (entity is null || !IsGateEntity(entity) || !IsVersion2(entity) || entity.State != GateLifecycle.Applying)
         {
             return null;
         }
 
-        // Authoritative state comes from the Shokunin entity state.
-        return record with { Status = entity.State };
+        var record = Read(entity, store);
+        var decisionId = entity.Data["decision"]?["id"]?.GetValue<string>();
+        return record is null || decisionId is null ? null : InMemoryGateStore.EffectPayload(record, decisionId);
+    }
+
+    public async Task<GateOutcome> ApplyAsync(
+        string gateItemId,
+        GateCommand command,
+        string? reason,
+        GateActor actor,
+        CancellationToken cancellationToken)
+    {
+        await InitializeAsync(cancellationToken);
+
+        EntityInstance? entity;
+        using (var scope = scopeFactory.CreateScope())
+        {
+            entity = scope.ServiceProvider.GetRequiredService<IEntityStore>().Load(gateItemId);
+        }
+
+        if (entity is null || !IsGateEntity(entity))
+        {
+            return GateOutcome.Fail($"Submission '{gateItemId}' was not found.", 404);
+        }
+
+        if (!IsVersion2(entity))
+        {
+            return await ApplyLegacyAsync(entity, command, reason, actor, cancellationToken);
+        }
+
+        if (!GateLifecycle.AllowedFrom(command).Contains(entity.State))
+        {
+            return GateOutcome.Fail(
+                $"Submission '{gateItemId}' is '{entity.State}', so it cannot be {GateLifecycle.AuditEvent(GateLifecycle.EventName(command))}.",
+                409);
+        }
+
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        var seqKey = entity.Seq.ToString(CultureInfo.InvariantCulture);
+        var payload = new JsonObject
+        {
+            ["notes"] = new JsonObject
+            {
+                [seqKey] = new JsonObject { ["actorName"] = actor.Name, ["reason"] = reason, ["at"] = now },
+            },
+        };
+
+        if (GateLifecycle.IsDecision(command))
+        {
+            payload["decision"] = new JsonObject
+            {
+                ["id"] = $"dec-{Guid.NewGuid():N}",
+                ["kind"] = GateLifecycle.AuditEvent(GateLifecycle.EventName(command)),
+                ["bySubject"] = actor.Subject,
+                ["byName"] = actor.Name,
+                ["at"] = now,
+                ["reason"] = reason,
+                ["revision"] = entity.Data["revision"]?.GetValue<int>() ?? 1,
+            };
+        }
+        else if (command == GateCommand.Reopen)
+        {
+            payload["decision"] = null;
+        }
+
+        DispatchOutcome outcome;
+        using (var scope = scopeFactory.CreateScope())
+        {
+            var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
+
+            // Armed on the state the caller saw: if anything moved the item since, the engine drops the event.
+            outcome = await dispatcher.Dispatch(
+                gateItemId,
+                new StateEvent(GateLifecycle.EventName(command), payload, By: actor.Subject, ArmedSeq: entity.Seq));
+        }
+
+        return outcome switch
+        {
+            DispatchOutcome.Transitioned => GateOutcome.Ok(Find(gateItemId)!),
+            DispatchOutcome.DroppedStale => GateOutcome.Fail($"Submission '{gateItemId}' changed while this was being sent; reload it and try again.", 409),
+            _ => GateOutcome.Fail($"Submission '{gateItemId}' could not move ({outcome}).", 409),
+        };
+    }
+
+    public static bool IsGateEntity(EntityInstance entity) =>
+        string.Equals(entity.EntityType, GateEntityType, StringComparison.Ordinal);
+
+    private static bool IsVersion2(EntityInstance entity) =>
+        entity.Data["lifecycle"] is JsonValue value && value.TryGetValue<int>(out var version) && version >= LifecycleVersion;
+
+    private static GateSubmitOutcome Repeat(GateSubmissionRecord existing, GateProposalRequest proposal) =>
+        string.Equals(existing.Proposal.DraftHash, proposal.DraftHash, StringComparison.Ordinal)
+            ? new GateSubmitOutcome(existing, false, null, 200)
+            : new GateSubmitOutcome(null, false, GateItemIds.ConflictMessage, 409);
+
+    private GateSubmissionRecord? Read(EntityInstance entity, IEntityStore store)
+    {
+        if (!IsVersion2(entity))
+        {
+            var legacy = entity.Data.Deserialize<GateSubmissionRecord>(JsonOptions);
+            return legacy is null ? null : legacy with { Status = entity.State, LifecycleVersion = 1 };
+        }
+
+        var data = entity.Data;
+        var proposal = data["proposal"].Deserialize<GateProposalRequest>(JsonOptions);
+        if (proposal is null)
+        {
+            return null;
+        }
+
+        var submittedBySubject = Text(data["submittedBy"]?["subject"]) ?? "anonymous";
+        var submittedByName = Text(data["submittedBy"]?["name"]) ?? submittedBySubject;
+        var submittedAt = Text(data["submittedAt"]) ?? entity.CreatedUtc.ToString("O");
+        var decision = data["decision"] as JsonObject;
+        var effect = data["effect"] as JsonObject;
+        var notes = data["notes"] as JsonObject;
+
+        var audit = new List<GateAuditEntry>
+        {
+            new($"aud-{entity.Id}-submitted", entity.Id, "submitted", submittedBySubject, submittedByName, submittedAt, $"{proposal.Action} {proposal.resourceKey()} (draft {proposal.DraftRef})"),
+        };
+
+        foreach (var transition in store.Log(entity.Id).OrderBy(t => t.Seq))
+        {
+            var note = notes?[transition.Seq.ToString(CultureInfo.InvariantCulture)] as JsonObject;
+            var auditEvent = GateLifecycle.AuditEvent(transition.Event);
+            var system = transition.By is null;
+            var detail = Text(note?["reason"]);
+            if (transition.Event == GateLifecycle.EffectAppliedEvent)
+            {
+                detail = Text(effect?["target"]);
+            }
+            else if (transition.Event == "activity.failed")
+            {
+                detail = effects.LastError(entity.Id) ?? "The change could not be applied.";
+            }
+
+            audit.Add(new GateAuditEntry(
+                transition.Id.ToString(),
+                entity.Id,
+                auditEvent,
+                transition.By ?? SystemActor,
+                Text(note?["actorName"]) ?? (system ? "Gate" : transition.By!),
+                transition.At.ToString("O"),
+                detail));
+        }
+
+        var failed = entity.State == GateLifecycle.EffectFailed;
+        return new GateSubmissionRecord(
+            entity.Id,
+            proposal,
+            submittedBySubject,
+            submittedByName,
+            submittedAt,
+            entity.State,
+            Text(decision?["bySubject"]),
+            Text(decision?["byName"]),
+            Text(decision?["at"]),
+            Text(decision?["reason"]),
+            effect?["dispatched"]?.GetValue<bool>() ?? false,
+            audit)
+        {
+            LifecycleVersion = LifecycleVersion,
+            Revision = data["revision"]?.GetValue<int>() ?? 1,
+            EffectTarget = Text(effect?["target"]),
+            EffectAt = Text(effect?["at"]),
+            EffectError = failed ? effects.LastError(entity.Id) ?? "The change could not be applied." : null,
+        };
+    }
+
+    /// <summary>
+    /// Items filed under version 1 of the statechart finish on it: approve or decline only, with the whole record in each
+    /// event and the change delivered once, inline, as before.
+    /// </summary>
+    private async Task<GateOutcome> ApplyLegacyAsync(
+        EntityInstance entity,
+        GateCommand command,
+        string? reason,
+        GateActor actor,
+        CancellationToken cancellationToken)
+    {
+        if (command is not (GateCommand.Approve or GateCommand.Decline) || entity.State != GateLifecycle.AwaitingApproval)
+        {
+            return GateOutcome.Fail($"Submission '{entity.Id}' was filed under the first version of the Gate and is '{entity.State}'; it can only be approved or declined while waiting.", 409);
+        }
+
+        var current = entity.Data.Deserialize<GateSubmissionRecord>(JsonOptions)
+            ?? throw new InvalidOperationException($"Submission '{entity.Id}' could not be read.");
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        var nextStatus = command == GateCommand.Approve ? GateLifecycle.LegacyApproved : GateLifecycle.Rejected;
+        var decisionAudit = new GateAuditEntry($"aud-{Guid.NewGuid():N}", entity.Id, nextStatus, actor.Subject, actor.Name, now, reason);
+        var updated = current with
+        {
+            Status = nextStatus,
+            DecidedBySubject = actor.Subject,
+            DecidedByName = actor.Name,
+            DecidedAt = now,
+            DecisionComment = reason,
+            AuditTrail = [.. current.AuditTrail, decisionAudit],
+        };
+
+        using var scope = scopeFactory.CreateScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
+        var outcome = await dispatcher.Dispatch(
+            entity.Id,
+            new StateEvent(command == GateCommand.Approve ? "gate.approve" : "gate.decline", Serialize(updated), By: actor.Subject, ArmedSeq: entity.Seq));
+        if (outcome is not DispatchOutcome.Transitioned)
+        {
+            return GateOutcome.Fail($"Submission '{entity.Id}' could not move ({outcome}).", 409);
+        }
+
+        if (command == GateCommand.Approve)
+        {
+            var result = await effects.ExecuteAsync(InMemoryGateStore.EffectPayload(updated, decisionAudit.AuditId), cancellationToken);
+            if (!result.NoTarget)
+            {
+                var effectAudit = new GateAuditEntry($"aud-{Guid.NewGuid():N}", entity.Id, result.Dispatched ? "effect_executed" : "effect_failed", SystemActor, "Gate", DateTimeOffset.UtcNow.ToString("O"), result.Error ?? result.Target);
+                updated = updated with { EffectDispatched = result.Dispatched, AuditTrail = [.. updated.AuditTrail, effectAudit] };
+                await dispatcher.Dispatch(entity.Id, new StateEvent("gate.effect.recorded", Serialize(updated), By: SystemActor));
+            }
+        }
+
+        return GateOutcome.Ok(updated with { LifecycleVersion = 1 });
+    }
+
+    private static JsonObject Serialize(GateSubmissionRecord record) =>
+        JsonSerializer.SerializeToNode(record, JsonOptions) as JsonObject
+        ?? throw new InvalidOperationException("Failed to serialize the Gate record.");
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static string EncodeCursor(EntityKey key) =>
+        $"{key.CreatedUtc.Ticks.ToString(CultureInfo.InvariantCulture)}.{key.Id}";
+
+    private static EntityKey? DecodeCursor(string? cursor)
+    {
+        if (string.IsNullOrWhiteSpace(cursor))
+        {
+            return null;
+        }
+
+        var dot = cursor.IndexOf('.');
+        return dot > 0 && long.TryParse(cursor.AsSpan(0, dot), NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            ? new EntityKey(new DateTime(ticks, DateTimeKind.Utc), cursor[(dot + 1)..])
+            : null;
     }
 }

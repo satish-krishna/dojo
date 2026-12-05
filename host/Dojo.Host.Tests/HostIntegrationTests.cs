@@ -187,7 +187,9 @@ public sealed class HostIntegrationTests
 
         var record = await humanDecision.Content.ReadFromJsonAsync<GateSubmissionRecord>();
         Assert.NotNull(record);
-        Assert.Equal("approved", record!.Status);
+        Assert.Equal("applying", record!.Status);
+        record = await GateTestSupport.WaitForStatusAsync(client, firstBody.GateItemId, "applied", "effect_failed");
+        Assert.Equal("applied", record.Status);
         Assert.Equal("Alex Rivera", record.DecidedByName);
         Assert.True(record.EffectDispatched);
         Assert.Equal(3, record.AuditTrail.Count);

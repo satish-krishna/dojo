@@ -1,4 +1,5 @@
 using Dojo.Host.Events;
+using Dojo.Host.Gate;
 using Microsoft.Extensions.DependencyInjection;
 using Shokunin.Statecharts.Durable;
 using Shokunin.Statecharts.Runtime;
@@ -8,11 +9,12 @@ namespace Dojo.Host.Shokunin;
 /// <summary>
 /// Relays Shokunin entity creations and durable statechart transitions onto Dojo's SSE <see cref="EventRelayHub"/>
 /// so connected shell modules (`/entities`, `/runs`, notifications flyout) update in real time.
-/// Skips internal <c>dojo-gate-submission</c> entities because <c>GateService</c> already publishes canonical
-/// white-labelled <c>gate.*</c> events.
+/// Gate items are not relayed as entities: <c>GateService</c> publishes the canonical white-labelled <c>gate.*</c> events,
+/// and this observer adds the one it cannot, the outcome of an approved change applied in the background.
 /// </summary>
 public sealed class ShokuninEventRelayObserver(
     IServiceScopeFactory scopeFactory,
+    IServiceProvider services,
     EventRelayHub eventRelay) : IEntityTransitionObserver
 {
     public Task OnEntityCreated(string entityId)
@@ -50,8 +52,19 @@ public sealed class ShokuninEventRelayObserver(
         using var scope = scopeFactory.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<IEntityStore>();
         var entity = store.Load(entityId);
-        if (entity is null || string.Equals(entity.EntityType, ShokuninGateStore.GateEntityType, StringComparison.Ordinal))
+        if (entity is null)
         {
+            return Task.CompletedTask;
+        }
+
+        if (ShokuninGateStore.IsGateEntity(entity))
+        {
+            if (entity.State is GateLifecycle.Applied or GateLifecycle.EffectFailed &&
+                services.GetRequiredService<ShokuninGateStore>().Find(entityId) is { } record)
+            {
+                services.GetRequiredService<GateService>().PublishEffectOutcome(record);
+            }
+
             return Task.CompletedTask;
         }
 
