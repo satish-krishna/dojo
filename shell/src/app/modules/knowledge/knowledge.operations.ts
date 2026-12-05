@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { INVOKE, Transport, WIRE } from '../transport';
-import { DesktopSettingsOperations } from './desktop-settings.operations';
+import { INVOKE, Transport, WIRE } from '../../transport';
+import { DesktopSettingsOperations } from '../../operations/desktop-settings.operations';
 import type {
   KnowledgeDiffResponse,
   KnowledgeDistributionConfig,
@@ -18,12 +18,12 @@ import type {
   KnowledgeSystemSummary,
   KnowledgeUpstreamProbe,
   LaunchAssistantResult,
-} from '../knowledge/knowledge.models';
+} from './knowledge.models';
 import {
   SAMPLE_BILLING_DIFF,
   SAMPLE_KNOWLEDGE_OVERVIEW,
   SAMPLE_SYSTEM_DETAILS,
-} from '../knowledge/knowledge.sample-fallback';
+} from './knowledge.sample-fallback';
 
 /**
  * Operations facade for the Knowledge Base module over jig's transport seam.

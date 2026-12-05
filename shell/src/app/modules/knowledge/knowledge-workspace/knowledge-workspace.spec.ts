@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MODULE_HARNESS, provideModuleHarness } from '@satish-krishna/dojo-module-harness';
 import { throwError } from 'rxjs';
-import { Transport } from '../../transport';
+import { Transport } from '../../../transport';
 import { KnowledgeWorkspace } from './knowledge-workspace';
 import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
 

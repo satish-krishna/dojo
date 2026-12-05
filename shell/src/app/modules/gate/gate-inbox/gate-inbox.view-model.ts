@@ -10,7 +10,7 @@ import {
   DOJO_NAV,
   createDojoLogger,
 } from '@satish-krishna/dojo-shell-contract';
-import { GateInboxOperations } from '../../operations/gate-inbox.operations';
+import { GateInboxOperations } from '../gate-inbox.operations';
 import {
   type GateAuditEntry,
   type GateDecision,

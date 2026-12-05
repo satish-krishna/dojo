@@ -1,4 +1,4 @@
-@reference "../../../styles.css";
+@reference "../../../../styles.css";
 
 .knowledge-workspace {
   @apply grid gap-3;

@@ -40,6 +40,13 @@ Convert an observable at the edge, with `toSignal` or the async pipe, never by c
     Good: protected readonly heroes = toSignal(this.heroService.list(), { initialValue: [] });
     Bad:  ngOnInit() { this.heroService.list().subscribe(h => this.heroes = h); }
 
+### no-eager-module-import
+
+Module code lives under `src/app/modules/<id>/` and loads lazily, always. Outside a module's own folder, reach it only through a dynamic `import()` (register it in `BUILT_IN_MODULES`), through the remote loader, or with `import type` for its types. Code two modules share goes in `src/app/shared/`, never in one module that the other imports.
+
+    Good: load: () => import('../modules/gate/gate-inbox/gate-inbox').then((m) => m.GateInbox)
+    Bad:  import { GateInbox } from '../modules/gate/gate-inbox/gate-inbox';  // in module-page.ts
+
 ### no-explicit-standalone
 
 Do not set `standalone` in `@Component` at all. Standalone is the Angular v20+ default.

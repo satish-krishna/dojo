@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
-import { SAMPLE_KNOWLEDGE_OVERVIEW } from '../knowledge/knowledge.sample-fallback';
-import { INVOKE, Transport, WIRE } from '../transport';
+import { SAMPLE_KNOWLEDGE_OVERVIEW } from './knowledge.sample-fallback';
+import { INVOKE, Transport, WIRE } from '../../transport';
 import { KnowledgeOperations } from './knowledge.operations';
 
 describe('KnowledgeOperations (Tauri IPC wire)', () => {

@@ -6,6 +6,7 @@ import { BrandService } from '../brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/brand.testing';
 import { provideShellIcons } from '../brand/shell-icons';
 import { provideShellContract } from '../shell-contract';
+import { BUILT_IN_MODULES } from './built-in-modules';
 import { ModulePage } from './module-page';
 
 describe('ModulePage', () => {
@@ -43,5 +44,12 @@ describe('ModulePage', () => {
     expect(executed).toHaveBeenCalledTimes(1);
     expect(page.textContent).toContain('Coming soon');
     expect(page.textContent).toContain('Requests is coming soon');
+  });
+
+  it('loads each built-in module through its dynamic import', async () => {
+    for (const [id, entry] of Object.entries(BUILT_IN_MODULES)) {
+      const component = await entry.load();
+      expect(typeof component, `${id} did not load a component`).toBe('function');
+    }
   });
 });

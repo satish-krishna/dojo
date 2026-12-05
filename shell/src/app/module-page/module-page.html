@@ -1,8 +1,8 @@
 @if (vm.module(); as module) {
-  @if (module.id === 'knowledge' && !module.remote) {
+  @if (vm.builtIn()?.layout === 'workspace') {
     <section class="module-page module-page--workspace" [attr.data-dojo-module]="module.id">
-      @defer (on immediate) {
-        <app-knowledge-workspace />
+      @if (vm.moduleComponent(); as component) {
+        <ng-container [ngComponentOutlet]="component" />
       }
     </section>
   } @else {
@@ -65,9 +65,16 @@
         }
       </header>
 
-      @if (module.id === 'gate' && !module.remote) {
-        @defer (on immediate) {
-          <app-gate-inbox />
+      @if (vm.builtIn()) {
+        @if (vm.moduleComponent(); as component) {
+          <ng-container [ngComponentOutlet]="component" />
+        } @else if (vm.moduleLoadFailed()) {
+          <hlm-card>
+            <hlm-card-header>
+              <h2 hlmCardTitle>{{ module.label }} did not load</h2>
+              <p hlmCardDescription>Reload the page to try again.</p>
+            </hlm-card-header>
+          </hlm-card>
         }
       } @else {
         <hlm-card>

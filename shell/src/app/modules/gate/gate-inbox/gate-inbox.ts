@@ -18,7 +18,7 @@ import { HlmSeparator } from '@spartan-ng/helm/separator';
 import { HlmTable, HlmTableContainer, HlmTBody, HlmTd, HlmTh, HlmTHead, HlmTr } from '@spartan-ng/helm/table';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
-import { MarkdownDoc } from '../../knowledge/markdown-doc/markdown-doc';
+import { MarkdownDoc } from '../../../shared/markdown/markdown-doc/markdown-doc';
 import { GateInboxViewModel } from './gate-inbox.view-model';
 
 /**

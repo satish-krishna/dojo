@@ -5,7 +5,7 @@ import { DOJO_EVENT_BUS, DOJO_EVENT_TOPICS } from '@satish-krishna/dojo-shell-co
 import { of, throwError, type Observable } from 'rxjs';
 import type { GateItem } from '../gate.models';
 import { SAMPLE_GATE_ITEMS } from '../gate.sample-fallback';
-import { Transport } from '../../transport';
+import { Transport } from '../../../transport';
 import { GateInbox } from './gate-inbox';
 import { GateInboxViewModel } from './gate-inbox.view-model';
 

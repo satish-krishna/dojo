@@ -26,8 +26,8 @@ import type {
   KnowledgeSystemDetailResponse,
   KnowledgeSystemSummary,
   KnowledgeUpstreamProbe,
-} from '../knowledge/knowledge.models';
-import type { GateDecideRequest, GateItem } from '../gate/gate.models';
+} from '../modules/knowledge/knowledge.models';
+import type { GateDecideRequest, GateItem } from '../modules/gate/gate.models';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };

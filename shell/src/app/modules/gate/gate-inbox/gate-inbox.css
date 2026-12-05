@@ -1,4 +1,4 @@
-@reference "../../../styles.css";
+@reference "../../../../styles.css";
 
 .gate-inbox {
   @apply grid gap-3;

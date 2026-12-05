@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { GateDecideRequest, GateItem } from '../gate/gate.models';
-import { SAMPLE_GATE_ITEMS } from '../gate/gate.sample-fallback';
-import { Transport } from '../transport';
+import type { GateDecideRequest, GateItem } from './gate.models';
+import { SAMPLE_GATE_ITEMS } from './gate.sample-fallback';
+import { Transport } from '../../transport';
 
 /** What a Gate read returned, and whether it came from a live host or the sample fixtures. */
 export interface GateRead<T> {

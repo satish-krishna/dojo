@@ -46,7 +46,8 @@ sequenceDiagram
 ## Contracts
 
 - **Operations** (`shell/src/app/contracts/operations.ts`): `gate.list`, `gate.get` and `gate.decide`, beside the existing `gate.submit`. Each has an HTTP route and a Tauri command in `registry.ts`, and the desktop wrapper forwards `gate_list`, `gate_get` and `gate_decide` to the sidecar host.
-- **Facades**: `GateOperations` keeps only `submit`, because `DOJO_GATED_SAVE` needs it on every page. `GateInboxOperations` holds the reads and the decision and loads only with the inbox.
+- **Facades**: `GateOperations` keeps only `submit`, because `DOJO_GATED_SAVE` needs it on every page. `GateInboxOperations` (`shell/src/app/modules/gate/`) holds the reads and the decision and loads only with the inbox.
+- **Lazy loading**: the module lives in `shell/src/app/modules/gate/` and the shell reaches it only through its dynamic import in `BUILT_IN_MODULES` (`shell/src/app/module-page/built-in-modules.ts`). The `lazy/no-eager-module-import` lint rule and `check:bundles` fail the build if any module is imported eagerly.
 - **Shell contract**: the inbox uses `DOJO_BRAND` for its words, `DOJO_AUTH` to know whether someone is signed in, `DOJO_NAV` for its breadcrumb, Refresh command and the `gate-item` navigation intent, and `DOJO_EVENT_BUS` for live updates. It subscribes to `gate.*`, which the shell's SSE relay fills from the host.
 - **Routes**: `/:module/:itemId` joins `/:module`, so the existing `gate-item` intent (`/gate/<id>`) now lands on a real screen.
 
@@ -60,5 +61,5 @@ When no host answers (static previews and the shell's browser gates), the inbox 
 
 ## Tests
 
-- `shell/src/app/gate/gate-inbox/gate-inbox.spec.ts` runs the inbox under `@satish-krishna/dojo-module-harness` with both sample brands: the list and filters, navigation through `DOJO_NAV`, each preview format, the decline-needs-a-comment rule, an approval and its audit entry, the signed-out state and a host refusal, and a refresh driven by a `gate.*` bus event.
+- `shell/src/app/modules/gate/gate-inbox/gate-inbox.spec.ts` runs the inbox under `@satish-krishna/dojo-module-harness` with both sample brands: the list and filters, navigation through `DOJO_NAV`, each preview format, the decline-needs-a-comment rule, an approval and its audit entry, the signed-out state and a host refusal, and a refresh driven by a `gate.*` bus event.
 - `npm run check:boot -- --route gate/<id>` renders item pages; the default boot and responsive gates already cover `/gate`.

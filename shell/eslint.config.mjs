@@ -5,6 +5,7 @@ import shape from './harness/gate/component-shape-index.mjs';
 import layout from './harness/gate/layout-index.mjs';
 import freeloader from './harness/gate/freeloader-index.mjs';
 import applied from './harness/gate/applied-index.mjs';
+import lazy from './harness/gate/lazy-module-index.mjs';
 
 // Every ESLint-hosted house rule. The sealing gate plus the component-shape plane. The `seal` plugin encodes
 // the sealing spec (harness/sealing-spec.md) and `shape` encodes the
@@ -29,6 +30,11 @@ import applied from './harness/gate/applied-index.mjs';
 // plugins: the app-css gate and stylelint run from `npm run lint` as second and
 // third commands (harness/gate/check-app-css-all.mjs over every stylesheet and
 // template, then `stylelint "src/**/*.css"`).
+//
+// `lazy` holds one rule, no-eager-module-import: module code under
+// src/app/modules/<id>/ is reached only through a dynamic import() or the
+// remote loader, never a static import from outside its folder. Modules load
+// lazily as a strict requirement, so this is lint, not a hook-only rule.
 export default [
   {
     ignores: ['dist/**', '.angular/**', 'node_modules/**', 'coverage/**', 'libs/**'],
@@ -40,7 +46,7 @@ export default [
       parserOptions: { project: false },
     },
     processor: angular.processInlineTemplates,
-    plugins: { shape },
+    plugins: { shape, lazy },
     linterOptions: { noInlineConfig: true },
     rules: {
       'shape/no-hand-set-change-detection': 'error',
@@ -56,6 +62,7 @@ export default [
       'shape/no-explicit-standalone': 'error',
       'shape/no-legacy-icon-module': 'error',
       'shape/no-unregistered-icon': 'error',
+      'lazy/no-eager-module-import': 'error',
     },
   },
   {
