@@ -14,11 +14,20 @@ use crate::sidecar::{
     DesktopSettingsSnapshot, SidecarState, SidecarTestResult,
 };
 
+/// Header that marks a request as coming from the person's desktop window (see `Dojo.Host.Identity`).
+const DESKTOP_SECRET_HEADER: &str = "X-Dojo-Desktop-Secret";
+
+/// Adds the desktop secret to a request bound for our own sidecar. An external host never receives it.
+fn as_person(state: &SidecarState, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    match state.desktop_secret() {
+        Some(secret) => request.header(DESKTOP_SECRET_HEADER, secret),
+        None => request,
+    }
+}
+
 async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> {
     let url = format!("{}{}", state.base_url(), path);
-    let resp = state
-        .client
-        .get(&url)
+    let resp = as_person(state, state.client.get(&url))
         .send()
         .await
         .map_err(|e| format!("Sidecar GET {path} failed: {e}"))?;
@@ -38,10 +47,7 @@ async fn forward_get(state: &SidecarState, path: &str) -> Result<Value, String> 
 
 async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
     let url = format!("{}{}", state.base_url(), path);
-    let resp = state
-        .client
-        .post(&url)
-        .json(&body)
+    let resp = as_person(state, state.client.post(&url).json(&body))
         .send()
         .await
         .map_err(|e| format!("Sidecar POST {path} failed: {e}"))?;
@@ -61,10 +67,7 @@ async fn forward_post(state: &SidecarState, path: &str, body: Value) -> Result<V
 
 async fn forward_put(state: &SidecarState, path: &str, body: Value) -> Result<Value, String> {
     let url = format!("{}{}", state.base_url(), path);
-    let resp = state
-        .client
-        .put(&url)
-        .json(&body)
+    let resp = as_person(state, state.client.put(&url).json(&body))
         .send()
         .await
         .map_err(|e| format!("Sidecar PUT {path} failed: {e}"))?;
@@ -152,6 +155,58 @@ async fn gate_decide(
         json!({ "decision": decision, "comment": comment }),
     )
     .await
+}
+
+/// Paths the window may reach through `sidecar_fetch`: the embedded workflow engine and its gated drafts.
+fn is_engine_path(path: &str) -> bool {
+    (path.starts_with("/api/modules/workflows/") || path.starts_with("/api/workflows/")) && !path.contains("..")
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarFetchResponse {
+    status: u16,
+    content_type: Option<String>,
+    body: String,
+}
+
+/// Forwards one workflow-engine request from the window to the sidecar as the person, so the window never holds the
+/// desktop secret. Used by the Workflows, Statecharts, Entities and Runs modules in place of a direct `fetch`.
+#[tauri::command(rename_all = "camelCase")]
+async fn sidecar_fetch(
+    method: String,
+    path: String,
+    body: Option<String>,
+    content_type: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<SidecarFetchResponse, String> {
+    if !is_engine_path(&path) {
+        return Err(format!("Refusing to forward {path}: only workflow engine paths are allowed."));
+    }
+    let method = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes())
+        .map_err(|e| format!("Invalid HTTP method: {e}"))?;
+    let url = format!("{}{}", state.base_url(), path);
+    let mut request = state.client.request(method, &url);
+    if let Some(text) = body {
+        request = request
+            .header("Content-Type", content_type.unwrap_or_else(|| "application/json".to_string()))
+            .body(text);
+    }
+    let resp = as_person(&state, request)
+        .send()
+        .await
+        .map_err(|e| format!("Sidecar request {path} failed: {e}"))?;
+    let status = resp.status().as_u16();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let body = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read sidecar response for {path}: {e}"))?;
+    Ok(SidecarFetchResponse { status, content_type, body })
 }
 
 #[tauri::command]
@@ -494,6 +549,7 @@ pub fn run() {
             gate_list,
             gate_get,
             gate_decide,
+            sidecar_fetch,
             knowledge_overview,
             knowledge_system,
             knowledge_diff,
@@ -538,5 +594,15 @@ mod tests {
             "/deployments/support-example"
         );
         assert!(deployment_prefix(Some("../etc".to_string())).is_err());
+    }
+
+    #[test]
+    fn sidecar_fetch_reaches_only_workflow_engine_paths() {
+        assert!(is_engine_path("/api/modules/workflows/v1/entities"));
+        assert!(is_engine_path("/api/workflows/drafts"));
+        assert!(!is_engine_path("/api/gate/submissions/gate-1/decide"));
+        assert!(!is_engine_path("/api/modules/knowledge/overview"));
+        assert!(!is_engine_path("/api/modules/workflows/../../gate/submissions"));
+        assert!(!is_engine_path("https://example.test/api/modules/workflows/v1"));
     }
 }

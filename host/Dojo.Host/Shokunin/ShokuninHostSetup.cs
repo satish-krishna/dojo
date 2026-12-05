@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Dojo.Host.Gate;
+using Dojo.Host.Identity;
 using Dojo.Host.Options;
 using Flurl.Http;
 using Microsoft.Extensions.Options;
@@ -120,7 +121,7 @@ public static class ShokuninHostSetup
             // resolves its own FastEndpoints instead of re-executing the outer fallback endpoint.
             app.UseWhen(
                 ctx => ctx.Request.Path.StartsWithSegments($"/{EmbeddedRoutePrefix}"),
-                branch => branch.Use((ctx, next) =>
+                branch => branch.Use(async (ctx, next) =>
                 {
                     ctx.SetEndpoint(null);
                     if ((HttpMethods.IsGet(ctx.Request.Method)
@@ -132,12 +133,20 @@ public static class ShokuninHostSetup
                     }
                     if (!oidcConfigured && shokunin.AllowLocalLoopbackAuth && ctx.User.Identity?.IsAuthenticated != true)
                     {
-                        var identity = new ClaimsIdentity(
-                            [new Claim("sub", "user:local"), new Claim("name", "Local Operator")],
-                            "DojoLocalLoopback");
-                        ctx.User = new ClaimsPrincipal(identity);
+                        // A local caller nobody vouched for is an agent: it reads the engine but never writes to it.
+                        ctx.User = DojoActor.LocalAgent("DojoLocalLoopback");
                     }
-                    return next();
+
+                    var enginePath = ctx.Request.Path.Value?[(EmbeddedRoutePrefix.Length + 1)..] ?? string.Empty;
+                    var refusal = await PlatformEntityGuard.CheckRequestAsync(ctx, enginePath);
+                    if (refusal is not null)
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        await ctx.Response.WriteAsJsonAsync(new { title = refusal, status = 403 });
+                        return;
+                    }
+
+                    await next();
                 }));
 
             app.MapShokuninEndpoints();

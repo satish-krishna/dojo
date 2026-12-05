@@ -73,6 +73,12 @@ public sealed class WorkflowDraftService(
             return (null, "DefinitionId is required.", 400);
         }
 
+        var reserved = PlatformEntityGuard.CheckDefinition(id, request.Text);
+        if (reserved is not null)
+        {
+            return (null, reserved, 403);
+        }
+
         if (!TryParseKind(request.Kind, out var kind))
         {
             return (null, "Kind must be 'Workflow' or 'Statechart'.", 400);

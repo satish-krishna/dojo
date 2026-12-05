@@ -60,6 +60,8 @@ struct SidecarRuntime {
     base_url: String,
     sidecar_mode: String,
     child: Option<CommandChild>,
+    /// The per-launch secret shared with the bundled sidecar; `None` for an external host.
+    desktop_secret: Option<String>,
     settings: DesktopSettings,
     settings_path: PathBuf,
     portable_root: Option<PathBuf>,
@@ -107,6 +109,11 @@ impl SidecarState {
                 (name, cmd)
             })
             .unwrap_or_else(|_| ("Claude Code".to_string(), "claude".to_string()))
+    }
+
+    /// The secret that marks a forwarded request as coming from the person's desktop window, when the sidecar is ours.
+    pub fn desktop_secret(&self) -> Option<String> {
+        self.runtime.lock().ok().and_then(|rt| rt.desktop_secret.clone())
     }
 
     pub fn snapshot(&self) -> DesktopSettingsSnapshot {
@@ -172,12 +179,12 @@ impl SidecarState {
         // Start or verify the target sidecar BEFORE tearing down the currently active one when switching to external,
         // or spawn a fresh local sidecar on a new ephemeral port, then swap cleanly.
         let catalog_override = resolve_user_path(&clean.knowledge_catalog_dir, portable_root.as_deref());
-        let (new_url, new_mode, new_child) = if !clean.sidecar_url.is_empty() {
-            (clean.sidecar_url.clone(), "external-host".to_string(), None)
+        let (new_url, new_mode, new_child, new_secret) = if !clean.sidecar_url.is_empty() {
+            (clean.sidecar_url.clone(), "external-host".to_string(), None, None)
         } else {
             let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
             let wf_data_override = resolve_user_path(&clean.workflow_data_dir, portable_root.as_deref());
-            let (url, child) = launch_local_sidecar(
+            let (url, child, secret) = launch_local_sidecar(
                 app,
                 catalog_override.as_deref(),
                 data_dir,
@@ -185,7 +192,7 @@ impl SidecarState {
                 wf_data_override.as_deref(),
                 &clean.workflow_remote_url,
             )?;
-            (url, "local-sidecar".to_string(), Some(child))
+            (url, "local-sidecar".to_string(), Some(child), Some(secret))
         };
 
         save_settings_to_path(&settings_path, &clean)?;
@@ -196,6 +203,7 @@ impl SidecarState {
             rt.base_url = new_url;
             rt.sidecar_mode = new_mode;
             rt.child = new_child;
+            rt.desktop_secret = new_secret;
             rt.settings = clean;
             previous
         };
@@ -393,8 +401,9 @@ fn launch_local_sidecar(
     workflow_engine_mode: &str,
     workflow_data_override: Option<&Path>,
     workflow_remote_url: &str,
-) -> Result<(String, CommandChild), String> {
+) -> Result<(String, CommandChild, String), String> {
     let port = pick_loopback_port()?;
+    let secret = new_desktop_secret()?;
     let base_url = format!("http://127.0.0.1:{port}");
     let root = resolve_resources_root(app);
 
@@ -427,6 +436,8 @@ fn launch_local_sidecar(
         .env("Host__DeploymentPath", deployment_path.to_string_lossy().to_string())
         .env("Host__DeploymentsRootPath", deployments_root.to_string_lossy().to_string())
         .env("Host__ValidateBrandOnStartup", "true")
+        // The secret goes over standard input, never the environment, which other local processes can read.
+        .env("Host__Auth__ReadDesktopSecretFromStdin", "true")
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
         .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
         .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
@@ -456,9 +467,13 @@ fn launch_local_sidecar(
             .env("Host__Knowledge__SampleFixturesPath", "");
     }
 
-    let (_rx, child) = cmd
+    let (_rx, mut child) = cmd
         .spawn()
         .map_err(|e| format!("Failed to spawn dojo-host sidecar: {e}"))?;
+    if let Err(e) = child.write(format!("{secret}\n").as_bytes()) {
+        let _ = child.kill();
+        return Err(format!("Failed to hand the desktop secret to the sidecar: {e}"));
+    }
 
     // Poll `/healthz` synchronously on startup (up to 15 seconds) so IPC calls succeed immediately.
     let health_url = format!("{base_url}/healthz");
@@ -480,7 +495,14 @@ fn launch_local_sidecar(
         return Err(err);
     }
 
-    Ok((base_url, child))
+    Ok((base_url, child, secret))
+}
+
+/// A fresh 256-bit secret, hex encoded, for one launch of the bundled sidecar.
+pub fn new_desktop_secret() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes).map_err(|e| format!("Failed to generate the desktop secret: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Initializes desktop settings and launches the bundled `.NET 10` sidecar (or connects to a configured host URL).
@@ -503,15 +525,15 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
         .map(|s| s.trim().trim_end_matches('/').to_string())
         .filter(|s| !s.is_empty());
 
-    let (base_url, sidecar_mode, child) = if !settings.sidecar_url.is_empty() {
-        (settings.sidecar_url.clone(), "external-host".to_string(), None)
+    let (base_url, sidecar_mode, child, desktop_secret) = if !settings.sidecar_url.is_empty() {
+        (settings.sidecar_url.clone(), "external-host".to_string(), None, None)
     } else if let Some(existing_url) = env_url {
-        (existing_url, "external-host".to_string(), None)
+        (existing_url, "external-host".to_string(), None, None)
     } else {
         let catalog_override = resolve_user_path(&settings.knowledge_catalog_dir, portable_root.as_deref());
         let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
         let wf_data_override = resolve_user_path(&settings.workflow_data_dir, portable_root.as_deref());
-        let (url, spawned) = launch_local_sidecar(
+        let (url, spawned, secret) = launch_local_sidecar(
             app,
             catalog_override.as_deref(),
             data_dir,
@@ -519,7 +541,7 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
             wf_data_override.as_deref(),
             &settings.workflow_remote_url,
         )?;
-        (url, "local-sidecar".to_string(), Some(spawned))
+        (url, "local-sidecar".to_string(), Some(spawned), Some(secret))
     };
 
     Ok(SidecarState {
@@ -528,6 +550,7 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
             base_url,
             sidecar_mode,
             child,
+            desktop_secret,
             settings,
             settings_path,
             portable_root,
@@ -645,6 +668,15 @@ pub fn parse_launch_command(template: &str, folder: &Path) -> Result<(String, Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_secrets_are_long_hex_and_differ_per_launch() {
+        let a = new_desktop_secret().unwrap();
+        let b = new_desktop_secret().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
     use std::io::Write;
     use zip::write::SimpleFileOptions;
 

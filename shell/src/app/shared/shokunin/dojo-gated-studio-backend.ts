@@ -47,6 +47,8 @@ export interface DojoStudioBackendOptions {
   readonly gatedSave: DojoGatedSavePort;
   readonly gateTerm: () => string;
   readonly label?: string;
+  /** Replaces the global `fetch`; the desktop passes one that goes through the desktop app as the person. */
+  readonly fetch?: typeof fetch;
 }
 
 const DEFAULT_CAPABILITIES: DiscoveryCapabilitiesModel = {
@@ -93,12 +95,13 @@ export class DojoGatedStudioBackend implements StudioBackend {
         baseUrl: `${origin}/api/modules/workflows`,
         getAccessToken: () => this.options.getAccessToken(),
         fetch: (input, init) => {
+          const send = this.options.fetch ?? globalThis.fetch;
           if (init && init.body === undefined && init.headers) {
             const headers = new Headers(init.headers);
             headers.delete('Content-Type');
-            return globalThis.fetch(input, { ...init, headers });
+            return send(input, { ...init, headers });
           }
-          return globalThis.fetch(input, init);
+          return send(input, init);
         },
       });
       this.cachedHttp = new HttpStudioBackend(client, this.label);
@@ -275,7 +278,8 @@ export class DojoGatedStudioBackend implements StudioBackend {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${origin}/api/workflows/drafts`, {
+    const send = this.options.fetch ?? globalThis.fetch;
+    const response = await send(`${origin}/api/workflows/drafts`, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),

@@ -138,6 +138,11 @@ public sealed class GateService(
             return (null, "Decision must be 'approve' or 'decline'.", 400);
         }
 
+        if (request.Decision == "decline" && string.IsNullOrWhiteSpace(request.Comment))
+        {
+            return (null, "A reason is required to decline, so the sender learns why.", 400);
+        }
+
         var (current, decisionAudit, error, statusCode) = await store.RecordDecisionAsync(
             gateItemId,
             request.Decision,

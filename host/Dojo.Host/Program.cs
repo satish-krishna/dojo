@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dojo.Host.Brand;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
+using Dojo.Host.Identity;
 using Dojo.Host.Knowledge;
 using Dojo.Host.Logging;
 using Dojo.Host.Options;
@@ -37,6 +38,10 @@ builder.Services.AddSingleton<ValidatedDeployment>(sp =>
     return validation.Deployment
         ?? new ValidatedDeployment(deploymentPath, "Unvalidated", "Unvalidated", "Gate", "Run", "Approver", "Default", [], new Dictionary<string, string>());
 });
+builder.Services.AddSingleton<DesktopSecret>(sp => DesktopSecret.Load(
+    sp.GetRequiredService<IOptions<DojoHostOptions>>().Value.Auth,
+    sp.GetRequiredService<IHostEnvironment>(),
+    Console.In));
 builder.Services.AddSingleton<EventRelayHub>();
 builder.Services.AddSingleton<GateService>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
@@ -82,9 +87,13 @@ if (!string.IsNullOrWhiteSpace(startupAuth?.Authority) && !string.IsNullOrWhiteS
 }
 else
 {
-    // Register core authentication services without a default scheme so embedded Shokunin's
-    // UseAuthentication() branch succeeds in local/desktop mode without overriding test schemes.
-    builder.Services.AddAuthentication();
+    // Without an identity provider (the single-user desktop and local development), the local scheme decides who is
+    // calling: the desktop window's per-launch secret makes the caller the person, anyone else is an agent.
+    builder.Services
+        .AddAuthentication(LocalActorAuthenticationHandler.SchemeName)
+        .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalActorAuthenticationHandler>(
+            LocalActorAuthenticationHandler.SchemeName,
+            _ => { });
 }
 
 var app = builder.Build();
@@ -92,6 +101,9 @@ var app = builder.Build();
 // Fail fast at startup if the active deployment bundle fails schema, asset, or WCAG AA contrast checks.
 var validatedDeployment = app.Services.GetRequiredService<ValidatedDeployment>();
 var hostOptions = app.Services.GetRequiredService<IOptions<DojoHostOptions>>().Value;
+
+// Read the desktop secret (and refuse a dev identity outside Development) before serving any request.
+app.Services.GetRequiredService<DesktopSecret>();
 
 await app.InitializeDojoShokuninAsync();
 
@@ -148,11 +160,12 @@ app.MapGet("/healthz", (ValidatedDeployment deployment) => Results.Ok(new
 
 app.MapGet("/api/auth/me", (HttpContext http) =>
 {
-    if (http.User.Identity?.IsAuthenticated != true)
+    // Only the person is "signed in" for the shell; an agent caller sees no user.
+    if (!DojoActor.IsPerson(http.User))
         return Results.Ok<object?>(null);
 
-    var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.Identity.Name ?? string.Empty;
-    var displayName = http.User.FindFirstValue("name") ?? http.User.Identity.Name ?? subject;
+    var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? http.User.Identity?.Name ?? string.Empty;
+    var displayName = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;
     var email = http.User.FindFirstValue("email") ?? http.User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
     var scopes = http.User.FindAll("scope")
         .SelectMany(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
@@ -216,9 +229,7 @@ app.MapPost("/api/gate/submissions/{gateItemId}/decide", async (
     GateService gate,
     CancellationToken ct) =>
 {
-    var isAuthenticated = http.User.Identity?.IsAuthenticated == true;
-    var actorType = http.User.FindFirstValue("actor_type");
-    var isHuman = isAuthenticated && !string.Equals(actorType, "agent", StringComparison.OrdinalIgnoreCase);
+    var isHuman = DojoActor.IsPerson(http.User);
 
     var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
     var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;

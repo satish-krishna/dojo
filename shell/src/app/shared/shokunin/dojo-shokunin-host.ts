@@ -30,6 +30,8 @@ import {
   type StudioToast,
 } from '@satish-krishna/shokunin-studio';
 import { DesktopSettingsOperations } from '../../operations/desktop-settings.operations';
+import { INVOKE } from '../../transport/ipc.transport';
+import { createDesktopEngineFetch } from './desktop-engine-fetch';
 import { DojoGatedStudioBackend, GATED_SAVE_QUEUED_MARKER } from './dojo-gated-studio-backend';
 
 export type ShokuninScreenId = 'workflows' | 'statecharts' | 'entities' | 'runs';
@@ -70,15 +72,16 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
   const logger = createDojoLogger(bus, 'workflows');
 
   const apiOrigin = signal('');
-  const backendSignal = signal<DojoGatedStudioBackend>(
+  const createBackend = (engineFetch?: typeof fetch) =>
     new DojoGatedStudioBackend({
       apiOrigin: () => apiOrigin(),
       getAccessToken: async () => (await auth.getAccessToken()) ?? undefined,
       gatedSave,
       gateTerm: () => brand.terms().gate,
       label: brand.product().name,
-    }),
-  );
+      fetch: engineFetch,
+    });
+  const backendSignal = signal<DojoGatedStudioBackend>(createBackend());
 
   // Resolve active desktop sidecar origin asynchronously when running inside the Tauri wrapper.
   void settingsOps
@@ -89,14 +92,10 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
         : snap.settings.sidecarUrl.trim().replace(/\/+$/, '');
       if (origin && origin !== apiOrigin()) {
         apiOrigin.set(origin);
+        // On the desktop, engine calls go through the desktop app so they reach the host as the person at the desktop;
+        // a direct fetch from the window would arrive as an agent, which may only read.
         backendSignal.set(
-          new DojoGatedStudioBackend({
-            apiOrigin: () => apiOrigin(),
-            getAccessToken: async () => (await auth.getAccessToken()) ?? undefined,
-            gatedSave,
-            gateTerm: () => brand.terms().gate,
-            label: brand.product().name,
-          }),
+          createBackend(snap.isDesktop ? createDesktopEngineFetch(parentInjector.get(INVOKE)) : undefined),
         );
       }
     })
