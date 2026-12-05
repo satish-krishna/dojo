@@ -96,7 +96,9 @@ function fail(message) {
 function onWrite(payload) {
   const file = payload.tool_input?.file_path ?? payload.tool_input?.filePath ?? null;
   if (!file) process.exit(0);
-  const abs = resolve(String(file));
+  // Treat a backslash as a separator on every OS: on POSIX, resolve() reads `d:\x\src\...` or `\home\...\src\...` as
+  // one relative file name, which would put the path outside src/ and let a generator-owned write through.
+  const abs = resolve(String(file).replaceAll('\\', '/'));
   const rel = relative(ROOT, abs).replaceAll('\\', '/');
   const exists = existsSync(abs);
   let text = '';
