@@ -175,13 +175,20 @@ public sealed class ShokuninGateStore(
             return Repeat(existing, proposal);
         }
 
+        var submittedAt = DateTimeOffset.UtcNow.ToString("O");
         var data = new JsonObject
         {
             ["lifecycle"] = LifecycleVersion,
             ["proposal"] = JsonSerializer.SerializeToNode(proposal, JsonOptions),
             ["submittedBy"] = new JsonObject { ["subject"] = actorSubject, ["name"] = actorName },
-            ["submittedAt"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["submittedAt"] = submittedAt,
             ["revision"] = 1,
+            ["revisions"] = new JsonObject
+            {
+                ["1"] = JsonSerializer.SerializeToNode(
+                    new GateRevisionRecord(1, proposal.DraftRef, proposal.DraftHash, proposal.Summary, proposal.Evidence, actorSubject, actorName, submittedAt, null),
+                    JsonOptions),
+            },
             ["decision"] = null,
             ["effect"] = null,
             ["notes"] = new JsonObject(),
@@ -250,14 +257,10 @@ public sealed class ShokuninGateStore(
         return record is null || decisionId is null ? null : InMemoryGateStore.EffectPayload(record, decisionId);
     }
 
-    public async Task<GateOutcome> ApplyAsync(
-        string gateItemId,
-        GateCommand command,
-        string? reason,
-        GateActor actor,
-        CancellationToken cancellationToken)
+    public async Task<GateOutcome> ApplyAsync(string gateItemId, GateCommandRequest request, CancellationToken cancellationToken)
     {
         await InitializeAsync(cancellationToken);
+        var (command, reason, actor) = (request.Command, request.Reason, request.Actor);
 
         EntityInstance? entity;
         using (var scope = scopeFactory.CreateScope())
@@ -282,6 +285,12 @@ public sealed class ShokuninGateStore(
                 409);
         }
 
+        var currentRevision = entity.Data["revision"]?.GetValue<int>() ?? 1;
+        if (request.ExpectedRevision is { } expected && expected != currentRevision)
+        {
+            return GateOutcome.Fail(GateItemIds.StaleRevisionMessage(gateItemId, currentRevision), 409);
+        }
+
         var now = DateTimeOffset.UtcNow.ToString("O");
         var seqKey = entity.Seq.ToString(CultureInfo.InvariantCulture);
         var payload = new JsonObject
@@ -302,12 +311,29 @@ public sealed class ShokuninGateStore(
                 ["byName"] = actor.Name,
                 ["at"] = now,
                 ["reason"] = reason,
-                ["revision"] = entity.Data["revision"]?.GetValue<int>() ?? 1,
+                ["revision"] = currentRevision,
             };
         }
-        else if (command == GateCommand.Reopen)
+        else if (command is GateCommand.Reopen or GateCommand.Revise)
         {
             payload["decision"] = null;
+        }
+
+        if (command == GateCommand.Revise && request.Revision is { } revision)
+        {
+            var number = currentRevision + 1;
+            var current = entity.Data["proposal"].Deserialize<GateProposalRequest>(JsonOptions)
+                ?? throw new InvalidOperationException($"Submission '{gateItemId}' could not be read.");
+            payload["revision"] = number;
+            payload["proposal"] = JsonSerializer.SerializeToNode(InMemoryGateStore.Revised(current, revision), JsonOptions);
+            payload["revisions"] = new JsonObject
+            {
+                [number.ToString(CultureInfo.InvariantCulture)] = JsonSerializer.SerializeToNode(
+                    new GateRevisionRecord(number, revision.DraftRef, revision.DraftHash, revision.Summary ?? current.Summary, revision.Evidence ?? current.Evidence, actor.Subject, actor.Name, now, revision.Note),
+                    JsonOptions),
+            };
+            ((JsonObject)payload["notes"]![seqKey]!)["revision"] = number;
+            ((JsonObject)payload["notes"]![seqKey]!)["draftRef"] = revision.DraftRef;
         }
 
         DispatchOutcome outcome;
@@ -373,7 +399,12 @@ public sealed class ShokuninGateStore(
             var auditEvent = GateLifecycle.AuditEvent(transition.Event);
             var system = transition.By is null;
             var detail = Text(note?["reason"]);
-            if (transition.Event == GateLifecycle.EffectAppliedEvent)
+            if (transition.Event == "gate.revise")
+            {
+                var revisedTo = note?["revision"]?.GetValue<int>();
+                detail = $"revision {revisedTo} (draft {Text(note?["draftRef"])})" + (detail is null ? string.Empty : $": {detail}");
+            }
+            else if (transition.Event == GateLifecycle.EffectAppliedEvent)
             {
                 detail = Text(effect?["target"]);
             }
@@ -412,6 +443,8 @@ public sealed class ShokuninGateStore(
             EffectTarget = Text(effect?["target"]),
             EffectAt = Text(effect?["at"]),
             EffectError = failed ? effects.LastError(entity.Id) ?? "The change could not be applied." : null,
+            DecidedRevision = decision?["revision"]?.GetValue<int>(),
+            Revisions = ReadRevisions(data["revisions"] as JsonObject),
         };
     }
 
@@ -469,6 +502,15 @@ public sealed class ShokuninGateStore(
 
         return GateOutcome.Ok(updated with { LifecycleVersion = 1 });
     }
+
+    private static IReadOnlyList<GateRevisionRecord> ReadRevisions(JsonObject? revisions) =>
+        revisions is null
+            ? []
+            : revisions
+                .Select(pair => pair.Value.Deserialize<GateRevisionRecord>(JsonOptions))
+                .OfType<GateRevisionRecord>()
+                .OrderBy(r => r.Revision)
+                .ToList();
 
     private static JsonObject Serialize(GateSubmissionRecord record) =>
         JsonSerializer.SerializeToNode(record, JsonOptions) as JsonObject

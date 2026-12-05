@@ -6,6 +6,12 @@ namespace Dojo.Host.Gate;
 
 public sealed record GatePreview(string Format, JsonElement Content);
 
+/// <summary>
+/// One piece of evidence behind a proposal: a test run, a review, a diff, a run transcript, a document, a pull request.
+/// The Gate keeps the reference and its hash, never the artifact. <c>Kind</c> is an open lowercase slug.
+/// </summary>
+public sealed record GateEvidence(string Kind, string Label, string? Uri, string? Hash, string? Summary);
+
 public sealed record GateProposalRequest(
     string ModuleId,
     string ResourceType,
@@ -18,12 +24,43 @@ public sealed record GateProposalRequest(
     GatePreview Preview,
     IReadOnlyList<string>? ContextRefs,
     string? WorkflowId,
-    string IdempotencyKey);
+    string IdempotencyKey)
+{
+    /// <summary>What backs the proposal, checked against the Gate policy before the person may approve it.</summary>
+    public IReadOnlyList<GateEvidence>? Evidence { get; init; }
+}
 
 public sealed record GateSubmissionResponse(string GateItemId, string Status, string SubmittedAt);
 
-/// <summary>A person's decision: <c>approve</c>, <c>decline</c> (send back), <c>reject</c> (stop) or <c>reopen</c>.</summary>
-public sealed record GateDecisionRequest(string Decision, string? Comment);
+/// <summary>
+/// A person's decision: <c>approve</c>, <c>decline</c> (send back), <c>reject</c> (stop) or <c>reopen</c>. <c>Revision</c>
+/// names the revision the person looked at; when it is not the item's current revision the decision is refused.
+/// </summary>
+public sealed record GateDecisionRequest(string Decision, string? Comment)
+{
+    public int? Revision { get; init; }
+}
+
+/// <summary>A new revision of a proposal that was sent back: the new draft, and optionally its summary, preview and evidence.</summary>
+public sealed record GateRevisionRequest(
+    string DraftRef,
+    string DraftHash,
+    string? Summary,
+    GatePreview? Preview,
+    IReadOnlyList<GateEvidence>? Evidence,
+    string? Note);
+
+/// <summary>One revision of a proposal, as it was submitted.</summary>
+public sealed record GateRevisionRecord(
+    int Revision,
+    string DraftRef,
+    string DraftHash,
+    string? Summary,
+    IReadOnlyList<GateEvidence>? Evidence,
+    string BySubject,
+    string ByName,
+    string At,
+    string? Note);
 
 /// <summary>A submitter taking its own proposal back before anyone decides it.</summary>
 public sealed record GateWithdrawRequest(string? Reason);
@@ -65,6 +102,18 @@ public sealed record GateSubmissionRecord(
 
     /// <summary>Why the last attempt to deliver the change failed, while the item is <c>effect_failed</c>.</summary>
     public string? EffectError { get; init; }
+
+    /// <summary>The revision the latest decision was made on, if there is one.</summary>
+    public int? DecidedRevision { get; init; }
+
+    /// <summary>Every revision of the proposal, oldest first. Version 1 items have none.</summary>
+    public IReadOnlyList<GateRevisionRecord> Revisions { get; init; } = [];
+
+    /// <summary>The evidence kinds the Gate policy asks for before this proposal may be approved.</summary>
+    public IReadOnlyList<string> RequiredEvidence { get; init; } = [];
+
+    /// <summary>The required evidence kinds the current revision does not carry yet. Approve is refused while any are missing.</summary>
+    public IReadOnlyList<string> MissingEvidence { get; init; } = [];
 }
 
 /// <summary>What to list: an optional state, a page size and the cursor from the previous page.</summary>
@@ -82,6 +131,17 @@ public sealed record GatePage(IReadOnlyList<GateSubmissionRecord> Items, string?
 
 /// <summary>The actor sending a command: the subject, the display name, and whether the host knows it is the person.</summary>
 public sealed record GateActor(string Subject, string Name, bool IsPerson);
+
+/// <summary>
+/// One lifecycle command for a store: who sends it, the reason, the revision the sender saw (refused when stale), and
+/// the new revision when the command is <see cref="GateCommand.Revise"/>.
+/// </summary>
+public sealed record GateCommandRequest(
+    GateCommand Command,
+    string? Reason,
+    GateActor Actor,
+    int? ExpectedRevision = null,
+    GateRevisionRequest? Revision = null);
 
 /// <summary>The result of a store operation: the record, or an error with the HTTP status that explains it.</summary>
 public sealed record GateOutcome(GateSubmissionRecord? Record, string? Error, int StatusCode)
@@ -104,17 +164,23 @@ public sealed record GateEffectCallbackPayload(
     string DraftRef,
     string DraftHash,
     string ApprovedBySubject,
-    string ApprovedAt);
+    string ApprovedAt)
+{
+    /// <summary>The revision the person approved; the draft reference and hash above are that revision's.</summary>
+    public int Revision { get; init; } = 1;
+}
 
 /// <summary>
-/// The Gate behind <c>DOJO_GATED_SAVE</c>: idempotent submissions, the person-only decisions of the lifecycle
-/// (<see cref="GateLifecycle"/>), withdrawal by the submitter, and the white-labelled <c>gate.*</c> events. Where the
+/// The Gate behind <c>DOJO_GATED_SAVE</c>: idempotent submissions with evidence, the person-only decisions of the
+/// lifecycle (<see cref="GateLifecycle"/>) bound to the revision the person saw, revisions and withdrawal by the
+/// submitter, the evidence policy (<see cref="GatePolicy"/>), and the white-labelled <c>gate.*</c> events. Where the
 /// approved change is delivered, and how often it is retried, belongs to the store and <see cref="GateEffectExecutor"/>.
 /// </summary>
 public sealed class GateService(
     EventRelayHub eventRelay,
     ValidatedDeployment deployment,
     GateEffectExecutor effects,
+    GatePolicy policy,
     IGateStore store)
 {
     public void RegisterInProcessEffectHandler(
@@ -131,6 +197,11 @@ public sealed class GateService(
         if (string.IsNullOrWhiteSpace(proposal.IdempotencyKey))
         {
             return new GateSubmitOutcome(null, false, "An idempotency key is required, so a repeated submission is not filed twice.", 400);
+        }
+
+        if (GatePolicy.ValidateEvidence(proposal.Evidence) is { } evidenceError)
+        {
+            return new GateSubmitOutcome(null, false, evidenceError, 400);
         }
 
         var outcome = await store.SubmitAsync(proposal, actorSubject, actorName, cancellationToken);
@@ -153,13 +224,16 @@ public sealed class GateService(
                     ActionIntent: new ServerNavIntent("gate-item", Id: record.GateItemId))));
         }
 
-        return outcome;
+        return outcome with { Record = Annotate(outcome.Record) };
     }
 
-    public Task<GatePage> ListAsync(GateListQuery query, CancellationToken cancellationToken) =>
-        store.ListAsync(query, cancellationToken);
+    public async Task<GatePage> ListAsync(GateListQuery query, CancellationToken cancellationToken)
+    {
+        var page = await store.ListAsync(query, cancellationToken);
+        return page with { Items = page.Items.Select(r => Annotate(r)!).ToList() };
+    }
 
-    public GateSubmissionRecord? Find(string gateItemId) => store.Find(gateItemId);
+    public GateSubmissionRecord? Find(string gateItemId) => Annotate(store.Find(gateItemId));
 
     public Task<GateOutcome> DecideAsync(
         string gateItemId,
@@ -172,7 +246,7 @@ public sealed class GateService(
             return Task.FromResult(GateOutcome.Fail("Decision must be 'approve', 'decline', 'reject' or 'reopen'.", 400));
         }
 
-        return SendAsync(gateItemId, command, request.Comment, actor, cancellationToken);
+        return SendAsync(gateItemId, command, request.Comment, actor, cancellationToken, request.Revision);
     }
 
     public Task<GateOutcome> WithdrawAsync(string gateItemId, string? reason, GateActor actor, CancellationToken cancellationToken) =>
@@ -180,6 +254,28 @@ public sealed class GateService(
 
     public Task<GateOutcome> RetryEffectAsync(string gateItemId, GateActor actor, CancellationToken cancellationToken) =>
         SendAsync(gateItemId, GateCommand.RetryEffect, null, actor, cancellationToken);
+
+    /// <summary>Files a new revision of a proposal that was sent back, which puts it in front of the person again.</summary>
+    public Task<GateOutcome> ReviseAsync(string gateItemId, GateRevisionRequest revision, GateActor actor, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(revision.DraftRef) || string.IsNullOrWhiteSpace(revision.DraftHash))
+        {
+            return Task.FromResult(GateOutcome.Fail("A revision needs the new draft's reference and hash.", 400));
+        }
+
+        if (GatePolicy.ValidateEvidence(revision.Evidence) is { } evidenceError)
+        {
+            return Task.FromResult(GateOutcome.Fail(evidenceError, 400));
+        }
+
+        return SendAsync(gateItemId, GateCommand.Revise, revision.Note, actor, cancellationToken, revision: revision);
+    }
+
+    /// <summary>Adds what the evidence policy asks of a record and what its current revision is still missing.</summary>
+    private GateSubmissionRecord? Annotate(GateSubmissionRecord? record) =>
+        record is null
+            ? null
+            : record with { RequiredEvidence = policy.Required(record.Proposal), MissingEvidence = policy.Missing(record.Proposal) };
 
     /// <summary>Publishes the outcome of a change delivered after the decision (the durable store applies it in the background).</summary>
     public void PublishEffectOutcome(GateSubmissionRecord record)
@@ -208,7 +304,9 @@ public sealed class GateService(
         GateCommand command,
         string? reason,
         GateActor actor,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? expectedRevision = null,
+        GateRevisionRequest? revision = null)
     {
         if (GateLifecycle.PersonOnly(command) && !actor.IsPerson)
         {
@@ -222,20 +320,35 @@ public sealed class GateService(
                 : "A reason is required to decline, so the sender learns why.", 400);
         }
 
-        if (command == GateCommand.Withdraw && !actor.IsPerson)
+        var current = store.Find(gateItemId);
+        if (command is GateCommand.Withdraw or GateCommand.Revise && !actor.IsPerson &&
+            current is not null && !string.Equals(current.SubmittedBySubject, actor.Subject, StringComparison.Ordinal))
         {
-            var current = store.Find(gateItemId);
-            if (current is not null && !string.Equals(current.SubmittedBySubject, actor.Subject, StringComparison.Ordinal))
-            {
-                return GateOutcome.Fail("Only whoever submitted a proposal, or the person, may withdraw it.", 403);
-            }
+            return GateOutcome.Fail("Only whoever submitted a proposal, or the person, may withdraw or revise it.", 403);
         }
 
-        var outcome = await store.ApplyAsync(gateItemId, command, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), actor, cancellationToken);
-        if (outcome.Record is not { } record)
+        if (command == GateCommand.Approve && current is not null)
+        {
+            var missing = policy.Missing(current.Proposal);
+            if (missing.Count > 0)
+            {
+                return GateOutcome.Fail($"This proposal needs evidence before it can be approved: {string.Join(", ", missing)}.", 409);
+            }
+
+            // The policy was checked on this revision, so the store must refuse the approval if another revision lands first.
+            expectedRevision ??= current.Revision;
+        }
+
+        var outcome = await store.ApplyAsync(
+            gateItemId,
+            new GateCommandRequest(command, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), actor, expectedRevision, revision),
+            cancellationToken);
+        if (Annotate(outcome.Record) is not { } record)
         {
             return outcome;
         }
+
+        outcome = outcome with { Record = record };
 
         eventRelay.Publish(new ServerEventEnvelope(
             Type: "gate.decision.recorded",
@@ -252,7 +365,7 @@ public sealed class GateService(
             Notification: new ServerEventNotification(
                 Title: record.Proposal.Title,
                 Detail: $"{actor.Name} {Verb(command)} in {deployment.GateTerm}.",
-                Severity: command is GateCommand.Approve or GateCommand.RetryEffect ? "success" : command == GateCommand.Reopen ? "waiting" : "error",
+                Severity: command is GateCommand.Approve or GateCommand.RetryEffect ? "success" : command is GateCommand.Reopen or GateCommand.Revise ? "waiting" : "error",
                 ActionIntent: new ServerNavIntent("gate-item", Id: gateItemId))));
 
         if (record.Status is GateLifecycle.Applied or GateLifecycle.EffectFailed)
@@ -272,6 +385,7 @@ public sealed class GateService(
         GateCommand.Reopen => "reopened",
         GateCommand.Withdraw => "withdrew it",
         GateCommand.RetryEffect => "retried the change",
+        GateCommand.Revise => "sent a new revision",
         _ => "acted",
     };
 

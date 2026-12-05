@@ -24,13 +24,11 @@ public interface IGateStore
 
     GateSubmissionRecord? Find(string gateItemId);
 
-    /// <summary>Sends a lifecycle command. The caller has already checked who may send it and whether it needs a reason.</summary>
-    Task<GateOutcome> ApplyAsync(
-        string gateItemId,
-        GateCommand command,
-        string? reason,
-        GateActor actor,
-        CancellationToken cancellationToken);
+    /// <summary>
+    /// Sends a lifecycle command. The caller has already checked who may send it, whether it needs a reason and whether the
+    /// evidence policy allows it; the store refuses a stale <see cref="GateCommandRequest.ExpectedRevision"/> itself.
+    /// </summary>
+    Task<GateOutcome> ApplyAsync(string gateItemId, GateCommandRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>How a Gate item's id is derived: from its idempotency key, so a repeat names the same item.</summary>
@@ -46,6 +44,9 @@ public static class GateItemIds
 
     public static string ConflictMessage =>
         "This idempotency key was already used for a different draft; use a new key for a new proposal.";
+
+    public static string StaleRevisionMessage(string gateItemId, int current) =>
+        $"Submission '{gateItemId}' is on revision {current} now; reload it and decide on what is there.";
 }
 
 /// <summary>
@@ -101,6 +102,10 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
                 false,
                 [new GateAuditEntry($"aud-{Guid.NewGuid():N}", id, "submitted", actorSubject, actorName, now, $"{proposal.Action} {proposal.resourceKey()} (draft {proposal.DraftRef})")]);
 
+            record = record with
+            {
+                Revisions = [new GateRevisionRecord(1, proposal.DraftRef, proposal.DraftHash, proposal.Summary, proposal.Evidence, actorSubject, actorName, now, null)],
+            };
             _byId[id] = new Entry { Record = record, Order = ++_order };
             return new GateSubmitOutcome(record, true, null, 201);
         }
@@ -144,13 +149,9 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
         }
     }
 
-    public async Task<GateOutcome> ApplyAsync(
-        string gateItemId,
-        GateCommand command,
-        string? reason,
-        GateActor actor,
-        CancellationToken cancellationToken)
+    public async Task<GateOutcome> ApplyAsync(string gateItemId, GateCommandRequest request, CancellationToken cancellationToken)
     {
+        var (command, reason, actor) = (request.Command, request.Reason, request.Actor);
         await _lock.WaitAsync(cancellationToken);
         try
         {
@@ -165,6 +166,11 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
                 return GateOutcome.Fail($"Submission '{gateItemId}' is '{current.Status}', so it cannot be {GateLifecycle.AuditEvent(GateLifecycle.EventName(command))}.", 409);
             }
 
+            if (request.ExpectedRevision is { } expected && expected != current.Revision)
+            {
+                return GateOutcome.Fail(GateItemIds.StaleRevisionMessage(gateItemId, current.Revision), 409);
+            }
+
             var now = DateTimeOffset.UtcNow.ToString("O");
             var audit = new GateAuditEntry($"aud-{Guid.NewGuid():N}", gateItemId, GateLifecycle.AuditEvent(GateLifecycle.EventName(command)), actor.Subject, actor.Name, now, reason);
             var next = current with
@@ -176,12 +182,24 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
             if (GateLifecycle.IsDecision(command))
             {
                 entry.DecisionId = audit.AuditId;
-                next = next with { DecidedBySubject = actor.Subject, DecidedByName = actor.Name, DecidedAt = now, DecisionComment = reason };
+                next = next with { DecidedBySubject = actor.Subject, DecidedByName = actor.Name, DecidedAt = now, DecisionComment = reason, DecidedRevision = current.Revision };
             }
-            else if (command == GateCommand.Reopen)
+            else if (command is GateCommand.Reopen or GateCommand.Revise)
             {
                 entry.DecisionId = null;
-                next = next with { DecidedBySubject = null, DecidedByName = null, DecidedAt = null, DecisionComment = null };
+                next = next with { DecidedBySubject = null, DecidedByName = null, DecidedAt = null, DecisionComment = null, DecidedRevision = null };
+            }
+
+            if (command == GateCommand.Revise && request.Revision is { } revision)
+            {
+                var number = current.Revision + 1;
+                next = next with
+                {
+                    Revision = number,
+                    Proposal = Revised(current.Proposal, revision),
+                    Revisions = [.. current.Revisions, new GateRevisionRecord(number, revision.DraftRef, revision.DraftHash, revision.Summary ?? current.Proposal.Summary, revision.Evidence ?? current.Proposal.Evidence, actor.Subject, actor.Name, now, revision.Note)],
+                    AuditTrail = [.. current.AuditTrail, audit with { Detail = $"revision {number} (draft {revision.DraftRef})" + (reason is null ? string.Empty : $": {reason}") }],
+                };
             }
 
             if (next.Status == GateLifecycle.Applying)
@@ -216,6 +234,17 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
         }
     }
 
+    /// <summary>The proposal as a revision leaves it: the new draft, and whatever else the revision replaces.</summary>
+    public static GateProposalRequest Revised(GateProposalRequest proposal, GateRevisionRequest revision) =>
+        proposal with
+        {
+            DraftRef = revision.DraftRef,
+            DraftHash = revision.DraftHash,
+            Summary = revision.Summary ?? proposal.Summary,
+            Preview = revision.Preview ?? proposal.Preview,
+            Evidence = revision.Evidence ?? proposal.Evidence,
+        };
+
     /// <summary>The payload an approved item's module receives, signed when it goes over HTTP.</summary>
     public static GateEffectCallbackPayload EffectPayload(GateSubmissionRecord record, string decisionId) => new(
         record.GateItemId,
@@ -227,5 +256,8 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
         record.Proposal.DraftRef,
         record.Proposal.DraftHash,
         record.DecidedBySubject ?? "user:local",
-        record.DecidedAt ?? DateTimeOffset.UtcNow.ToString("O"));
+        record.DecidedAt ?? DateTimeOffset.UtcNow.ToString("O"))
+    {
+        Revision = record.DecidedRevision ?? record.Revision,
+    };
 }

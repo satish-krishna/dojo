@@ -55,6 +55,7 @@ stateDiagram-v2
     awaiting_approval --> declined : decline with reason
     awaiting_approval --> rejected : reject with reason
     awaiting_approval --> withdrawn : withdraw by submitter
+    declined --> awaiting_approval : revise by submitter
     declined --> awaiting_approval : reopen with reason
     rejected --> awaiting_approval : reopen with reason
     applying --> applied : change delivered
@@ -69,12 +70,20 @@ stateDiagram-v2
 - **Events carry only what they add** (the decision, the reason, the actor), never the whole record, and each is sent against the state the host read, so a move that lost a race is refused with `409` instead of applied twice. The audit trail is the engine's append-only transition log, with each reason and name beside it.
 - **Idempotency is the store's**: an item's id is derived from its idempotency key, so the engine refuses a second item for the same key, across restarts. Reusing a key for a different draft is `409`.
 - **Platform names are reserved**: no definition sent to the engine's route or staged as a draft may declare a `dojo-` entity type, or name a `dojo-` activity or step, so nothing can reach the Gate's effect without an approval. The effect step itself delivers nothing unless the item is a Gate item in `applying` with an approval.
+- **Revisions**: a proposal that was sent back takes a new revision from whoever submitted it (or the person) through `POST .../{id}/revise`: a new draft reference and hash, and optionally a new summary, preview, evidence and a note. The item returns to waiting on revision n+1, the earlier decision is cleared, and every revision stays on the record (`revisions`).
+- **Decisions are bound to a revision**: a decision may name the revision the person looked at (`revision` in the decide request) and is refused with `409` when the item has moved on. An approval is always checked against the revision the evidence policy was checked on, and the effect the module receives names the approved revision with its draft reference and hash.
 - **Items filed under version 1** finish on it: approve or decline only, with the change delivered once, inline.
 - **A remote engine**: when `Host:Shokunin:Mode` is `Remote`, the host refuses to start unless `Host:Gate:AllowInMemoryStore` is `true`, in which case the Gate is kept in memory and lost when the host stops.
 
+## Evidence and the Gate policy
+
+A proposal and each revision may carry `evidence`: a list of `{ kind, label, uri, hash, summary }`. Kinds are open lowercase slugs (`test-run`, `review`, `diff`, `run-transcript`, `document`, `pull-request`); the Gate keeps the reference and hash, never the artifact, and refuses a kind that is not a slug, an evidence item without a label, or a link that is not an absolute URI.
+
+The Gate policy is deployment data, read from `Host:Gate:PolicyPath` and shaped by `host/schemas/gate-policy.schema.json`. Each rule names a module, resource type and action (absent or `*` matches any) and the evidence kinds they need; every matching rule adds its kinds. Each record reports `requiredEvidence` and `missingEvidence`, and approve is refused with `409` while anything is missing, so the agent revises with the evidence rather than the person approving without it. With no policy file nothing is required. An invalid file stops the host at start-up. `host/samples/gate-policy.sample.json` is a marked sample. The format leaves room for the later multi-user phase to add approvers and quorums to the same rules.
+
 ## Contracts
 
-- **Host API**: `POST /api/gate/submissions`, `GET /api/gate/submissions` (newest first; optional `state`, `limit` up to 500 and `after`, with the next page's cursor in the `X-Dojo-Next-Cursor` header), `GET /api/gate/submissions/{id}`, `POST .../{id}/decide` (`approve`, `decline`, `reject` or `reopen`, with `comment`), `POST .../{id}/withdraw` and `POST .../{id}/retry-effect`.
+- **Host API**: `POST /api/gate/submissions`, `GET /api/gate/submissions` (newest first; optional `state`, `limit` up to 500 and `after`, with the next page's cursor in the `X-Dojo-Next-Cursor` header), `GET /api/gate/submissions/{id}`, `POST .../{id}/decide` (`approve`, `decline`, `reject` or `reopen`, with `comment`), `POST .../{id}/withdraw`, `POST .../{id}/revise` and `POST .../{id}/retry-effect`.
 - **Operations** (`shell/src/app/contracts/operations.ts`): `gate.list`, `gate.get` and `gate.decide`, beside the existing `gate.submit`. Each has an HTTP route and a Tauri command in `registry.ts`, and the desktop wrapper forwards `gate_list`, `gate_get` and `gate_decide` to the sidecar host.
 - **Facades**: `GateOperations` keeps only `submit`, because `DOJO_GATED_SAVE` needs it on every page. `GateInboxOperations` (`shell/src/app/modules/gate/`) holds the reads and the decision and loads only with the inbox.
 - **Lazy loading**: the module lives in `shell/src/app/modules/gate/` and the shell reaches it only through its dynamic import in `BUILT_IN_MODULES` (`shell/src/app/module-page/built-in-modules.ts`). The `lazy/no-eager-module-import` lint rule and `check:bundles` fail the build if any module is imported eagerly.

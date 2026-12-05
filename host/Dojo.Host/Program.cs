@@ -44,6 +44,9 @@ builder.Services.AddSingleton<DesktopSecret>(sp => DesktopSecret.Load(
     Console.In));
 builder.Services.AddSingleton<EventRelayHub>();
 builder.Services.AddSingleton<GateEffectExecutor>();
+builder.Services.AddSingleton(sp => GatePolicy.Load(
+    sp.GetRequiredService<IOptions<DojoHostOptions>>().Value.Gate.PolicyPath,
+    sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
 builder.Services.AddSingleton<GateService>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
@@ -105,6 +108,7 @@ var hostOptions = app.Services.GetRequiredService<IOptions<DojoHostOptions>>().V
 
 // Read the desktop secret (and refuse a dev identity outside Development) before serving any request.
 app.Services.GetRequiredService<DesktopSecret>();
+app.Services.GetRequiredService<GatePolicy>(); // an invalid policy stops the host at start-up, not at the first approval
 
 await app.InitializeDojoShokuninAsync();
 
@@ -264,6 +268,13 @@ app.MapPost("/api/gate/submissions/{gateItemId}/withdraw", async (
     HttpContext http,
     GateService gate,
     CancellationToken ct) => GateResult(await gate.WithdrawAsync(gateItemId, request?.Reason, GateActorOf(http), ct)));
+
+app.MapPost("/api/gate/submissions/{gateItemId}/revise", async (
+    string gateItemId,
+    GateRevisionRequest request,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.ReviseAsync(gateItemId, request, GateActorOf(http), ct)));
 
 app.MapPost("/api/gate/submissions/{gateItemId}/retry-effect", async (
     string gateItemId,
