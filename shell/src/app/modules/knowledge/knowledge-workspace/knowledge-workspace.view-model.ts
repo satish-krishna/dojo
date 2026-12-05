@@ -188,6 +188,15 @@ export class KnowledgeWorkspaceViewModel {
       this.destroyRef,
     );
 
+    // An approved change is applied after the decision, so refresh again once the Gate reports it applied.
+    this.bus.on(
+      'gate.effect.applied',
+      () => {
+        void this.refresh();
+      },
+      this.destroyRef,
+    );
+
     this.bus.on(
       'knowledge.*',
       () => {

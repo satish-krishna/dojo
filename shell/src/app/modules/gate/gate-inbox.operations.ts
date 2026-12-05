@@ -55,7 +55,7 @@ export class GateInboxOperations {
       throw new Error(`Sample item '${request.gateItemId}' is already '${current.status}'.`);
     }
     const now = new Date().toISOString();
-    const status = request.decision === 'approve' ? 'approved' : 'rejected';
+    const status = request.decision === 'approve' ? 'applied' : 'declined';
     const next: GateItem = {
       ...current,
       status,
@@ -68,7 +68,7 @@ export class GateInboxOperations {
         {
           auditId: `sample-aud-${current.auditTrail.length + 1}-${current.gateItemId}`,
           gateItemId: current.gateItemId,
-          event: status,
+          event: request.decision === 'approve' ? 'approved' : 'declined',
           actorSubject: decider.subject,
           actorName: decider.name,
           timestamp: now,

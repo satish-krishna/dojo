@@ -8,7 +8,7 @@ The word for the Gate, for the person who decides and the module label all come 
 
 - **The inbox** (`/gate`): every proposal, newest first, filtered to Waiting, Decided or All, with who sent it, when, and its status.
 - **One proposal** (`/gate/<item id>`): its title and summary, what it changes (action, resource type and id), the module it came from, who sent it and when, its draft reference and context references, a preview of the change, and its audit trail.
-- **The decision**: a comment and the Approve and Decline buttons. A comment is optional when approving and required when declining, so the sender always learns why a proposal came back. Once decided, the buttons go away and the decider's comment is shown instead.
+- **The decision**: a comment and the Approve and Decline buttons. A comment is optional when approving and required when declining, so the sender always learns why a proposal came back. Once decided, the buttons go away and the decider's comment is shown instead. Reject, Reopen, Withdraw and Retry are in the host API (see [The lifecycle](#the-lifecycle)); their buttons arrive with the hardened inbox.
 
 The preview renders each format a module can send in `DojoGatePreview`: `markdown` through the shell's XSS-safe Markdown renderer, `diff` as a table marking added, removed and hunk lines, and `key-value` as a field and value table.
 
@@ -38,13 +38,43 @@ sequenceDiagram
     R-->>I: event on DOJO_EVENT_BUS, inbox refreshes
     P->>I: Approve or Decline with a comment
     I->>H: POST /api/gate/submissions/{id}/decide
-    H->>M: signed effect (approve only)
     H-->>R: gate.decision.recorded
+    H->>M: signed effect, retried (approve only)
+    H-->>R: gate.effect.applied or gate.effect.failed
     R-->>I: inbox and notifications update
 ```
 
+## The lifecycle
+
+Each proposal is a `dojo-gate-submission` entity on the embedded workflow engine, and version 2 of that statechart (`host/Dojo.Host/Shokunin/ShokuninGateStore.cs`) is the lifecycle. The same table drives the in-memory store (`GateLifecycle`, `host/Dojo.Host/Gate/`).
+
+```mermaid
+stateDiagram-v2
+    [*] --> awaiting_approval : submit
+    awaiting_approval --> applying : approve
+    awaiting_approval --> declined : decline with reason
+    awaiting_approval --> rejected : reject with reason
+    awaiting_approval --> withdrawn : withdraw by submitter
+    declined --> awaiting_approval : reopen with reason
+    rejected --> awaiting_approval : reopen with reason
+    applying --> applied : change delivered
+    applying --> effect_failed : retries used up
+    effect_failed --> applying : retry
+    applied --> [*]
+    withdrawn --> [*]
+```
+
+- **Decline** sends a proposal back and **reject** stops it; both need a reason. **Reopen** brings either back to waiting, with a reason, and clears the earlier decision. Only the person may approve, decline, reject, reopen or retry; whoever submitted a proposal (or the person) may withdraw it while it waits.
+- **Applying** delivers the approved change as the state's activity, the platform workflow `dojo-gate-apply-effect`: one attempt, then `Host:Gate:EffectMaxRetries` retries (default 3) `Host:Gate:EffectRetryInterval` apart (default 5 seconds). A change that still fails moves the item to `effect_failed` with the last error, where it waits for the person to retry. A proposal whose module takes no effects is applied as soon as it is approved. The decision's response says `applying`; `gate.effect.applied` or `gate.effect.failed` follows on the event relay.
+- **Events carry only what they add** (the decision, the reason, the actor), never the whole record, and each is sent against the state the host read, so a move that lost a race is refused with `409` instead of applied twice. The audit trail is the engine's append-only transition log, with each reason and name beside it.
+- **Idempotency is the store's**: an item's id is derived from its idempotency key, so the engine refuses a second item for the same key, across restarts. Reusing a key for a different draft is `409`.
+- **Platform names are reserved**: no definition sent to the engine's route or staged as a draft may declare a `dojo-` entity type, or name a `dojo-` activity or step, so nothing can reach the Gate's effect without an approval. The effect step itself delivers nothing unless the item is a Gate item in `applying` with an approval.
+- **Items filed under version 1** finish on it: approve or decline only, with the change delivered once, inline.
+- **A remote engine**: when `Host:Shokunin:Mode` is `Remote`, the host refuses to start unless `Host:Gate:AllowInMemoryStore` is `true`, in which case the Gate is kept in memory and lost when the host stops.
+
 ## Contracts
 
+- **Host API**: `POST /api/gate/submissions`, `GET /api/gate/submissions` (newest first; optional `state`, `limit` up to 500 and `after`, with the next page's cursor in the `X-Dojo-Next-Cursor` header), `GET /api/gate/submissions/{id}`, `POST .../{id}/decide` (`approve`, `decline`, `reject` or `reopen`, with `comment`), `POST .../{id}/withdraw` and `POST .../{id}/retry-effect`.
 - **Operations** (`shell/src/app/contracts/operations.ts`): `gate.list`, `gate.get` and `gate.decide`, beside the existing `gate.submit`. Each has an HTTP route and a Tauri command in `registry.ts`, and the desktop wrapper forwards `gate_list`, `gate_get` and `gate_decide` to the sidecar host.
 - **Facades**: `GateOperations` keeps only `submit`, because `DOJO_GATED_SAVE` needs it on every page. `GateInboxOperations` (`shell/src/app/modules/gate/`) holds the reads and the decision and loads only with the inbox.
 - **Lazy loading**: the module lives in `shell/src/app/modules/gate/` and the shell reaches it only through its dynamic import in `BUILT_IN_MODULES` (`shell/src/app/module-page/built-in-modules.ts`). The `lazy/no-eager-module-import` lint rule and `check:bundles` fail the build if any module is imported eagerly.

@@ -87,7 +87,7 @@ describe('GateInbox', () => {
     vm.decisionForm.comment().value.set('Looks right.');
     await vm.approve();
     fixture.detectChanges();
-    expect(vm.selected()?.status).toBe('approved');
+    expect(vm.selected()?.status).toBe('applied');
     expect(vm.selected()?.auditTrail.at(-1)).toMatchObject({ event: 'approved', detail: 'Looks right.' });
     expect(root.querySelector('button[aria-label^="Approve"]')).toBeNull();
   });

@@ -9,7 +9,8 @@ namespace Dojo.Host.Shokunin;
 /// Keeps the engine's own HTTP API from touching the platform's entity types and definitions, so the Gate's records can
 /// change only through <c>GateService</c>. Whoever calls, the person included, the engine route refuses to create, command,
 /// publish or deprecate anything whose definition id or entity type is reserved (<c>dojo-</c>), and refuses a definition
-/// whose text declares a reserved entity type under another id. The host itself writes these in process, never over HTTP.
+/// whose text declares a reserved entity type under another id or reaches for a platform activity or step (such as the
+/// Gate's effect), which would deliver an approved change without an approval. The host itself writes these in process, never over HTTP.
 /// </summary>
 public static class PlatformEntityGuard
 {
@@ -31,7 +32,63 @@ public static class PlatformEntityGuard
             return $"Entity types starting with '{ReservedPrefix}' belong to the platform and cannot be declared here.";
         }
 
+        if (!string.IsNullOrWhiteSpace(text) && NamesReservedRunnable(text))
+        {
+            return $"Activities and steps starting with '{ReservedPrefix}' belong to the platform and cannot be used here.";
+        }
+
         return null;
+    }
+
+    /// <summary>Whether any <c>activity</c> or <c>stepType</c> in a definition's text names a reserved platform workflow or step.</summary>
+    private static bool NamesReservedRunnable(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            return Scan(doc.RootElement);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        static bool Scan(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var prop in element.EnumerateObject())
+                    {
+                        if ((string.Equals(prop.Name, "activity", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(prop.Name, "stepType", StringComparison.OrdinalIgnoreCase)) &&
+                            prop.Value.ValueKind == JsonValueKind.String &&
+                            IsReserved(prop.Value.GetString()))
+                        {
+                            return true;
+                        }
+
+                        if (Scan(prop.Value))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                case JsonValueKind.Array:
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        if (Scan(item))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                default:
+                    return false;
+            }
+        }
     }
 
     /// <summary>

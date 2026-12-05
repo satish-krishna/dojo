@@ -110,7 +110,7 @@ export const SAMPLE_GATE_ITEMS: readonly GateItem[] = [
     submittedBySubject: 'sample-user:casey',
     submittedByName: 'Casey Morgan (sample)',
     submittedAt: '2026-12-04T16:05:00Z',
-    status: 'approved',
+    status: 'applied',
     decidedBySubject: 'sample-user:riley',
     decidedByName: 'Riley Chen (sample)',
     decidedAt: '2026-12-04T17:20:00Z',

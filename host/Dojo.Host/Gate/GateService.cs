@@ -1,11 +1,6 @@
-using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Dojo.Host.Brand;
 using Dojo.Host.Events;
-using Dojo.Host.Options;
-using Microsoft.Extensions.Options;
 
 namespace Dojo.Host.Gate;
 
@@ -27,7 +22,11 @@ public sealed record GateProposalRequest(
 
 public sealed record GateSubmissionResponse(string GateItemId, string Status, string SubmittedAt);
 
+/// <summary>A person's decision: <c>approve</c>, <c>decline</c> (send back), <c>reject</c> (stop) or <c>reopen</c>.</summary>
 public sealed record GateDecisionRequest(string Decision, string? Comment);
+
+/// <summary>A submitter taking its own proposal back before anyone decides it.</summary>
+public sealed record GateWithdrawRequest(string? Reason);
 
 public sealed record GateAuditEntry(
     string AuditId,
@@ -50,7 +49,50 @@ public sealed record GateSubmissionRecord(
     string? DecidedAt,
     string? DecisionComment,
     bool EffectDispatched,
-    IReadOnlyList<GateAuditEntry> AuditTrail);
+    IReadOnlyList<GateAuditEntry> AuditTrail)
+{
+    /// <summary>The Gate lifecycle version the item runs under; items keep the version they were submitted with.</summary>
+    public int LifecycleVersion { get; init; } = 2;
+
+    /// <summary>The revision of the proposal the item is on. Revisions arrive with evidence in a later version.</summary>
+    public int Revision { get; init; } = 1;
+
+    /// <summary>Where the approved change was delivered, or null when no module takes effects for it.</summary>
+    public string? EffectTarget { get; init; }
+
+    /// <summary>When the change was last delivered or last failed.</summary>
+    public string? EffectAt { get; init; }
+
+    /// <summary>Why the last attempt to deliver the change failed, while the item is <c>effect_failed</c>.</summary>
+    public string? EffectError { get; init; }
+}
+
+/// <summary>What to list: an optional state, a page size and the cursor from the previous page.</summary>
+public sealed record GateListQuery(string? State, int Limit, string? After)
+{
+    public const int DefaultLimit = 100;
+    public const int MaxLimit = 500;
+
+    public static GateListQuery Create(string? state, int? limit, string? after) =>
+        new(string.IsNullOrWhiteSpace(state) ? null : state.Trim(), Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit), string.IsNullOrWhiteSpace(after) ? null : after);
+}
+
+/// <summary>One page of Gate items, newest first, with the cursor for the next page when there is one.</summary>
+public sealed record GatePage(IReadOnlyList<GateSubmissionRecord> Items, string? Next);
+
+/// <summary>The actor sending a command: the subject, the display name, and whether the host knows it is the person.</summary>
+public sealed record GateActor(string Subject, string Name, bool IsPerson);
+
+/// <summary>The result of a store operation: the record, or an error with the HTTP status that explains it.</summary>
+public sealed record GateOutcome(GateSubmissionRecord? Record, string? Error, int StatusCode)
+{
+    public static GateOutcome Ok(GateSubmissionRecord record) => new(record, null, 200);
+
+    public static GateOutcome Fail(string error, int statusCode) => new(null, error, statusCode);
+}
+
+/// <summary>The result of a submission: the record and whether this call created it (false for a repeat).</summary>
+public sealed record GateSubmitOutcome(GateSubmissionRecord? Record, bool Created, string? Error, int StatusCode);
 
 public sealed record GateEffectCallbackPayload(
     string GateItemId,
@@ -65,36 +107,34 @@ public sealed record GateEffectCallbackPayload(
     string ApprovedAt);
 
 /// <summary>
-/// MVP Gate & Audit service backing `DOJO_GATED_SAVE`: idempotent draft submissions, immutable audit trail,
-/// human-only approval enforcement, HMAC-SHA256 signed post-approval effect dispatch, and EventRelayHub broadcasts.
+/// The Gate behind <c>DOJO_GATED_SAVE</c>: idempotent submissions, the person-only decisions of the lifecycle
+/// (<see cref="GateLifecycle"/>), withdrawal by the submitter, and the white-labelled <c>gate.*</c> events. Where the
+/// approved change is delivered, and how often it is retried, belongs to the store and <see cref="GateEffectExecutor"/>.
 /// </summary>
 public sealed class GateService(
     EventRelayHub eventRelay,
     ValidatedDeployment deployment,
-    IOptions<DojoHostOptions> hostOptions,
-    IHttpClientFactory httpClientFactory,
+    GateEffectExecutor effects,
     IGateStore store)
 {
-    private readonly ConcurrentDictionary<string, Func<GateEffectCallbackPayload, CancellationToken, Task<bool>>> _inProcessHandlers = new(StringComparer.Ordinal);
-
     public void RegisterInProcessEffectHandler(
         string moduleId,
-        Func<GateEffectCallbackPayload, CancellationToken, Task<bool>> handler)
-    {
-        _inProcessHandlers[moduleId] = handler;
-    }
+        Func<GateEffectCallbackPayload, CancellationToken, Task<bool>> handler) =>
+        effects.RegisterInProcessHandler(moduleId, handler);
 
-    public GateSubmissionResponse Submit(GateProposalRequest proposal, string actorSubject, string actorName) =>
-        SubmitAsync(proposal, actorSubject, actorName, CancellationToken.None).GetAwaiter().GetResult();
-
-    public async Task<GateSubmissionResponse> SubmitAsync(
+    public async Task<GateSubmitOutcome> SubmitAsync(
         GateProposalRequest proposal,
         string actorSubject,
         string actorName,
         CancellationToken cancellationToken)
     {
-        var (record, created) = await store.SubmitAsync(proposal, actorSubject, actorName, cancellationToken);
-        if (created)
+        if (string.IsNullOrWhiteSpace(proposal.IdempotencyKey))
+        {
+            return new GateSubmitOutcome(null, false, "An idempotency key is required, so a repeated submission is not filed twice.", 400);
+        }
+
+        var outcome = await store.SubmitAsync(proposal, actorSubject, actorName, cancellationToken);
+        if (outcome is { Created: true, Record: { } record })
         {
             eventRelay.Publish(new ServerEventEnvelope(
                 Type: "gate.submission.created",
@@ -113,87 +153,88 @@ public sealed class GateService(
                     ActionIntent: new ServerNavIntent("gate-item", Id: record.GateItemId))));
         }
 
-        return new GateSubmissionResponse(record.GateItemId, record.Status, record.SubmittedAt);
+        return outcome;
     }
 
-    public IReadOnlyList<GateSubmissionRecord> List() => store.List();
+    public Task<GatePage> ListAsync(GateListQuery query, CancellationToken cancellationToken) =>
+        store.ListAsync(query, cancellationToken);
 
     public GateSubmissionRecord? Find(string gateItemId) => store.Find(gateItemId);
 
-    public async Task<(GateSubmissionRecord? Record, string? Error, int StatusCode)> DecideAsync(
+    public Task<GateOutcome> DecideAsync(
         string gateItemId,
         GateDecisionRequest request,
-        string approverSubject,
-        string approverName,
-        bool isHumanActor,
+        GateActor actor,
         CancellationToken cancellationToken)
     {
-        if (!isHumanActor)
+        if (!GateLifecycle.TryParseDecision(request.Decision, out var command))
         {
-            return (null, "Decisions belong to named people; automated or model-originated approvals are refused.", 403);
+            return Task.FromResult(GateOutcome.Fail("Decision must be 'approve', 'decline', 'reject' or 'reopen'.", 400));
         }
 
-        if (request.Decision is not ("approve" or "decline"))
-        {
-            return (null, "Decision must be 'approve' or 'decline'.", 400);
-        }
+        return SendAsync(gateItemId, command, request.Comment, actor, cancellationToken);
+    }
 
-        if (request.Decision == "decline" && string.IsNullOrWhiteSpace(request.Comment))
-        {
-            return (null, "A reason is required to decline, so the sender learns why.", 400);
-        }
+    public Task<GateOutcome> WithdrawAsync(string gateItemId, string? reason, GateActor actor, CancellationToken cancellationToken) =>
+        SendAsync(gateItemId, GateCommand.Withdraw, reason, actor, cancellationToken);
 
-        var (current, decisionAudit, error, statusCode) = await store.RecordDecisionAsync(
-            gateItemId,
-            request.Decision,
-            request.Comment,
-            approverSubject,
-            approverName,
-            cancellationToken);
+    public Task<GateOutcome> RetryEffectAsync(string gateItemId, GateActor actor, CancellationToken cancellationToken) =>
+        SendAsync(gateItemId, GateCommand.RetryEffect, null, actor, cancellationToken);
 
-        if (error is not null || current is null || decisionAudit is null)
-        {
-            return (null, error ?? "Decision could not be recorded.", statusCode);
-        }
-
-        var nextStatus = current.Status;
-        var dispatched = false;
-        if (nextStatus == "approved")
-        {
-            var effectPayload = new GateEffectCallbackPayload(
-                gateItemId,
-                decisionAudit.AuditId,
-                current.Proposal.ModuleId,
-                current.Proposal.ResourceType,
-                current.Proposal.ResourceId,
-                current.Proposal.Action,
-                current.Proposal.DraftRef,
-                current.Proposal.DraftHash,
-                approverSubject,
-                current.DecidedAt ?? DateTimeOffset.UtcNow.ToString("O"));
-
-            string? effectTarget = null;
-            if (hostOptions.Value.ModuleBackends.TryGetValue(current.Proposal.ModuleId, out var backend) &&
-                !string.IsNullOrWhiteSpace(backend.EffectCallbackUrl))
+    /// <summary>Publishes the outcome of a change delivered after the decision (the durable store applies it in the background).</summary>
+    public void PublishEffectOutcome(GateSubmissionRecord record)
+    {
+        var applied = record.Status == GateLifecycle.Applied;
+        eventRelay.Publish(new ServerEventEnvelope(
+            Type: applied ? "gate.effect.applied" : "gate.effect.failed",
+            SourceModule: "gate",
+            Payload: new
             {
-                effectTarget = backend.EffectCallbackUrl;
-                dispatched = await DispatchSignedEffectAsync(backend, effectPayload, cancellationToken);
-            }
-            else if (_inProcessHandlers.TryGetValue(current.Proposal.ModuleId, out var localHandler))
-            {
-                effectTarget = $"in-process:{current.Proposal.ModuleId}";
-                dispatched = await localHandler(effectPayload, cancellationToken);
-            }
+                gateItemId = record.GateItemId,
+                status = record.Status,
+                effectDispatched = record.EffectDispatched,
+            },
+            Notification: new ServerEventNotification(
+                Title: record.Proposal.Title,
+                Detail: applied
+                    ? $"The approved change was applied ({deployment.GateTerm})."
+                    : $"The approved change could not be applied; retry it in {deployment.GateTerm}.",
+                Severity: applied ? "success" : "error",
+                ActionIntent: new ServerNavIntent("gate-item", Id: record.GateItemId))));
+    }
 
-            if (effectTarget is not null)
+    private async Task<GateOutcome> SendAsync(
+        string gateItemId,
+        GateCommand command,
+        string? reason,
+        GateActor actor,
+        CancellationToken cancellationToken)
+    {
+        if (GateLifecycle.PersonOnly(command) && !actor.IsPerson)
+        {
+            return GateOutcome.Fail("Decisions belong to the person; automated or model-originated decisions are refused.", 403);
+        }
+
+        if (GateLifecycle.RequiresReason(command) && string.IsNullOrWhiteSpace(reason))
+        {
+            return GateOutcome.Fail(command == GateCommand.Reopen
+                ? "A reason is required to reopen, so the record says why it was looked at again."
+                : "A reason is required to decline, so the sender learns why.", 400);
+        }
+
+        if (command == GateCommand.Withdraw && !actor.IsPerson)
+        {
+            var current = store.Find(gateItemId);
+            if (current is not null && !string.Equals(current.SubmittedBySubject, actor.Subject, StringComparison.Ordinal))
             {
-                current = await store.RecordEffectAsync(
-                    gateItemId,
-                    dispatched,
-                    effectTarget,
-                    deployment.GateTerm,
-                    cancellationToken);
+                return GateOutcome.Fail("Only whoever submitted a proposal, or the person, may withdraw it.", 403);
             }
+        }
+
+        var outcome = await store.ApplyAsync(gateItemId, command, string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), actor, cancellationToken);
+        if (outcome.Record is not { } record)
+        {
+            return outcome;
         }
 
         eventRelay.Publish(new ServerEventEnvelope(
@@ -202,51 +243,39 @@ public sealed class GateService(
             Payload: new
             {
                 gateItemId,
-                status = nextStatus,
-                approved = nextStatus == "approved",
-                decidedBy = approverName,
-                effectDispatched = dispatched,
+                status = record.Status,
+                decision = GateLifecycle.AuditEvent(GateLifecycle.EventName(command)),
+                approved = command == GateCommand.Approve,
+                decidedBy = actor.Name,
+                effectDispatched = record.EffectDispatched,
             },
             Notification: new ServerEventNotification(
-                Title: current.Proposal.Title,
-                Detail: $"{approverName} {(nextStatus == "approved" ? "approved" : "declined")} in {deployment.GateTerm}.",
-                Severity: nextStatus == "approved" ? "success" : "error",
+                Title: record.Proposal.Title,
+                Detail: $"{actor.Name} {Verb(command)} in {deployment.GateTerm}.",
+                Severity: command is GateCommand.Approve or GateCommand.RetryEffect ? "success" : command == GateCommand.Reopen ? "waiting" : "error",
                 ActionIntent: new ServerNavIntent("gate-item", Id: gateItemId))));
 
-        return (current, null, 200);
-    }
-
-    public static string ComputeSignature(string secret, string body)
-    {
-        var key = Encoding.UTF8.GetBytes(secret);
-        var data = Encoding.UTF8.GetBytes(body);
-        var hash = HMACSHA256.HashData(key, data);
-        return $"sha256={Convert.ToHexStringLower(hash)}";
-    }
-
-    private async Task<bool> DispatchSignedEffectAsync(
-        ModuleBackendOptions backend,
-        GateEffectCallbackPayload payload,
-        CancellationToken cancellationToken)
-    {
-        var json = JsonSerializer.Serialize(payload, JsonOptions);
-        using var message = new HttpRequestMessage(HttpMethod.Post, backend.EffectCallbackUrl)
+        if (record.Status is GateLifecycle.Applied or GateLifecycle.EffectFailed)
         {
-            Content = new StringContent(json, Encoding.UTF8, "application/json"),
-        };
-        message.Headers.Add("X-Dojo-Gate-Item-Id", payload.GateItemId);
-        message.Headers.Add("X-Dojo-Audit-Id", payload.AuditId);
-        if (!string.IsNullOrWhiteSpace(backend.EffectSigningSecret))
-        {
-            message.Headers.Add("X-Dojo-Signature-256", ComputeSignature(backend.EffectSigningSecret, json));
+            // The in-memory store delivers the change inline, so its outcome is already known.
+            PublishEffectOutcome(record);
         }
 
-        var client = httpClientFactory.CreateClient("GateEffectCallback");
-        using var response = await client.SendAsync(message, cancellationToken);
-        return response.IsSuccessStatusCode;
+        return outcome;
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static string Verb(GateCommand command) => command switch
+    {
+        GateCommand.Approve => "approved",
+        GateCommand.Decline => "sent it back",
+        GateCommand.Reject => "rejected",
+        GateCommand.Reopen => "reopened",
+        GateCommand.Withdraw => "withdrew it",
+        GateCommand.RetryEffect => "retried the change",
+        _ => "acted",
+    };
+
+    public static string ComputeSignature(string secret, string body) => GateEffectExecutor.ComputeSignature(secret, body);
 }
 
 internal static class GateProposalExtensions
