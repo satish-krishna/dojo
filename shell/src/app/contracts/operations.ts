@@ -37,6 +37,7 @@ export interface Operations {
   'gate.list': { req: undefined; res: readonly GateItem[] };
   'gate.get': { req: { gateItemId: string }; res: GateItem };
   'gate.decide': { req: GateDecideRequest; res: GateItem };
+  'gate.retryEffect': { req: { gateItemId: string }; res: GateItem };
   'knowledge.overview': { req: undefined; res: KnowledgeOverviewResponse };
   'knowledge.system': { req: { systemId: string; version?: string }; res: KnowledgeSystemDetailResponse };
   'knowledge.diff': { req: { systemId: string; from?: string; to?: string }; res: KnowledgeDiffResponse };

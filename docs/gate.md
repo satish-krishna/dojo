@@ -7,8 +7,10 @@ The word for the Gate, for the person who decides and the module label all come 
 ## What the inbox shows
 
 - **The inbox** (`/gate`): every proposal, newest first, filtered to Waiting, Decided or All, with who sent it, when, and its status.
-- **One proposal** (`/gate/<item id>`): its title and summary, what it changes (action, resource type and id), the module it came from, who sent it and when, its draft reference and context references, a preview of the change, and its audit trail.
-- **The decision**: a comment and the Approve and Decline buttons. A comment is optional when approving and required when declining, so the sender always learns why a proposal came back. Once decided, the buttons go away and the decider's comment is shown instead. Reject, Reopen, Withdraw and Retry are in the host API (see [The lifecycle](#the-lifecycle)); their buttons arrive with the hardened inbox.
+- **One proposal** (`/gate/<item id>`): its title and summary, what it changes (action, resource type and id), the module it came from, who sent it and when, its draft reference and context references, the revision it is on, the entity it belongs to when it has a parent, where an approved change was sent, a preview of the change, its evidence, its revisions, and its audit trail.
+- **The decision**: a comment and three buttons. Approve lets the module apply the change, Send back declines it so the sender can revise it, and Reject stops it. A comment is optional when approving and required otherwise, so the sender always learns why. Approve stays off while the Gate policy still waits for a kind of evidence the current revision lacks, and the form says which. Every decision carries the revision the person is looking at, so if the sender revised the proposal in the meantime the host refuses it (409) and the inbox shows why.
+- **After a decision**: a proposal that was sent back or rejected shows the decider's comment and a Reopen button, which needs a reason and puts it back in the inbox unchanged. While an approved change is on its way the item shows Applying. If delivering it failed after every automatic retry, the item shows the error and a Retry button, and it counts as waiting, because it needs the person again. Withdraw belongs to the sender and has no button here.
+- **Evidence and revisions**: the evidence kinds the policy asks for, each marked Attached or Missing, then every piece of evidence with its kind, summary and hash. A reference is a link only when it is an http or https address, and it opens in a new tab with no referrer. When a proposal has more than one revision, they are listed newest first with who sent each and why.
 
 The preview renders each format a module can send in `DojoGatePreview`: `markdown` through the shell's XSS-safe Markdown renderer, `diff` as a table marking added, removed and hunk lines, and `key-value` as a field and value table.
 
@@ -18,7 +20,11 @@ The preview renders each format a module can send in `DojoGatePreview`: `markdow
 
 ![The same build under the sample support brand, showing a diff preview under its own words for the Gate](assets/gate-item-diff-support-light.png)
 
-![Decline without a comment is refused by the form before anything reaches the host](assets/gate-decline-needs-comment-dark.png)
+![Sending back without a comment is refused by the form before anything reaches the host](assets/gate-decline-needs-comment-dark.png)
+
+![A proposal whose required evidence is missing: Approve is off and the Evidence card marks the gap](assets/gate-item-missing-evidence-dark.png)
+
+![An approved change that failed to apply, with the error, the Retry button and two revisions](assets/gate-item-effect-failed-dark.png)
 
 ![A decided proposal with a key-value preview, the decider's comment, and the effect recorded in the audit trail](assets/gate-item-decided-dark.png)
 
@@ -112,9 +118,9 @@ The secret is a guardrail between the person's window and agents on the same mac
 
 ## Sample fixture mode
 
-When no host answers (static previews and the shell's browser gates), the inbox shows three clearly marked fictional proposals from a generic support desk and lets you decide them in memory, with a banner saying so. As soon as a host has answered once, nothing is faked: a failed decision shows its error.
+When no host answers (static previews and the shell's browser gates), the inbox shows four clearly marked fictional proposals (one waiting on evidence, one with evidence attached, one whose change failed to apply after a revision, and one applied) from a generic support desk and lets you decide, reopen and retry them in memory, with a banner saying so. As soon as a host has answered once, nothing is faked: a failed decision shows its error.
 
 ## Tests
 
-- `shell/src/app/modules/gate/gate-inbox/gate-inbox.spec.ts` runs the inbox under `@satish-krishna/dojo-module-harness` with both sample brands: the list and filters, navigation through `DOJO_NAV`, each preview format, the decline-needs-a-comment rule, an approval and its audit entry, the signed-out state and a host refusal, and a refresh driven by a `gate.*` bus event.
+- `shell/src/app/modules/gate/gate-inbox/gate-inbox.spec.ts` runs the inbox under `@satish-krishna/dojo-module-harness` with both sample brands: the list and filters, navigation through `DOJO_NAV`, each preview format, the comment-required rule, an approval and its audit entry, a rejection and a reopen, Approve held for missing evidence, evidence links, a retry of a failed change and the revision list, the revision sent with a decision and a stale-revision refusal, the signed-out state and a host refusal, and a refresh driven by a `gate.*` bus event.
 - `npm run check:boot -- --route gate/<id>` renders item pages; the default boot and responsive gates already cover `/gate`.
