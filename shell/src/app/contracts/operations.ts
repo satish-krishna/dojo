@@ -27,12 +27,16 @@ import type {
   KnowledgeSystemSummary,
   KnowledgeUpstreamProbe,
 } from '../knowledge/knowledge.models';
+import type { GateDecideRequest, GateItem } from '../gate/gate.models';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };
   'deployment.modules': { req: { deployment: string | null }; res: unknown };
   'auth.me': { req: undefined; res: DojoUser | null };
   'gate.submit': { req: DojoGateProposal; res: DojoGateSubmissionResult };
+  'gate.list': { req: undefined; res: readonly GateItem[] };
+  'gate.get': { req: { gateItemId: string }; res: GateItem };
+  'gate.decide': { req: GateDecideRequest; res: GateItem };
   'knowledge.overview': { req: undefined; res: KnowledgeOverviewResponse };
   'knowledge.system': { req: { systemId: string; version?: string }; res: KnowledgeSystemDetailResponse };
   'knowledge.diff': { req: { systemId: string; from?: string; to?: string }; res: KnowledgeDiffResponse };

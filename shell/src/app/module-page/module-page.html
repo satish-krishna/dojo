@@ -65,46 +65,52 @@
         }
       </header>
 
-      <hlm-card>
-        <hlm-card-header>
-          <div class="module-page__coming-soon-top">
-            <span hlmBadge variant="secondary">Coming soon</span>
-            @if (module.remote) {
-              <span hlmBadge variant="outline">External module</span>
+      @if (module.id === 'gate' && !module.remote) {
+        @defer (on immediate) {
+          <app-gate-inbox />
+        }
+      } @else {
+        <hlm-card>
+          <hlm-card-header>
+            <div class="module-page__coming-soon-top">
+              <span hlmBadge variant="secondary">Coming soon</span>
+              @if (module.remote) {
+                <span hlmBadge variant="outline">External module</span>
+              }
+            </div>
+            <h2 hlmCardTitle>{{ module.label }} is coming soon</h2>
+            @if (module.remote; as remote) {
+              <p hlmCardDescription>
+                This section is reserved for the external module configured at {{ remote.remoteEntry }} and will appear
+                here automatically once connected.
+              </p>
+            } @else {
+              <p hlmCardDescription>
+                We are still building the {{ module.label }} workspace. Navigation, branding, and page chrome are already
+                in place, and this module will light up here in an upcoming release.
+              </p>
             }
-          </div>
-          <h2 hlmCardTitle>{{ module.label }} is coming soon</h2>
-          @if (module.remote; as remote) {
-            <p hlmCardDescription>
-              This section is reserved for the external module configured at {{ remote.remoteEntry }} and will appear
-              here automatically once connected.
+          </hlm-card-header>
+          <div hlmCardContent class="module-page__coming-soon-body">
+            <app-status-ticker category="waiting" ariaLabel="Upcoming module status" />
+            <hlm-separator />
+            <p hlmSmall>Available right now</p>
+            <p hlmMuted>
+              Explore available system context and downloadable AI workspaces, review session activity, or configure host
+              and local folder settings.
             </p>
-          } @else {
-            <p hlmCardDescription>
-              We are still building the {{ module.label }} workspace. Navigation, branding, and page chrome are already
-              in place, and this module will light up here in an upcoming release.
-            </p>
-          }
-        </hlm-card-header>
-        <div hlmCardContent class="module-page__coming-soon-body">
-          <app-status-ticker category="waiting" ariaLabel="Upcoming module status" />
-          <hlm-separator />
-          <p hlmSmall>Available right now</p>
-          <p hlmMuted>
-            Explore available system context and downloadable AI workspaces, review session activity, or configure host
-            and local folder settings.
-          </p>
-        </div>
-        <hlm-card-footer>
-          <div class="module-page__coming-soon-actions">
-            @if (vm.knowledgeModule(); as kb) {
-              <a hlmBtn size="sm" [routerLink]="kb.path">Open {{ kb.label }}</a>
-            }
-            <a hlmBtn size="sm" variant="outline" routerLink="/settings">Open Settings</a>
-            <a hlmBtn size="sm" variant="ghost" routerLink="/">Back to {{ vm.home()?.label ?? 'Home' }}</a>
           </div>
-        </hlm-card-footer>
-      </hlm-card>
+          <hlm-card-footer>
+            <div class="module-page__coming-soon-actions">
+              @if (vm.knowledgeModule(); as kb) {
+                <a hlmBtn size="sm" [routerLink]="kb.path">Open {{ kb.label }}</a>
+              }
+              <a hlmBtn size="sm" variant="outline" routerLink="/settings">Open Settings</a>
+              <a hlmBtn size="sm" variant="ghost" routerLink="/">Back to {{ vm.home()?.label ?? 'Home' }}</a>
+            </div>
+          </hlm-card-footer>
+        </hlm-card>
+      }
     </section>
   }
 } @else {

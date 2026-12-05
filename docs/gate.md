@@ -1,0 +1,64 @@
+# Gate inbox
+
+Status: implemented in the white-labelled Angular shell as the built-in `gate` module, over the existing `.NET 10` Dojo host Gate API (`/api/gate/submissions`). The Gate is where every save waits until a named person decides. Modules never write directly: they send a proposal through `DOJO_GATED_SAVE`, the host records it, and only after a person approves does the host dispatch the signed effect back to the module that owns the change.
+
+The word for the Gate, for the person who decides and the module label all come from the deployment's brand bundle. The default bundle calls them Gate and Approver; the sample support bundle calls them Reviews and Reviewer. The screen code names neither.
+
+## What the inbox shows
+
+- **The inbox** (`/gate`): every proposal, newest first, filtered to Waiting, Decided or All, with who sent it, when, and its status.
+- **One proposal** (`/gate/<item id>`): its title and summary, what it changes (action, resource type and id), the module it came from, who sent it and when, its draft reference and context references, a preview of the change, and its audit trail.
+- **The decision**: a comment and the Approve and Decline buttons. A comment is optional when approving and required when declining, so the sender always learns why a proposal came back. Once decided, the buttons go away and the decider's comment is shown instead.
+
+The preview renders each format a module can send in `DojoGatePreview`: `markdown` through the shell's XSS-safe Markdown renderer, `diff` as a table marking added, removed and hunk lines, and `key-value` as a field and value table.
+
+![Gate inbox in the default dark brand, filtered to waiting proposals](assets/gate-inbox-dojo-dark.png)
+
+![A waiting proposal with a Markdown preview, the decision form and the audit trail](assets/gate-item-markdown-dark.png)
+
+![The same build under the sample support brand, showing a diff preview under its own words for the Gate](assets/gate-item-diff-support-light.png)
+
+![Decline without a comment is refused by the form before anything reaches the host](assets/gate-decline-needs-comment-dark.png)
+
+![A decided proposal with a key-value preview, the decider's comment, and the effect recorded in the audit trail](assets/gate-item-decided-dark.png)
+
+## How it fits together
+
+```mermaid
+sequenceDiagram
+    participant M as Module (for example Knowledge)
+    participant S as Shell DOJO_GATED_SAVE
+    participant H as Dojo.Host Gate API
+    participant R as SSE relay /api/events
+    participant I as Gate inbox
+    participant P as Person
+    M->>S: submit(proposal)
+    S->>H: POST /api/gate/submissions
+    H-->>R: gate.submission.created
+    R-->>I: event on DOJO_EVENT_BUS, inbox refreshes
+    P->>I: Approve or Decline with a comment
+    I->>H: POST /api/gate/submissions/{id}/decide
+    H->>M: signed effect (approve only)
+    H-->>R: gate.decision.recorded
+    R-->>I: inbox and notifications update
+```
+
+## Contracts
+
+- **Operations** (`shell/src/app/contracts/operations.ts`): `gate.list`, `gate.get` and `gate.decide`, beside the existing `gate.submit`. Each has an HTTP route and a Tauri command in `registry.ts`, and the desktop wrapper forwards `gate_list`, `gate_get` and `gate_decide` to the sidecar host.
+- **Facades**: `GateOperations` keeps only `submit`, because `DOJO_GATED_SAVE` needs it on every page. `GateInboxOperations` holds the reads and the decision and loads only with the inbox.
+- **Shell contract**: the inbox uses `DOJO_BRAND` for its words, `DOJO_AUTH` to know whether someone is signed in, `DOJO_NAV` for its breadcrumb, Refresh command and the `gate-item` navigation intent, and `DOJO_EVENT_BUS` for live updates. It subscribes to `gate.*`, which the shell's SSE relay fills from the host.
+- **Routes**: `/:module/:itemId` joins `/:module`, so the existing `gate-item` intent (`/gate/<id>`) now lands on a real screen.
+
+## Who may decide
+
+The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. The Gate itself is unchanged by this module: decisions are approve or decline, any signed-in person may decide, and storage is in memory. Named approvers, evidence and durable storage are separate, later work.
+
+## Sample fixture mode
+
+When no host answers (static previews and the shell's browser gates), the inbox shows three clearly marked fictional proposals from a generic support desk and lets you decide them in memory, with a banner saying so. As soon as a host has answered once, nothing is faked: a failed decision shows its error.
+
+## Tests
+
+- `shell/src/app/gate/gate-inbox/gate-inbox.spec.ts` runs the inbox under `@satish-krishna/dojo-module-harness` with both sample brands: the list and filters, navigation through `DOJO_NAV`, each preview format, the decline-needs-a-comment rule, an approval and its audit entry, the signed-out state and a host refusal, and a refresh driven by a `gate.*` bus event.
+- `npm run check:boot -- --route gate/<id>` renders item pages; the default boot and responsive gates already cover `/gate`.

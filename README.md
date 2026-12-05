@@ -38,6 +38,7 @@ npm test
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
 - [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
+- [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for a named person to approve or decline it, with its preview, audit trail and live updates.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
@@ -72,6 +73,10 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ![User activity route showing in-session OpenTelemetry log entries with severity and category filters](docs/assets/shell-user-activity.png)
 
+### Gate inbox (`/gate`) — [full specification & walkthrough](docs/gate.md)
+
+![Gate inbox showing a waiting proposal with its preview, the Approve and Decline form, and the audit trail](docs/assets/gate-item-markdown-dark.png)
+
 ### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
 
 ![Knowledge Base in-app Context Docs & Diagrams reader rendering Markdown and a live Mermaid architecture flowchart](docs/assets/knowledge-context-docs.png)
@@ -99,7 +104,7 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ## Status
 
-- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, the `/settings` sidecar and Knowledge Base folder configuration screen, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, and the multi-system **Knowledge Base** module (`knowledge`).
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, the `/settings` sidecar and Knowledge Base folder configuration screen, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, the multi-system **Knowledge Base** module (`knowledge`), and the **Gate inbox** (`gate`) with previews, audit trail, Approve or Decline with a comment, and live updates.
 - **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), MVP Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`) with configurable `CatalogPath`, Claude-ready ZIP bundling, freshness tracking, screenshot serving, and auto-synthesized cross-system landscapes.
 - **Built (`knowledge/` & `desktop/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, clearly marked fictional sample fixtures, and the Tauri v2 desktop wrapper (`desktop/`) bundled with a self-contained `.NET 10` sidecar, live runtime settings, and zero-install portable packaging (`desktop/scripts/package-portable.mjs`).
 - **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module, the headless runner service, and full Shokunin workflow integration.

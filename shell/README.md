@@ -46,7 +46,7 @@ flowchart LR
 - `src/app/transport/` holds the port, both wires, the normalizer that folds every failure into one `AppError`, and `provideTransport`, the one place that asks whether the app runs under Tauri.
 - `src/app/operations/` holds the facades a service or ViewModel injects. They speak operations, never URLs or command names.
 
-Current operations read the deployment's `brand.json` and `modules.json` (`deployment.brand`, `deployment.modules`), read authenticated session identity (`auth.me`), and submit gated saves (`gate.submit`). Over HTTP they map to static deployment files, `GET api/auth/me`, and `POST api/gate/submissions` relative to the base href; over IPC they map to `deployment_brand`, `deployment_modules`, `auth_me`, and `gate_submit`, which a desktop wrapper must implement (none exists yet). A module adds its own operations the same way.
+Current operations read the deployment's `brand.json` and `modules.json` (`deployment.brand`, `deployment.modules`), read authenticated session identity (`auth.me`), submit gated saves (`gate.submit`), and list, read and decide Gate items for the Gate inbox (`gate.list`, `gate.get`, `gate.decide`, see [../docs/gate.md](../docs/gate.md)). Over HTTP they map to static deployment files, `GET api/auth/me`, and `api/gate/submissions` routes relative to the base href; over IPC they map to `deployment_brand`, `deployment_modules`, `auth_me`, `gate_submit`, `gate_list`, `gate_get` and `gate_decide`, which the desktop wrapper forwards to its sidecar host. A module adds its own operations the same way.
 
 ## Checks
 

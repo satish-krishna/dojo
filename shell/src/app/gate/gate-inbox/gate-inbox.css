@@ -1,0 +1,57 @@
+@reference "../../../styles.css";
+
+.gate-inbox {
+  @apply grid gap-3;
+}
+
+.gate-inbox__row {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.gate-inbox__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.gate-inbox__stack {
+  @apply grid gap-2;
+}
+
+.gate-inbox__detail {
+  @apply grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem];
+}
+
+.gate-inbox__side {
+  @apply grid gap-3;
+}
+
+.gate-inbox__facts {
+  @apply grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2;
+}
+
+.gate-inbox__fact {
+  @apply grid gap-0.5;
+}
+
+.gate-inbox__title-cell {
+  @apply min-w-48;
+}
+
+.gate-inbox__diff-marker {
+  @apply w-12;
+}
+
+.gate-inbox__trail {
+  @apply grid gap-3;
+}
+
+.gate-inbox__trail-entry {
+  @apply grid gap-1;
+}
+
+.gate-inbox__actions {
+  @apply flex flex-wrap gap-2;
+}
+
+.gate-inbox__open {
+  @apply justify-self-start;
+}

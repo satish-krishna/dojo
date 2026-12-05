@@ -32,6 +32,17 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
   },
   'auth.me': { method: 'GET', path: () => 'api/auth/me', hasBody: false },
   'gate.submit': { method: 'POST', path: () => 'api/gate/submissions', hasBody: true },
+  'gate.list': { method: 'GET', path: () => 'api/gate/submissions', hasBody: false },
+  'gate.get': {
+    method: 'GET',
+    path: (req) => `api/gate/submissions/${encodeURIComponent(req.gateItemId)}`,
+    hasBody: false,
+  },
+  'gate.decide': {
+    method: 'POST',
+    path: (req) => `api/gate/submissions/${encodeURIComponent(req.gateItemId)}/decide`,
+    hasBody: true,
+  },
   'knowledge.overview': { method: 'GET', path: () => 'api/modules/knowledge/overview', hasBody: false },
   'knowledge.system': {
     method: 'GET',
@@ -88,6 +99,9 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'deployment.modules': 'deployment_modules',
   'auth.me': 'auth_me',
   'gate.submit': 'gate_submit',
+  'gate.list': 'gate_list',
+  'gate.get': 'gate_get',
+  'gate.decide': 'gate_decide',
   'knowledge.overview': 'knowledge_overview',
   'knowledge.system': 'knowledge_system',
   'knowledge.diff': 'knowledge_diff',
