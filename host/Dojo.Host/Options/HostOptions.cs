@@ -41,6 +41,9 @@ public sealed class GateOptions
 
     /// <summary>Lets a host whose workflow engine is remote keep the Gate in memory (lost on restart). Off by default, so the Gate never silently loses records.</summary>
     public bool AllowInMemoryStore { get; set; }
+
+    /// <summary>The Gate policy file (deployment data, <c>host/schemas/gate-policy.schema.json</c>): which evidence a proposal needs before it may be approved. Unset means none.</summary>
+    public string? PolicyPath { get; set; }
 }
 
 public sealed class ShokuninOptions

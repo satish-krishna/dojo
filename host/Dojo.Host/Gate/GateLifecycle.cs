@@ -1,8 +1,8 @@
 namespace Dojo.Host.Gate;
 
 /// <summary>
-/// The commands a Gate item accepts. Approve, decline, reject, reopen and retry belong to the person; withdraw belongs to
-/// the submitter (or the person).
+/// The commands a Gate item accepts. Approve, decline, reject, reopen and retry belong to the person; withdraw and revise
+/// belong to the submitter (or the person).
 /// </summary>
 public enum GateCommand
 {
@@ -12,6 +12,7 @@ public enum GateCommand
     Reopen,
     Withdraw,
     RetryEffect,
+    Revise,
 }
 
 /// <summary>
@@ -43,6 +44,7 @@ public static class GateLifecycle
         GateCommand.Reopen => "gate.reopen",
         GateCommand.Withdraw => "gate.withdraw",
         GateCommand.RetryEffect => "gate.retry_effect",
+        GateCommand.Revise => "gate.revise",
         _ => throw new ArgumentOutOfRangeException(nameof(command)),
     };
 
@@ -51,6 +53,7 @@ public static class GateLifecycle
     {
         GateCommand.Approve or GateCommand.Decline or GateCommand.Reject or GateCommand.Withdraw => [AwaitingApproval],
         GateCommand.Reopen => [Declined, Rejected],
+        GateCommand.Revise => [Declined],
         GateCommand.RetryEffect => [EffectFailed],
         _ => [],
     };
@@ -61,7 +64,7 @@ public static class GateLifecycle
         GateCommand.Approve or GateCommand.RetryEffect => Applying,
         GateCommand.Decline => Declined,
         GateCommand.Reject => Rejected,
-        GateCommand.Reopen => AwaitingApproval,
+        GateCommand.Reopen or GateCommand.Revise => AwaitingApproval,
         GateCommand.Withdraw => Withdrawn,
         _ => throw new ArgumentOutOfRangeException(nameof(command)),
     };
@@ -74,8 +77,8 @@ public static class GateLifecycle
     public static bool RequiresReason(GateCommand command) =>
         command is GateCommand.Decline or GateCommand.Reject or GateCommand.Reopen;
 
-    /// <summary>Whether only the person may send the command; withdraw is also open to whoever submitted the item.</summary>
-    public static bool PersonOnly(GateCommand command) => command is not GateCommand.Withdraw;
+    /// <summary>Whether only the person may send the command; withdraw and revise are also open to whoever submitted the item.</summary>
+    public static bool PersonOnly(GateCommand command) => command is not (GateCommand.Withdraw or GateCommand.Revise);
 
     /// <summary>The audit word for a statechart event, as the inbox shows it.</summary>
     public static string AuditEvent(string statechartEvent) => statechartEvent switch
@@ -86,6 +89,7 @@ public static class GateLifecycle
         "gate.reopen" => "reopened",
         "gate.withdraw" => "withdrawn",
         "gate.retry_effect" => "effect_retry",
+        "gate.revise" => "revised",
         EffectAppliedEvent => "effect_executed",
         "activity.failed" => "effect_failed",
         _ => statechartEvent,
