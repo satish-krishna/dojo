@@ -155,6 +155,59 @@
           </p>
         </hlm-field>
 
+        <hlm-separator />
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-wf-mode">Workflow engine mode</label>
+          <input
+            hlmInput
+            id="settings-wf-mode"
+            type="text"
+            placeholder="Blank = embedded local store (or enter 'remote')"
+            [formField]="vm.settingsForm.workflowEngineMode"
+          />
+          <p hlmFieldDescription>
+            Leave blank for the embedded local workflow store inside the sidecar, or enter
+            <code hlmCode>remote</code> to proxy workflow traffic to an external workflow engine service.
+          </p>
+          @if (vm.settingsForm.workflowEngineMode().touched() && vm.settingsForm.workflowEngineMode().invalid()) {
+            <hlm-field-error>{{ vm.settingsForm.workflowEngineMode().errors()[0]?.message }}</hlm-field-error>
+          }
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-wf-data-dir">Workflow data folder</label>
+          <input
+            hlmInput
+            id="settings-wf-data-dir"
+            type="text"
+            placeholder="Blank = default (<data>/workflows in portable or app data folder)"
+            [formField]="vm.settingsForm.workflowDataDir"
+          />
+          <p hlmFieldDescription>
+            Local directory storing durable workflow definitions, statechart entities, and audit history when running
+            in embedded mode.
+          </p>
+        </hlm-field>
+
+        <hlm-field>
+          <label hlmFieldLabel for="settings-wf-remote-url">Remote workflow engine URL</label>
+          <input
+            hlmInput
+            id="settings-wf-remote-url"
+            type="url"
+            placeholder="Optional — e.g. https://workflows.internal.example (used when mode is 'remote')"
+            [formField]="vm.settingsForm.workflowRemoteUrl"
+          />
+          <p hlmFieldDescription>
+            Upstream HTTP or HTTPS base URL proxied by the host when workflow engine mode is set to
+            <code hlmCode>remote</code>.
+          </p>
+          @if (vm.settingsForm.workflowRemoteUrl().touched() && vm.settingsForm.workflowRemoteUrl().invalid()) {
+            <hlm-field-error>{{ vm.settingsForm.workflowRemoteUrl().errors()[0]?.message }}</hlm-field-error>
+          }
+        </hlm-field>
+
         @if (vm.testResult(); as probe) {
           <hlm-separator />
           <div class="settings-page__inline" role="status" aria-live="polite">
@@ -209,6 +262,11 @@
           <div class="settings-page__detail">
             <span hlmMuted>Effective catalog folder</span>
             <code hlmCode>{{ snap.effectiveCatalogDir }}</code>
+          </div>
+          <hlm-separator />
+          <div class="settings-page__detail">
+            <span hlmMuted>Workflow engine ({{ snap.effectiveWorkflowEngineMode }})</span>
+            <code hlmCode>{{ snap.effectiveWorkflowRemoteUrl || snap.effectiveWorkflowDataDir }}</code>
           </div>
           <hlm-separator />
           <div class="settings-page__detail">

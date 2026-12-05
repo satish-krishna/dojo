@@ -53,7 +53,7 @@ sequenceDiagram
 
 ## Who may decide
 
-The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. The Gate itself is unchanged by this module: decisions are approve or decline, any signed-in person may decide, and storage is in memory. Named approvers, evidence and durable storage are separate, later work.
+The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. In embedded workflow engine mode (the default), Gate submissions and audit trails persist durably as `dojo-gate-submission` statechart entities in Shokunin (`ShokuninGateStore`, see [docs/workflows.md](workflows.md)); remote-only hosts fall back to in-memory storage. Named per-stage approvers and automated evidence checks remain next.
 
 ## Sample fixture mode
 

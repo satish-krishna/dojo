@@ -1,0 +1,116 @@
+# Workflow Engine, Statecharts, Entities, and Runs (Shokunin Integration)
+
+Status: implemented across `host/` (`.NET 10`), `shell/` (Angular 22), and `desktop/` (Tauri v2). Dojo integrates [Shokunin](https://github.com/satish-krishna/shokunin) (`v0.4.1`, MIT) as its domain-agnostic, schema-driven workflow and durable statechart engine in **dual mode** (embedded in-process inside `Dojo.Host` by default, or proxied to a remote Shokunin cluster), backs Dojo's `GateService` with a durable `dojo-gate-submission` platform statechart, routes definition publishing and deprecation through `DOJO_GATED_SAVE`, and maps Shokunin Studio's four bare-bones screens 1:1 to white-labelled Dojo sidebar modules.
+
+## Progressive summary
+
+- **Sidebar modules (`modules.json` + `brand.json`):** Runtime operations live under the `daily` group as **Entities** (`/entities`) and **Runs** (`/runs`), while authoring screens live under the `setup` group as **Workflows** (`/workflows`) and **Statecharts** (`/statecharts`). Every label, description, and seal/icon comes strictly from the active brand bundle (for example **Workflows / Statecharts / Entities / Runs** in `dojo` vs. **Playbooks / Lifecycles / Records / Jobs** in `support-example`).
+- **Strict lazy loading:** All four modules mount via `BUILT_IN_MODULES` (`shell/src/app/module-page/built-in-modules.ts`) and `SHOKUNIN_STUDIO_CHILD_ROUTES` inside a shared lazy `EnvironmentInjector` (`shell/src/app/shared/shokunin/dojo-shokunin-host.ts`). Zero bytes of `@satish-krishna/shokunin-studio`, `@satish-krishna/shokunin-client`, `@foblex/flow`, or `monaco-editor` enter the initial bundle, and Studio's CSS bundle (`shokunin-studio.css`) loads lazily on first screen open.
+- **Dual-mode backend (`Host:Shokunin`):** Defaults to **Embedded** mode (`Shokunin.Hosting.AspNetCore` with `FileSystem` persistence and `HttpCallStep` registered as `http-call`) under `/api/modules/workflows/v1/*`, keeping local development and zero-install Tauri desktop portable builds completely self-contained. Server deployments can switch `Host:Shokunin:Persistence` to `Postgres` or `Mongo`, or set `Host:Shokunin:Mode` to `Remote` with `RemoteUrl` so `Dojo.Host` proxies `/api/modules/workflows/*` through YARP.
+- **Durable Gate & SSE relay:** In embedded mode, `GateService` persists every proposal as a durable `dojo-gate-submission` statechart entity (`ShokuninGateStore`) so waiting proposals, idempotency keys, and audit trails survive host and desktop sidecar restarts. `ShokuninEventRelayObserver` implements `IEntityTransitionObserver` to stream non-internal entity creations (`entity.created`) and state transitions (`run.status.changed`) onto `EventRelayHub` (`/api/events` SSE) and `DOJO_EVENT_BUS`.
+- **Gated definition publishing (`DOJO_GATED_SAVE`):** Authoring changes in `/workflows` and `/statecharts` never mutate Shokunin's live catalog directly. `DojoGatedStudioBackend` stages a content-hashed draft at `POST /api/workflows/drafts` (validated against Shokunin's real loader) and submits a Gate proposal through `DOJO_GATED_SAVE`. Only after a named human approves in `/gate` does `WorkflowDraftService` apply the approved publish or deprecation and broadcast `workflows.definition.updated` over SSE.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Shell["Dojo Shell (Angular 22, strict lazy modules)"]
+        subgraph Runtime["Daily / Runtime"]
+            GATEUI["/gate"]
+            ENT["/entities"]
+            RUNS["/runs"]
+        end
+        subgraph Authoring["Setup / Authoring"]
+            WF["/workflows"]
+            SC["/statecharts"]
+        end
+        ADAPTER["DojoGatedStudioBackend<br/>(HttpStudioBackend + DOJO_GATED_SAVE)"]
+        WF & SC & ENT & RUNS --> ADAPTER
+    end
+
+    subgraph Host["Dojo.Host (.NET 10 BFF & Desktop Sidecar)"]
+        AUTH["DojoShokuninCurrentUser<br/>(OIDC / Local -> Shokunin Scopes)"]
+        SHOK["Embedded Shokunin Engine<br/>/api/modules/workflows/v1/*<br/>(FileSystem | Postgres | Mongo)"]
+        YARP["YARP Reverse Proxy<br/>(Mode = Remote)"]
+        GATE["GateService + ShokuninGateStore<br/>(dojo-gate-submission statechart)"]
+        OBS["ShokuninEventRelayObserver<br/>(IEntityTransitionObserver -> SSE)"]
+        DRAFTS["WorkflowDraftService<br/>(/api/workflows/drafts + Gate effect)"]
+    end
+
+    ADAPTER -- "Reads & commands" --> SHOK
+    ADAPTER -. "Remote mode" .-> YARP
+    ADAPTER -- "Stage draft + submit" --> DRAFTS & GATE
+    GATEUI -- "Human approve / decline" --> GATE
+    GATE -- "Post-approval effect" --> DRAFTS --> SHOK
+    SHOK --> OBS -- "/api/events SSE" --> Shell
+```
+
+## Gated authoring sequence
+
+```mermaid
+sequenceDiagram
+    actor Author
+    participant Studio as Workflows / Statecharts UI
+    participant Backend as DojoGatedStudioBackend
+    participant Host as Dojo.Host (/api/workflows/drafts)
+    participant Gate as GateService (ShokuninGateStore)
+    actor Approver as Named Approver
+    participant Engine as Shokunin Catalog
+
+    Author->>Studio: Edit definition & click Publish
+    Studio->>Backend: publishDefinition(id, kind, text)
+    Backend->>Host: POST /api/workflows/drafts
+    Host->>Host: Validate JSON with Shokunin loader & hash draft
+    Host-->>Backend: 201 Created { draftRef, draftHash, preview }
+    Backend->>Gate: DOJO_GATED_SAVE.submit(proposal)
+    Gate->>Engine: Create durable dojo-gate-submission entity
+    Gate-->>Studio: SSE gate.submission.created (Notifications flyout)
+    Approver->>Gate: Approve in /gate/<id> (human-only)
+    Gate->>Engine: Transition dojo-gate-submission -> approved
+    Gate->>Host: In-process effect callback (draftRef + draftHash)
+    Host->>Engine: DefinitionPublisher.Publish(...)
+    Host-->>Studio: SSE workflows.definition.updated -> refresh discovery
+```
+
+## Configuration (`Host:Shokunin` and `/settings`)
+
+`Dojo.Host` reads workflow engine settings from `Host:Shokunin` (`host/Dojo.Host/Options/HostOptions.cs`):
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `Host:Shokunin:Mode` | `Embedded` | `Embedded` hosts Shokunin in-process under `/api/modules/workflows/v1/*`; `Remote` proxies `/api/modules/workflows/*` through YARP to `RemoteUrl`. |
+| `Host:Shokunin:Persistence` | `FileSystem` | Embedded store provider: `FileSystem` (zero-container local/desktop), `Postgres`, or `Mongo`. |
+| `Host:Shokunin:DataPath` | `<LocalAppData>/Dojo/workflows` | Writable directory for `FileSystem` persistence (overridden by Tauri to `<data>/workflows` in portable or desktop app data). |
+| `Host:Shokunin:ConnectionString` | `""` | Connection string required when `Persistence` is `Postgres` or `Mongo`. |
+| `Host:Shokunin:DatabaseName` | `dojo_shokunin` | Database name used when `Persistence` is `Mongo`. |
+| `Host:Shokunin:RemoteUrl` | `""` | Upstream Shokunin base URL proxied in `Remote` mode. |
+| `Host:Shokunin:RemoteBearerToken` | `""` | Optional server-side bearer token attached by YARP and `WorkflowDraftService` in `Remote` mode (never exposed to browser JS). |
+| `Host:Shokunin:AllowLocalLoopbackAuth` | `true` | When OIDC (`Host:Auth:Authority`) is unset, maps local loopback `/api/modules/workflows/*` callers to `user:local` while keeping `/api/gate/submissions/{id}/decide` strictly human-authenticated. |
+
+In desktop mode (`desktop/src-tauri/src/sidecar.rs`), `/settings` exposes white-labelled **Workflow engine mode**, **Workflow data folder**, and **Remote workflow engine URL** fields. Saving restarts the bundled local sidecar with `Host__Shokunin__Mode`, `Host__Shokunin__Persistence=FileSystem`, `Host__Shokunin__DataPath`, and `Host__Shokunin__RemoteUrl`.
+
+## Package feeds (GitHub Packages)
+
+Shokunin `v0.4.1` is published under the MIT license to GitHub Packages:
+
+- **NuGet (`host/NuGet.config`):** `Shokunin.*` resolves from `https://nuget.pkg.github.com/satish-krishna/index.json`; all other packages resolve from `nuget.org`.
+- **npm (`shell/.npmrc`):** `@satish-krishna/*` resolves from `https://npm.pkg.github.com`.
+- **Authentication:** GitHub Packages requires a token with `read:packages` even for public packages. In GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/desktop.yml`), the built-in `GITHUB_TOKEN` with `packages: read` authenticates automatically (with optional `SHOKUNIN_PACKAGES_TOKEN` override).
+
+## Screenshots
+
+### Workflow Studio (`/workflows`, default dark Dojo brand)
+
+![Workflow Studio rendered inside the Dojo shell dark brand with visual canvas, Monaco editor, and sidebar modules](assets/workflows-studio-dojo-dark.png)
+
+### Statechart Studio (`/statecharts`, default dark Dojo brand)
+
+![Statechart Studio rendered inside the Dojo shell dark brand as its own authoring sidebar module](assets/statecharts-studio-dojo-dark.png)
+
+### Entity Inspector (`/entities`, default dark Dojo brand)
+
+![Entity Inspector rendered inside the Dojo shell dark brand showing durable statechart entities](assets/entities-inspector-dojo-dark.png)
+
+### Same build under Harbor Support Desk light brand (`/workflows` as Playbooks)
+
+![Workflow Studio rendered under the sample Harbor Support Desk light brand with Playbooks, Lifecycles, Records, and Jobs sidebar labels](assets/workflows-studio-support-light.png)

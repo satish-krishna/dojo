@@ -22,7 +22,18 @@ public sealed class ModuleProxyConfigProvider : IProxyConfigProvider
         var routes = new List<RouteConfig>();
         var clusters = new List<ClusterConfig>();
 
-        foreach (var (moduleId, backend) in options.Value.ModuleBackends)
+        var configuredBackends = new Dictionary<string, ModuleBackendOptions>(options.Value.ModuleBackends, StringComparer.Ordinal);
+        if (!options.Value.Shokunin.IsEmbedded &&
+            !string.IsNullOrWhiteSpace(options.Value.Shokunin.RemoteUrl) &&
+            !configuredBackends.ContainsKey("workflows"))
+        {
+            configuredBackends["workflows"] = new ModuleBackendOptions
+            {
+                TargetUrl = options.Value.Shokunin.RemoteUrl.TrimEnd('/'),
+            };
+        }
+
+        foreach (var (moduleId, backend) in configuredBackends)
         {
             var clusterId = $"module-{moduleId}";
             routes.Add(new RouteConfig
@@ -58,11 +69,22 @@ public sealed class ModuleProxyConfigProvider : IProxyConfigProvider
         {
             var http = transform.HttpContext;
             var deployment = http.RequestServices.GetRequiredService<ValidatedDeployment>();
+            var hostOptions = http.RequestServices.GetRequiredService<IOptions<DojoHostOptions>>().Value;
             var moduleId = context.Route.Metadata?.GetValueOrDefault("ModuleId") ?? "unknown";
 
             foreach (var header in transform.ProxyRequest.Headers.Where(h => h.Key.StartsWith("X-Dojo-", StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 transform.ProxyRequest.Headers.Remove(header.Key);
+            }
+
+            if (string.Equals(moduleId, "workflows", StringComparison.Ordinal) &&
+                !hostOptions.Shokunin.IsEmbedded &&
+                !string.IsNullOrWhiteSpace(hostOptions.Shokunin.RemoteBearerToken))
+            {
+                transform.ProxyRequest.Headers.Remove("Authorization");
+                transform.ProxyRequest.Headers.TryAddWithoutValidation(
+                    "Authorization",
+                    $"Bearer {hostOptions.Shokunin.RemoteBearerToken}");
             }
 
             var correlationId = http.TraceIdentifier;

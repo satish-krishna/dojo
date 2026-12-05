@@ -72,13 +72,10 @@ public sealed class GateService(
     EventRelayHub eventRelay,
     ValidatedDeployment deployment,
     IOptions<DojoHostOptions> hostOptions,
-    IHttpClientFactory httpClientFactory)
+    IHttpClientFactory httpClientFactory,
+    IGateStore store)
 {
-    private readonly ConcurrentDictionary<string, GateSubmissionRecord> _byId = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, string> _byIdempotencyKey = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Func<GateEffectCallbackPayload, CancellationToken, Task<bool>>> _inProcessHandlers = new(StringComparer.Ordinal);
-    private readonly object _decisionLock = new();
-    private int _sequence;
 
     public void RegisterInProcessEffectHandler(
         string moduleId,
@@ -87,71 +84,41 @@ public sealed class GateService(
         _inProcessHandlers[moduleId] = handler;
     }
 
-    public GateSubmissionResponse Submit(GateProposalRequest proposal, string actorSubject, string actorName)
+    public GateSubmissionResponse Submit(GateProposalRequest proposal, string actorSubject, string actorName) =>
+        SubmitAsync(proposal, actorSubject, actorName, CancellationToken.None).GetAwaiter().GetResult();
+
+    public async Task<GateSubmissionResponse> SubmitAsync(
+        GateProposalRequest proposal,
+        string actorSubject,
+        string actorName,
+        CancellationToken cancellationToken)
     {
-        if (_byIdempotencyKey.TryGetValue(proposal.IdempotencyKey, out var existingId) &&
-            _byId.TryGetValue(existingId, out var existing))
+        var (record, created) = await store.SubmitAsync(proposal, actorSubject, actorName, cancellationToken);
+        if (created)
         {
-            return new GateSubmissionResponse(existing.GateItemId, existing.Status, existing.SubmittedAt);
+            eventRelay.Publish(new ServerEventEnvelope(
+                Type: "gate.submission.created",
+                SourceModule: proposal.ModuleId,
+                Payload: new
+                {
+                    gateItemId = record.GateItemId,
+                    resourceType = proposal.ResourceType,
+                    resourceId = proposal.ResourceId,
+                    status = record.Status,
+                },
+                Notification: new ServerEventNotification(
+                    Title: proposal.Title,
+                    Detail: $"Waiting for {deployment.ApproverTerm} in {deployment.GateTerm} ({record.GateItemId}).",
+                    Severity: "waiting",
+                    ActionIntent: new ServerNavIntent("gate-item", Id: record.GateItemId))));
         }
 
-        var id = $"gate-{Interlocked.Increment(ref _sequence)}";
-        var now = DateTimeOffset.UtcNow.ToString("O");
-        var audit = new GateAuditEntry(
-            $"aud-{Guid.NewGuid():N}",
-            id,
-            "submitted",
-            actorSubject,
-            actorName,
-            now,
-            $"{proposal.Action} {proposal.resourceKey()} (draft {proposal.DraftRef})");
-
-        var record = new GateSubmissionRecord(
-            id,
-            proposal,
-            actorSubject,
-            actorName,
-            now,
-            "awaiting_approval",
-            null,
-            null,
-            null,
-            null,
-            false,
-            [audit]);
-
-        if (!_byIdempotencyKey.TryAdd(proposal.IdempotencyKey, id))
-        {
-            var winner = _byId[_byIdempotencyKey[proposal.IdempotencyKey]];
-            return new GateSubmissionResponse(winner.GateItemId, winner.Status, winner.SubmittedAt);
-        }
-
-        _byId[id] = record;
-
-        eventRelay.Publish(new ServerEventEnvelope(
-            Type: "gate.submission.created",
-            SourceModule: proposal.ModuleId,
-            Payload: new
-            {
-                gateItemId = id,
-                resourceType = proposal.ResourceType,
-                resourceId = proposal.ResourceId,
-                status = record.Status,
-            },
-            Notification: new ServerEventNotification(
-                Title: proposal.Title,
-                Detail: $"Waiting for {deployment.ApproverTerm} in {deployment.GateTerm} ({id}).",
-                Severity: "waiting",
-                ActionIntent: new ServerNavIntent("gate-item", Id: id))));
-
-        return new GateSubmissionResponse(id, record.Status, now);
+        return new GateSubmissionResponse(record.GateItemId, record.Status, record.SubmittedAt);
     }
 
-    public IReadOnlyList<GateSubmissionRecord> List() =>
-        _byId.Values.OrderByDescending(r => r.SubmittedAt, StringComparer.Ordinal).ToList();
+    public IReadOnlyList<GateSubmissionRecord> List() => store.List();
 
-    public GateSubmissionRecord? Find(string gateItemId) =>
-        _byId.TryGetValue(gateItemId, out var record) ? record : null;
+    public GateSubmissionRecord? Find(string gateItemId) => store.Find(gateItemId);
 
     public async Task<(GateSubmissionRecord? Record, string? Error, int StatusCode)> DecideAsync(
         string gateItemId,
@@ -171,42 +138,20 @@ public sealed class GateService(
             return (null, "Decision must be 'approve' or 'decline'.", 400);
         }
 
-        GateSubmissionRecord? current;
-        GateAuditEntry decisionAudit;
-        string now;
-        string nextStatus;
+        var (current, decisionAudit, error, statusCode) = await store.RecordDecisionAsync(
+            gateItemId,
+            request.Decision,
+            request.Comment,
+            approverSubject,
+            approverName,
+            cancellationToken);
 
-        lock (_decisionLock)
+        if (error is not null || current is null || decisionAudit is null)
         {
-            if (!_byId.TryGetValue(gateItemId, out current))
-                return (null, $"Submission '{gateItemId}' was not found.", 404);
-
-            if (current.Status != "awaiting_approval")
-                return (null, $"Submission '{gateItemId}' is already '{current.Status}'.", 409);
-
-            now = DateTimeOffset.UtcNow.ToString("O");
-            nextStatus = request.Decision == "approve" ? "approved" : "rejected";
-            decisionAudit = new GateAuditEntry(
-                $"aud-{Guid.NewGuid():N}",
-                gateItemId,
-                nextStatus,
-                approverSubject,
-                approverName,
-                now,
-                request.Comment);
-
-            current = current with
-            {
-                Status = nextStatus,
-                DecidedBySubject = approverSubject,
-                DecidedByName = approverName,
-                DecidedAt = now,
-                DecisionComment = request.Comment,
-                AuditTrail = [.. current.AuditTrail, decisionAudit],
-            };
-            _byId[gateItemId] = current;
+            return (null, error ?? "Decision could not be recorded.", statusCode);
         }
 
+        var nextStatus = current.Status;
         var dispatched = false;
         if (nextStatus == "approved")
         {
@@ -220,7 +165,7 @@ public sealed class GateService(
                 current.Proposal.DraftRef,
                 current.Proposal.DraftHash,
                 approverSubject,
-                now);
+                current.DecidedAt ?? DateTimeOffset.UtcNow.ToString("O"));
 
             string? effectTarget = null;
             if (hostOptions.Value.ModuleBackends.TryGetValue(current.Proposal.ModuleId, out var backend) &&
@@ -237,24 +182,12 @@ public sealed class GateService(
 
             if (effectTarget is not null)
             {
-                var effectAudit = new GateAuditEntry(
-                    $"aud-{Guid.NewGuid():N}",
+                current = await store.RecordEffectAsync(
                     gateItemId,
-                    dispatched ? "effect_executed" : "effect_failed",
-                    "system:gate-dispatcher",
+                    dispatched,
+                    effectTarget,
                     deployment.GateTerm,
-                    DateTimeOffset.UtcNow.ToString("O"),
-                    effectTarget);
-
-                lock (_decisionLock)
-                {
-                    current = _byId[gateItemId] with
-                    {
-                        EffectDispatched = dispatched,
-                        AuditTrail = [.. _byId[gateItemId].AuditTrail, effectAudit],
-                    };
-                    _byId[gateItemId] = current;
-                }
+                    cancellationToken);
             }
         }
 

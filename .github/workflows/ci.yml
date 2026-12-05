@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   shell:
@@ -20,9 +21,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: shell/package-lock.json
-      - run: npm ci
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
+      - run: npm install --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - run: npx playwright install --with-deps chromium
       - run: npm run lint
       - run: npm test -- --watch=false
@@ -42,6 +45,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Authenticate GitHub Packages NuGet feed
+        env:
+          NUGET_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget update source github-satish-krishna \
+            --configfile NuGet.config \
+            --username satish-krishna \
+            --password "$NUGET_TOKEN" \
+            --store-password-in-clear-text
       - run: dotnet test Dojo.Host.slnx --configuration Release
 
   knowledge:
@@ -79,10 +91,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            shell/package-lock.json
-            desktop/package-lock.json
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -90,11 +100,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
+      - name: Authenticate GitHub Packages NuGet feed
+        env:
+          NUGET_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget update source github-satish-krishna \
+            --configfile host/NuGet.config \
+            --username satish-krishna \
+            --password "$NUGET_TOKEN" \
+            --store-password-in-clear-text
       - name: Install Linux WebKit2GTK & Xvfb screenshot tools
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config xvfb openbox xdotool scrot dbus-x11
       - name: Build portable desktop package (debug) via root script
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         run: npm run build:portable -- --debug
       - name: Launch portable desktop and verify styled rendering & navigation
         run: dbus-run-session -- npm run smoke:desktop
@@ -119,9 +140,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: shell/package-lock.json
-      - run: npm ci
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
+      - run: npm install --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - run: npx playwright install --with-deps chromium
       - run: npm run check:contrast
       - run: npm run check:wiring

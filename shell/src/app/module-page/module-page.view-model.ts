@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, resource } from '@angular/core';
+import { EnvironmentInjector, Injectable, computed, effect, inject, resource } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
@@ -16,6 +16,7 @@ import { BUILT_IN_MODULES } from './built-in-modules';
 export class ModulePageViewModel {
   private readonly brandService = inject(BrandService);
   private readonly nav = inject(ShellNavService);
+  private readonly envInjector = inject(EnvironmentInjector);
   private readonly moduleId = toSignal(inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('module'))));
 
   readonly home = computed(() => this.brandService.navigation().find((module) => module.id === 'home') ?? null);
@@ -32,9 +33,10 @@ export class ModulePageViewModel {
   });
   private readonly loaded = resource({
     params: () => this.builtIn() ?? undefined,
-    loader: ({ params }) => params.load(),
+    loader: ({ params }) => params.load(this.envInjector),
   });
-  readonly moduleComponent = computed(() => (this.loaded.hasValue() ? this.loaded.value() : null));
+  readonly moduleMount = computed(() => (this.loaded.hasValue() ? this.loaded.value() : null));
+  readonly moduleComponent = computed(() => this.moduleMount()?.component ?? null);
   readonly moduleLoadFailed = computed(() => this.loaded.status() === 'error');
   readonly breadcrumbs = this.nav.breadcrumbs;
   readonly commandBar = this.nav.commandBar;

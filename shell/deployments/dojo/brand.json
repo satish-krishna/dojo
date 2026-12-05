@@ -115,6 +115,16 @@
       "description": "The gated workflows agents run, step by step.",
       "icon": "seal:職"
     },
+    "statecharts": {
+      "label": "Statecharts",
+      "description": "Author and validate durable entity lifecycle statecharts and guards.",
+      "icon": "seal:図"
+    },
+    "entities": {
+      "label": "Entities",
+      "description": "Active statechart entities, hierarchies, commands, and transition history.",
+      "icon": "seal:体"
+    },
     "runs": {
       "label": "Runs",
       "description": "Every agent run, live or finished, with its events.",

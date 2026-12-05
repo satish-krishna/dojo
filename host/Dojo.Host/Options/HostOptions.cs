@@ -23,6 +23,38 @@ public sealed class DojoHostOptions
 
     /// <summary>Built-in Knowledge Base module configuration (fixtures, templates, skills).</summary>
     public KnowledgeOptions Knowledge { get; set; } = new();
+
+    /// <summary>Dual-mode Shokunin workflow and statechart engine configuration (embedded or remote).</summary>
+    public ShokuninOptions Shokunin { get; set; } = new();
+}
+
+public sealed class ShokuninOptions
+{
+    /// <summary>Hosting mode: "Embedded" (in-process inside Dojo.Host, default) or "Remote" (proxied via YARP).</summary>
+    public string Mode { get; set; } = "Embedded";
+
+    /// <summary>Embedded persistence store: "FileSystem" (default), "Postgres", or "Mongo".</summary>
+    public string Persistence { get; set; } = "FileSystem";
+
+    /// <summary>Directory for FileSystem persistence. When empty, defaults to a writable per-user data directory.</summary>
+    public string? DataPath { get; set; }
+
+    /// <summary>Connection string used when Persistence is "Postgres" or "Mongo".</summary>
+    public string? ConnectionString { get; set; }
+
+    /// <summary>Database name used when Persistence is "Mongo".</summary>
+    public string DatabaseName { get; set; } = "dojo_shokunin";
+
+    /// <summary>Upstream Shokunin base URL used when Mode is "Remote" (e.g. https://shokunin.internal).</summary>
+    public string? RemoteUrl { get; set; }
+
+    /// <summary>Optional server-side bearer token attached when proxying or dispatching effects to a Remote Shokunin host.</summary>
+    public string? RemoteBearerToken { get; set; }
+
+    /// <summary>When true and OIDC Auth:Authority is unset, grants local loopback callers Shokunin scopes for desktop/dev use.</summary>
+    public bool AllowLocalLoopbackAuth { get; set; } = true;
+
+    public bool IsEmbedded => !string.Equals(Mode, "Remote", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class KnowledgeOptions
