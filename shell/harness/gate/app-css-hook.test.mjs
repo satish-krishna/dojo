@@ -88,6 +88,12 @@ describe('check-app-css (Write/Edit)', { timeout: 30000 }, () => {
   it('fails closed on a JSON null payload', () => {
     expect(run('check-app-css.mjs', 'null').status).toBe(2);
   });
+  it('blocks a violation given as a backslash path, as Windows sends it', () => {
+    probe('.zz-css-probe__hint { @apply py-8 text-muted-foreground; }');
+    const r = run('check-app-css.mjs', edit(css.replaceAll('/', '\\')));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('src/app/zz-css-probe/zz-css-probe.css');
+  });
   it('loads from a subfolder through an absolute path', () => {
     probe('.zz-css-probe__hint { @apply text-sm; }');
     expect(run('check-app-css.mjs', edit(css), probeDir).status).toBe(2);

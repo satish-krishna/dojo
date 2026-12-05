@@ -10,7 +10,7 @@
 // payload, stylesheet or template.
 
 import { readFileSync, existsSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkStylesheet, stemOf, isGlobalStylesheet, remedyFor, loadUtilityOracle, templateUtilities } from '../../harness/gate/app-css/index.mjs';
 import { logFiring } from './_hook-log.mjs';
@@ -73,11 +73,14 @@ async function main() {
   }
   const file = payload?.tool_input?.file_path ?? payload?.tool_input?.filePath ?? null;
   if (!file) process.exit(0);
-  const rel = relative(ROOT, String(file)).replaceAll('\\', '/');
-  if (!inScope(rel) || !existsSync(file)) process.exit(0);
+  // Treat a backslash as a separator on every OS: on POSIX, a Windows-style path would otherwise read as one
+  // relative file name outside src/, and the check would let the write through.
+  const abs = resolve(String(file).replaceAll('\\', '/'));
+  const rel = relative(ROOT, abs).replaceAll('\\', '/');
+  if (!inScope(rel) || !existsSync(abs)) process.exit(0);
   let messages;
   try {
-    messages = await messagesFor(String(file), {});
+    messages = await messagesFor(abs, {});
   } catch (err) {
     process.stderr.write(`check-app-css: check failed (${err?.message ?? err}); failing closed.\n`);
     process.exit(2);
