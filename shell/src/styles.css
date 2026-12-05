@@ -4,6 +4,7 @@
 @import 'tailwindcss/utilities.css';
 
 @import '@spartan-ng/brain/hlm-tailwind-preset.css';
+@source "../node_modules/@satish-krishna/shokunin-studio";
 
 /*
  * No brand lives here. These blocks are an unbranded grayscale fallback, shown only for the moment before the

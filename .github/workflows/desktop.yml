@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   package:
@@ -38,12 +39,25 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
       - uses: dtolnay/rust-toolchain@stable
+
+      - name: Authenticate GitHub Packages NuGet feed
+        env:
+          NUGET_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          dotnet nuget update source github-satish-krishna \
+            --configfile host/NuGet.config \
+            --username satish-krishna \
+            --password "$NUGET_TOKEN" \
+            --store-password-in-clear-text
 
       - name: Install Linux WebKit2GTK & Xvfb smoke-test dependencies
         if: runner.os == 'Linux'
@@ -53,8 +67,10 @@ jobs:
 
       - name: Build Angular shell
         working-directory: shell
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          npm ci
+          npm install --no-audit --no-fund
           npm run build
 
       - name: Publish self-contained .NET 10 sidecar & stage brand bundle

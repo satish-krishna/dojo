@@ -22,6 +22,12 @@ pub struct DesktopSettings {
     pub assistant_name: String,
     /// Configurable launch command template (supports `{folder}` placeholder; also sets working directory to the KB folder).
     pub assistant_launch_command: String,
+    /// Workflow engine hosting mode: empty or "embedded" (in-process FileSystem store) or "remote" (external service URL).
+    pub workflow_engine_mode: String,
+    /// Optional local directory for embedded workflow engine persistence. Empty uses `<data_dir>/workflows`.
+    pub workflow_data_dir: String,
+    /// Optional remote workflow engine HTTP(S) base URL used when `workflow_engine_mode` is "remote".
+    pub workflow_remote_url: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -34,6 +40,9 @@ pub struct DesktopSettingsSnapshot {
     pub effective_catalog_dir: String,
     pub effective_assistant_name: String,
     pub effective_assistant_command: String,
+    pub effective_workflow_engine_mode: String,
+    pub effective_workflow_data_dir: String,
+    pub effective_workflow_remote_url: String,
     pub settings_file_path: String,
     pub is_portable: bool,
 }
@@ -116,6 +125,22 @@ impl SidecarState {
         } else {
             rt.settings.assistant_launch_command.trim().to_string()
         };
+        let data_dir = rt.settings_path.parent().unwrap_or_else(|| Path::new("."));
+        let default_wf_dir = data_dir.join("workflows");
+        let effective_wf_dir = resolve_user_path(&rt.settings.workflow_data_dir, rt.portable_root.as_deref())
+            .unwrap_or(default_wf_dir);
+        let effective_wf_mode = if rt.settings.workflow_engine_mode.eq_ignore_ascii_case("remote")
+            && !rt.settings.workflow_remote_url.trim().is_empty()
+        {
+            "remote".to_string()
+        } else {
+            "embedded".to_string()
+        };
+        let effective_wf_remote = if effective_wf_mode == "remote" {
+            rt.settings.workflow_remote_url.trim().to_string()
+        } else {
+            String::new()
+        };
         DesktopSettingsSnapshot {
             settings: rt.settings.clone(),
             active_sidecar_url: rt.base_url.clone(),
@@ -124,6 +149,9 @@ impl SidecarState {
             effective_catalog_dir: effective_cat.to_string_lossy().to_string(),
             effective_assistant_name: effective_name,
             effective_assistant_command: effective_cmd,
+            effective_workflow_engine_mode: effective_wf_mode,
+            effective_workflow_data_dir: effective_wf_dir.to_string_lossy().to_string(),
+            effective_workflow_remote_url: effective_wf_remote,
             settings_file_path: rt.settings_path.to_string_lossy().to_string(),
             is_portable: rt.portable_root.is_some(),
         }
@@ -148,7 +176,15 @@ impl SidecarState {
             (clean.sidecar_url.clone(), "external-host".to_string(), None)
         } else {
             let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
-            let (url, child) = launch_local_sidecar(app, catalog_override.as_deref(), data_dir)?;
+            let wf_data_override = resolve_user_path(&clean.workflow_data_dir, portable_root.as_deref());
+            let (url, child) = launch_local_sidecar(
+                app,
+                catalog_override.as_deref(),
+                data_dir,
+                &clean.workflow_engine_mode,
+                wf_data_override.as_deref(),
+                &clean.workflow_remote_url,
+            )?;
             (url, "local-sidecar".to_string(), Some(child))
         };
 
@@ -186,21 +222,44 @@ impl Drop for SidecarState {
     }
 }
 
-/// Validates and normalizes settings before persistence or runtime reconfiguration.
-pub fn validate_settings(input: &DesktopSettings) -> Result<DesktopSettings, String> {
-    let url = input.sidecar_url.trim().trim_end_matches('/').to_string();
+fn validate_optional_http_url(raw: &str, label: &str) -> Result<String, String> {
+    let url = raw.trim().trim_end_matches('/').to_string();
     if !url.is_empty() {
         if url.chars().any(char::is_whitespace) {
-            return Err("Sidecar URL must not contain spaces.".to_string());
+            return Err(format!("{label} must not contain spaces."));
         }
         let rest = url
             .strip_prefix("http://")
             .or_else(|| url.strip_prefix("https://"))
-            .ok_or_else(|| "Sidecar URL must start with http:// or https://.".to_string())?;
+            .ok_or_else(|| format!("{label} must start with http:// or https://."))?;
         if rest.is_empty() || rest.starts_with('/') {
-            return Err("Sidecar URL must include a hostname (for example http://127.0.0.1:5100).".to_string());
+            return Err(format!(
+                "{label} must include a hostname (for example http://127.0.0.1:5100)."
+            ));
         }
     }
+    Ok(url)
+}
+
+/// Validates and normalizes settings before persistence or runtime reconfiguration.
+pub fn validate_settings(input: &DesktopSettings) -> Result<DesktopSettings, String> {
+    let url = validate_optional_http_url(&input.sidecar_url, "Sidecar URL")?;
+    let wf_remote_url = validate_optional_http_url(&input.workflow_remote_url, "Workflow engine URL")?;
+    let raw_mode = input.workflow_engine_mode.trim().to_ascii_lowercase();
+    let wf_mode = match raw_mode.as_str() {
+        "" | "embedded" => String::new(),
+        "remote" => {
+            if wf_remote_url.is_empty() {
+                return Err("Workflow engine URL is required when workflow engine mode is 'remote'.".to_string());
+            }
+            "remote".to_string()
+        }
+        other => {
+            return Err(format!(
+                "Invalid workflow engine mode '{other}'. Use 'embedded' or 'remote'."
+            ));
+        }
+    };
 
     Ok(DesktopSettings {
         sidecar_url: url,
@@ -208,6 +267,9 @@ pub fn validate_settings(input: &DesktopSettings) -> Result<DesktopSettings, Str
         knowledge_catalog_dir: input.knowledge_catalog_dir.trim().to_string(),
         assistant_name: input.assistant_name.trim().to_string(),
         assistant_launch_command: input.assistant_launch_command.trim().to_string(),
+        workflow_engine_mode: wf_mode,
+        workflow_data_dir: input.workflow_data_dir.trim().to_string(),
+        workflow_remote_url: wf_remote_url,
     })
 }
 
@@ -328,6 +390,9 @@ fn launch_local_sidecar(
     app: &AppHandle,
     catalog_override: Option<&Path>,
     data_dir: &Path,
+    workflow_engine_mode: &str,
+    workflow_data_override: Option<&Path>,
+    workflow_remote_url: &str,
 ) -> Result<(String, CommandChild), String> {
     let port = pick_loopback_port()?;
     let base_url = format!("http://127.0.0.1:{port}");
@@ -348,6 +413,10 @@ fn launch_local_sidecar(
     let samples_path = knowledge_root.join("samples");
     let registry_path = data_dir.join("kb-registry.json");
     let cache_path = data_dir.join("catalog-cache");
+    let wf_data_path = workflow_data_override
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| data_dir.join("workflows"));
+    let is_remote_wf = workflow_engine_mode.eq_ignore_ascii_case("remote") && !workflow_remote_url.trim().is_empty();
 
     let mut cmd = app
         .shell()
@@ -360,7 +429,14 @@ fn launch_local_sidecar(
         .env("Host__ValidateBrandOnStartup", "true")
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
         .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
-        .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string());
+        .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
+        .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })
+        .env("Host__Shokunin__Persistence", "FileSystem")
+        .env("Host__Shokunin__DataPath", wf_data_path.to_string_lossy().to_string())
+        .env(
+            "Host__Shokunin__RemoteUrl",
+            if is_remote_wf { workflow_remote_url.trim() } else { "" },
+        );
 
     if let Some(catalog) = catalog_override {
         cmd = cmd
@@ -434,7 +510,15 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
     } else {
         let catalog_override = resolve_user_path(&settings.knowledge_catalog_dir, portable_root.as_deref());
         let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
-        let (url, spawned) = launch_local_sidecar(app, catalog_override.as_deref(), data_dir)?;
+        let wf_data_override = resolve_user_path(&settings.workflow_data_dir, portable_root.as_deref());
+        let (url, spawned) = launch_local_sidecar(
+            app,
+            catalog_override.as_deref(),
+            data_dir,
+            &settings.workflow_engine_mode,
+            wf_data_override.as_deref(),
+            &settings.workflow_remote_url,
+        )?;
         (url, "local-sidecar".to_string(), Some(spawned))
     };
 
@@ -579,6 +663,9 @@ mod tests {
             knowledge_catalog_dir: "  /tmp/catalog  ".to_string(),
             assistant_name: "  Claude Code  ".to_string(),
             assistant_launch_command: "  claude  ".to_string(),
+            workflow_engine_mode: "  Remote ".to_string(),
+            workflow_data_dir: "  ./data/workflows  ".to_string(),
+            workflow_remote_url: "  https://shokunin.internal.example/  ".to_string(),
         })
         .expect("valid settings");
         assert_eq!(ok.sidecar_url, "https://console.internal.example");
@@ -586,6 +673,9 @@ mod tests {
         assert_eq!(ok.knowledge_catalog_dir, "/tmp/catalog");
         assert_eq!(ok.assistant_name, "Claude Code");
         assert_eq!(ok.assistant_launch_command, "claude");
+        assert_eq!(ok.workflow_engine_mode, "remote");
+        assert_eq!(ok.workflow_data_dir, "./data/workflows");
+        assert_eq!(ok.workflow_remote_url, "https://shokunin.internal.example");
 
         assert!(validate_settings(&DesktopSettings {
             sidecar_url: "ftp://invalid.example".to_string(),
@@ -595,6 +685,19 @@ mod tests {
 
         assert!(validate_settings(&DesktopSettings {
             sidecar_url: "http://host with spaces".to_string(),
+            ..Default::default()
+        })
+        .is_err());
+
+        assert!(validate_settings(&DesktopSettings {
+            workflow_engine_mode: "remote".to_string(),
+            workflow_remote_url: "".to_string(),
+            ..Default::default()
+        })
+        .is_err());
+
+        assert!(validate_settings(&DesktopSettings {
+            workflow_engine_mode: "invalid-mode".to_string(),
             ..Default::default()
         })
         .is_err());
@@ -627,6 +730,9 @@ mod tests {
             knowledge_catalog_dir: "./data/catalog".to_string(),
             assistant_name: "Cursor".to_string(),
             assistant_launch_command: "cursor \"{folder}\"".to_string(),
+            workflow_engine_mode: "remote".to_string(),
+            workflow_data_dir: "./data/workflows".to_string(),
+            workflow_remote_url: "https://workflows.internal.example".to_string(),
         };
         save_settings_to_path(&path, &saved).unwrap();
         assert_eq!(load_settings_from_path(&path), saved);

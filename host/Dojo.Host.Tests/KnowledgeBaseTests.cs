@@ -35,6 +35,7 @@ public sealed class KnowledgeBaseTests
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
+            builder.UseSetting("Host:Shokunin:DataPath", Path.Combine(Path.GetTempPath(), $"dojo-shokunin-kbtest-{Guid.NewGuid():N}"));
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>

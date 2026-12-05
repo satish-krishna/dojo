@@ -6,6 +6,9 @@ export interface DesktopSettings {
   readonly knowledgeCatalogDir: string;
   readonly assistantName: string;
   readonly assistantLaunchCommand: string;
+  readonly workflowEngineMode: string;
+  readonly workflowDataDir: string;
+  readonly workflowRemoteUrl: string;
 }
 
 export type SidecarRuntimeMode = 'local-sidecar' | 'external-host' | 'browser';
@@ -18,6 +21,9 @@ export interface DesktopSettingsSnapshot {
   readonly effectiveCatalogDir: string;
   readonly effectiveAssistantName: string;
   readonly effectiveAssistantCommand: string;
+  readonly effectiveWorkflowEngineMode: string;
+  readonly effectiveWorkflowDataDir: string;
+  readonly effectiveWorkflowRemoteUrl: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
   readonly isDesktop: boolean;
@@ -51,7 +57,17 @@ const optionalHttpUrl = z.string().check(
       if (!trimmed) return true;
       return /^https?:\/\/[^\s/]+(?::\d+)?(?:\/[^\s]*)?$/i.test(trimmed);
     },
-    'Leave blank for the bundled local sidecar, or enter a valid http:// or https:// URL.',
+    'Leave blank for the default local mode, or enter a valid http:// or https:// URL.',
+  ),
+);
+
+const workflowEngineModeField = z.string().check(
+  z.refine(
+    (value: string) => {
+      const trimmed = value.trim().toLowerCase();
+      return trimmed === '' || trimmed === 'embedded' || trimmed === 'remote';
+    },
+    'Leave blank for embedded local mode, or enter "embedded" or "remote".',
   ),
 );
 
@@ -61,6 +77,9 @@ export const desktopSettingsSchema = z.object({
   knowledgeCatalogDir: z.string(),
   assistantName: z.string(),
   assistantLaunchCommand: z.string(),
+  workflowEngineMode: workflowEngineModeField,
+  workflowDataDir: z.string(),
+  workflowRemoteUrl: optionalHttpUrl,
 });
 
 export type DesktopSettingsFormModel = z.infer<typeof desktopSettingsSchema>;
@@ -71,4 +90,7 @@ export const EMPTY_DESKTOP_SETTINGS: DesktopSettings = {
   knowledgeCatalogDir: '',
   assistantName: '',
   assistantLaunchCommand: '',
+  workflowEngineMode: '',
+  workflowDataDir: '',
+  workflowRemoteUrl: '',
 };

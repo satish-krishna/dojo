@@ -1,0 +1,670 @@
+/*
+ * Compiled pure-CSS layout rules for @satish-krishna/shokunin-studio@0.4.1 components.
+ * Loaded lazily in the non-injected `shokunin-studio.css` bundle (0 bytes in initial styles.css).
+ * Uses zero brand colors, fonts, or appearance overrides — pure structural layout only.
+ */
+
+app-workflows,
+app-statecharts,
+app-entities,
+app-runs {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  height: calc(100vh - 4rem);
+  max-height: calc(100vh - 4rem);
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.create-workflow-form,
+.create-statechart-form,
+.create-entity-form,
+.submit-command-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.submit-command-form__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.submit-command-form__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.submit-command-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.submit-command-form__submit {
+  margin-inline-start: auto;
+}
+
+/* Workflows Studio */
+.workflows {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1rem;
+}
+
+.workflows__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.workflows__title-group,
+.workflows__actions,
+.workflows__monaco-bar,
+.workflows__diag-head,
+.workflows__diag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workflows__mode-bar,
+.workflows__rail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.workflows__workspace {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+}
+
+.workflows__rail,
+.workflows__inspector {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.workflows__rail-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.workflows__palette-list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-y: auto;
+}
+
+.workflows__palette-item {
+  width: 100%;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.workflows__palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflows__stage {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.workflows__editors {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.workflows__monaco {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.workflows__diag {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.workflows__count {
+  margin-inline-start: auto;
+}
+
+.workflows__diag-list {
+  display: grid;
+  max-height: 6rem;
+  gap: 0.25rem;
+  overflow-y: auto;
+}
+
+.workflows__inspector-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+}
+
+.workflows__row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.workflows__outcome-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workflows__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Statecharts Studio */
+.statecharts {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1rem;
+}
+
+.statecharts__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.statecharts__title-group,
+.statecharts__actions,
+.statecharts__monaco-bar,
+.statecharts__diag-head,
+.statecharts__diag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.statecharts__mode-bar,
+.statecharts__inspector-tabs,
+.statecharts__inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.statecharts__workspace {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+}
+
+.statecharts__catalog,
+.statecharts__inspector {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.statecharts__catalog-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.statecharts__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.statecharts__catalog-list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-y: auto;
+}
+
+.statecharts__catalog-item {
+  width: 100%;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.statecharts__catalog-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statecharts__stage {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.statecharts__editors {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.statecharts__monaco {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.statecharts__diag,
+.statecharts__emitted,
+.statecharts__transitions,
+.statecharts__tr-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.statecharts__count {
+  margin-inline-start: auto;
+}
+
+.statecharts__diag-list {
+  display: grid;
+  max-height: 6rem;
+  gap: 0.25rem;
+  overflow-y: auto;
+}
+
+.statecharts__inspector-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+}
+
+.statecharts__inspector-head,
+.statecharts__emitted-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.statecharts__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.statecharts__deadline-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.statecharts__tr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Entities Inspector */
+.entities {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1rem;
+}
+
+.entities__header,
+.entities__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.entities__title-group,
+.entities__filters,
+.entities__summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.entities__search {
+  width: 100%;
+}
+
+.entities__status-select {
+  width: 10rem;
+}
+
+.entities__workspace {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+}
+
+.entities__list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.375rem;
+  overflow-y: auto;
+}
+
+.entities__list-item {
+  width: 100%;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.entities__list-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entities__detail {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 1rem;
+  overflow-y: auto;
+}
+
+.entities__children {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.entities__flow-box,
+.entities__data-box {
+  display: grid;
+  height: 18rem;
+  min-height: 18rem;
+  flex-shrink: 0;
+}
+
+.entities__panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.entities__table-wrap {
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+/* Runs Monitor */
+.runs {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+  padding: 1rem;
+}
+
+.runs__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.runs__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.runs__tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.runs__toolbar,
+.runs__meta,
+.runs__sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.runs__lookup {
+  width: 100%;
+}
+
+.runs__launch-select {
+  width: 13rem;
+}
+
+.runs__workspace {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 0%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  overflow: hidden;
+}
+
+.runs__list {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 0.375rem;
+  overflow-y: auto;
+}
+
+.runs__list-item {
+  width: 100%;
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.5rem;
+  overflow: hidden;
+}
+
+.runs__detail {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+}
+
+.runs__detail-head {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.runs__table-wrap {
+  overflow-x: auto;
+}
+
+.runs__json-box {
+  display: grid;
+  min-height: 18rem;
+  flex: 1 1 0%;
+}
+
+/* Visually hidden labels */
+.workflows__sr-only,
+.statecharts__sr-only,
+.entities__sr-only,
+.runs__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Responsive breakpoints matching Tailwind sm (640px), lg (1024px), xl (1280px) */
+@media (min-width: 640px) {
+  .submit-command-form__row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workflows__dialog,
+  .entities__dialog {
+    max-width: 460px;
+  }
+  .statecharts__dialog {
+    max-width: 440px;
+  }
+  .statecharts__tr-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .entities__search {
+    width: 14rem;
+  }
+  .runs__lookup {
+    width: 13rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .workflows__workspace {
+    grid-template-columns: 260px minmax(0, 1fr) 320px;
+  }
+  .workflows__workspace--wide {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  .statecharts__workspace {
+    grid-template-columns: 240px minmax(0, 1fr) 320px;
+  }
+  .statecharts__workspace--wide {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .entities__workspace {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+  .runs__workspace {
+    grid-template-columns: 320px minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .workflows__editors--split,
+  .statecharts__editors--split {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+  .entities__panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

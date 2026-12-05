@@ -111,6 +111,7 @@ public sealed class KnowledgeDistributionTests
             WebApplicationFactory<Program> MakeFactory() => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             {
                 b.UseEnvironment("Testing");
+                b.UseSetting("Host:Shokunin:DataPath", Path.Combine(Path.GetDirectoryName(registryPath)!, "shokunin"));
                 b.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Host:DeploymentPath"] = RepoPath("shell", "deployments", "dojo"),
