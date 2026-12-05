@@ -252,7 +252,11 @@ public sealed class ShokuninIntegrationTests
             var (subId, reader) = relay.Subscribe();
             try
             {
-                var createEntityResp = await client.PostAsJsonAsync("/api/modules/workflows/v1/entities", new
+                // Engine writes belong to the person; an unidentified caller is an agent and may only read.
+                var person = factory.CreateClient();
+                person.DefaultRequestHeaders.Add("X-Test-User", "sam");
+
+                var createEntityResp = await person.PostAsJsonAsync("/api/modules/workflows/v1/entities", new
                 {
                     id = "tkt-1",
                     definitionId = "ticket-sample",
@@ -264,7 +268,7 @@ public sealed class ShokuninIntegrationTests
                 var createdEvt = await reader.ReadAsync(cts.Token);
                 Assert.Equal("entity.created", createdEvt.Type);
 
-                var cmdResp = await client.PostAsJsonAsync("/api/modules/workflows/v1/entities/tkt-1/commands", new
+                var cmdResp = await person.PostAsJsonAsync("/api/modules/workflows/v1/entities/tkt-1/commands", new
                 {
                     commandId = "cmd-close-1",
                     @event = "ticket.close",

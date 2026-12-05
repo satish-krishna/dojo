@@ -51,7 +51,7 @@ public sealed class ShokuninOptions
     /// <summary>Optional server-side bearer token attached when proxying or dispatching effects to a Remote Shokunin host.</summary>
     public string? RemoteBearerToken { get; set; }
 
-    /// <summary>When true and OIDC Auth:Authority is unset, grants local loopback callers Shokunin scopes for desktop/dev use.</summary>
+    /// <summary>When true and OIDC Auth:Authority is unset, local callers reach the engine: the person (desktop secret) with every scope, agents read-only.</summary>
     public bool AllowLocalLoopbackAuth { get; set; } = true;
 
     public bool IsEmbedded => !string.Equals(Mode, "Remote", StringComparison.OrdinalIgnoreCase);
@@ -98,6 +98,26 @@ public sealed class AuthOptions
     public string? ClientSecret { get; set; }
 
     public bool RequireHttpsMetadata { get; set; } = true;
+
+    /// <summary>
+    /// The desktop window's per-launch secret. A request that carries it in <c>X-Dojo-Desktop-Secret</c> is the person;
+    /// every other caller without an identity provider is an agent. Prefer <see cref="ReadDesktopSecretFromStdin"/>:
+    /// a value set here through an environment variable can be read by other processes of the same user.
+    /// </summary>
+    public string? DesktopSecret { get; set; }
+
+    /// <summary>When true, the host reads <see cref="DesktopSecret"/> from the first line of its standard input at start-up (how the desktop wrapper hands it over).</summary>
+    public bool ReadDesktopSecretFromStdin { get; set; }
+
+    /// <summary>Development only: every caller without the desktop secret is treated as this person. Refused outside the Development environment.</summary>
+    public DevIdentityOptions? DevIdentity { get; set; }
+}
+
+public sealed class DevIdentityOptions
+{
+    public string? Subject { get; set; }
+
+    public string? Name { get; set; }
 }
 
 public sealed class ModuleBackendOptions

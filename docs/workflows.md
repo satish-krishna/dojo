@@ -85,7 +85,7 @@ sequenceDiagram
 | `Host:Shokunin:DatabaseName` | `dojo_shokunin` | Database name used when `Persistence` is `Mongo`. |
 | `Host:Shokunin:RemoteUrl` | `""` | Upstream Shokunin base URL proxied in `Remote` mode. |
 | `Host:Shokunin:RemoteBearerToken` | `""` | Optional server-side bearer token attached by YARP and `WorkflowDraftService` in `Remote` mode (never exposed to browser JS). |
-| `Host:Shokunin:AllowLocalLoopbackAuth` | `true` | When OIDC (`Host:Auth:Authority`) is unset, maps local loopback `/api/modules/workflows/*` callers to `user:local` while keeping `/api/gate/submissions/{id}/decide` strictly human-authenticated. |
+| `Host:Shokunin:AllowLocalLoopbackAuth` | `true` | When OIDC (`Host:Auth:Authority`) is unset, local callers reach the engine: the person at the desktop (desktop secret, see [gate.md](gate.md)) with every scope, any other local caller as `agent:local` with read scopes only. Entity types and definition ids starting with `dojo-` are refused on the engine's route for everyone. |
 
 In desktop mode (`desktop/src-tauri/src/sidecar.rs`), `/settings` exposes white-labelled **Workflow engine mode**, **Workflow data folder**, and **Remote workflow engine URL** fields. Saving restarts the bundled local sidecar with `Host__Shokunin__Mode`, `Host__Shokunin__Persistence=FileSystem`, `Host__Shokunin__DataPath`, and `Host__Shokunin__RemoteUrl`.
 

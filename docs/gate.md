@@ -53,7 +53,14 @@ sequenceDiagram
 
 ## Who may decide
 
-The host is the authority. It refuses a decision from anyone who is not signed in, and from any caller whose `actor_type` claim is `agent`. The inbox only mirrors that: against a live host, the buttons stay off until a person is signed in, and a refusal from the host is shown in place. In embedded workflow engine mode (the default), Gate submissions and audit trails persist durably as `dojo-gate-submission` statechart entities in Shokunin (`ShokuninGateStore`, see [docs/workflows.md](workflows.md)); remote-only hosts fall back to in-memory storage. Named per-stage approvers and automated evidence checks remain next.
+The host is the authority: agents propose, and only the person decides. The inbox only mirrors that: against a live host, the buttons stay off until the person is recognized, and a refusal from the host is shown in place.
+
+- **On the desktop (no identity provider)**, the desktop app makes a new secret each time it starts, hands it to its bundled host over standard input (never the environment or the disk), and attaches it to every request it forwards from the window, including the workflow modules' engine calls through its `sidecar_fetch` command. A request with the secret is the person (`user:local`). Any other local caller, such as an agent on the same machine, is `agent:local`: it may read and submit proposals, and it may not decide, publish definitions, create entities or send commands. `LocalActorAuthenticationHandler` (`host/Dojo.Host/Identity/`) makes that call.
+- **With an identity provider**, a signed-in person may decide, and any caller whose `actor_type` claim is `agent` is refused.
+- **For browser development**, `Host:Auth:DevIdentity` stands in for the person; the host refuses to start with it outside the `Development` environment.
+- **One door.** The Gate's records can change only through the Gate. The engine's own API refuses, whoever calls, to create or command anything whose definition id or entity type starts with `dojo-`, to publish or deprecate such a definition, or to publish a definition that declares such an entity type under another id (`PlatformEntityGuard`). Declining needs a reason, and the host enforces it, not only the form.
+
+The secret is a guardrail between the person's window and agents on the same machine, not a sandbox: an agent running as the same operating-system user with intent to defeat it needs operating-system isolation to stop it. In embedded workflow engine mode (the default), Gate submissions and audit trails persist durably as `dojo-gate-submission` statechart entities in Shokunin (`ShokuninGateStore`, see [docs/workflows.md](workflows.md)); remote-only hosts fall back to in-memory storage. Named per-stage approvers and automated evidence checks remain next.
 
 ## Sample fixture mode
 
