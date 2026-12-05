@@ -39,7 +39,7 @@ npm test
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
 - [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
 - [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for a named person to approve or decline it, with its preview, audit trail and live updates.
-- [docs/plans/gate-hardening.md](docs/plans/gate-hardening.md): the proposed plan to close the engine bypass and make the Gate policy-driven and evidence-based on the workflow engine, split into pull requests.
+- [docs/plans/gate-hardening.md](docs/plans/gate-hardening.md): the proposed plan to make the Gate the one door where agents propose and the person decides, on the workflow engine, split into pull requests.
 - [docs/workflows.md](docs/workflows.md): the dual-mode Shokunin workflow and statechart engine integration, dedicated sidebar modules (`/workflows`, `/statecharts`, `/entities`, `/runs`), durable Shokunin-backed Gate storage, gated definition publishing, and desktop persistence.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
