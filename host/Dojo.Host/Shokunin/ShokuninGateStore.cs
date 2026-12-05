@@ -175,6 +175,21 @@ public sealed class ShokuninGateStore(
             return Repeat(existing, proposal);
         }
 
+        if (proposal.ParentId is { } parentId)
+        {
+            using var parentScope = scopeFactory.CreateScope();
+            var parent = parentScope.ServiceProvider.GetRequiredService<IEntityStore>().Load(parentId);
+            if (parent is null)
+            {
+                return new GateSubmitOutcome(null, false, $"Entity '{parentId}' was not found, so no Gate item can belong to it.", 404);
+            }
+
+            if (IsGateEntity(parent))
+            {
+                return new GateSubmitOutcome(null, false, "A Gate item cannot belong to another Gate item.", 400);
+            }
+        }
+
         var submittedAt = DateTimeOffset.UtcNow.ToString("O");
         var data = new JsonObject
         {
@@ -198,7 +213,7 @@ public sealed class ShokuninGateStore(
         {
             using var scope = scopeFactory.CreateScope();
             var dispatcher = scope.ServiceProvider.GetRequiredService<IStatechartDispatcher>();
-            await dispatcher.Create(id, GateDefinitionId, _definitionVersion, data);
+            await dispatcher.Create(id, GateDefinitionId, _definitionVersion, data, proposal.ParentId);
         }
         catch (ConcurrencyException)
         {
@@ -226,7 +241,8 @@ public sealed class ShokuninGateStore(
                 Sort: EntitySort.CreatedUtc,
                 Order: SortOrder.Desc,
                 After: DecodeCursor(query.After),
-                Limit: query.Limit),
+                Limit: query.Limit,
+                ParentId: query.ParentId),
             cancellationToken);
 
         var items = page.Items.Select(entity => Read(entity, store)).OfType<GateSubmissionRecord>().ToList();
@@ -362,7 +378,7 @@ public sealed class ShokuninGateStore(
         entity.Data["lifecycle"] is JsonValue value && value.TryGetValue<int>(out var version) && version >= LifecycleVersion;
 
     private static GateSubmitOutcome Repeat(GateSubmissionRecord existing, GateProposalRequest proposal) =>
-        string.Equals(existing.Proposal.DraftHash, proposal.DraftHash, StringComparison.Ordinal)
+        GateItemIds.IsSameProposal(existing.Proposal, proposal)
             ? new GateSubmitOutcome(existing, false, null, 200)
             : new GateSubmitOutcome(null, false, GateItemIds.ConflictMessage, 409);
 

@@ -28,6 +28,12 @@ public sealed record GateProposalRequest(
 {
     /// <summary>What backs the proposal, checked against the Gate policy before the person may approve it.</summary>
     public IReadOnlyList<GateEvidence>? Evidence { get; init; }
+
+    /// <summary>
+    /// The engine entity this proposal belongs to, if any. The Gate item is then that entity's child, so the entity's
+    /// statechart can wait for it (for example on <c>children.byType."dojo-gate-submission".byState.applied</c>).
+    /// </summary>
+    public string? ParentId { get; init; }
 }
 
 public sealed record GateSubmissionResponse(string GateItemId, string Status, string SubmittedAt);
@@ -116,14 +122,18 @@ public sealed record GateSubmissionRecord(
     public IReadOnlyList<string> MissingEvidence { get; init; } = [];
 }
 
-/// <summary>What to list: an optional state, a page size and the cursor from the previous page.</summary>
-public sealed record GateListQuery(string? State, int Limit, string? After)
+/// <summary>What to list: an optional state and parent entity, a page size and the cursor from the previous page.</summary>
+public sealed record GateListQuery(string? State, int Limit, string? After, string? ParentId = null)
 {
     public const int DefaultLimit = 100;
     public const int MaxLimit = 500;
 
-    public static GateListQuery Create(string? state, int? limit, string? after) =>
-        new(string.IsNullOrWhiteSpace(state) ? null : state.Trim(), Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit), string.IsNullOrWhiteSpace(after) ? null : after);
+    public static GateListQuery Create(string? state, int? limit, string? after, string? parentId = null) =>
+        new(
+            string.IsNullOrWhiteSpace(state) ? null : state.Trim(),
+            Math.Clamp(limit ?? DefaultLimit, 1, MaxLimit),
+            string.IsNullOrWhiteSpace(after) ? null : after,
+            string.IsNullOrWhiteSpace(parentId) ? null : parentId.Trim());
 }
 
 /// <summary>One page of Gate items, newest first, with the cursor for the next page when there is one.</summary>

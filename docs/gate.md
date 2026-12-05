@@ -75,6 +75,15 @@ stateDiagram-v2
 - **Items filed under version 1** finish on it: approve or decline only, with the change delivered once, inline.
 - **A remote engine**: when `Host:Shokunin:Mode` is `Remote`, the host refuses to start unless `Host:Gate:AllowInMemoryStore` is `true`, in which case the Gate is kept in memory and lost when the host stops.
 
+## Gate items that belong to an entity
+
+A proposal may name `parentId`: an entity on the embedded engine that the proposal belongs to. The Gate item is then that entity's child, so the entity's own statechart can wait for the person without any bridge code: the engine sends the parent `child.changed` whenever the Gate item moves, and the parent's guards read the live rollup, for example `children.byType."dojo-gate-submission".byState.applied`. Wait for `applied` rather than approval alone, so the parent moves on only once the change is delivered. `host/samples/gated-request.sample.statechart.json` is a marked sample parent that moves to `approved` when its Gate child is applied and to `stopped` when one is rejected or withdrawn.
+
+- The parent must exist and must not be a Gate item; the same idempotency key under a different parent is a different proposal (`409`).
+- `GET /api/gate/submissions?parentId=<id>` lists an entity's Gate items.
+- Agents may file Gate items under an entity, as they may file any proposal; only the person decides them, and Gate items stay off-limits on the engine's own route.
+- The in-memory store (a remote engine) refuses `parentId`.
+
 ## Evidence and the Gate policy
 
 A proposal and each revision may carry `evidence`: a list of `{ kind, label, uri, hash, summary }`. Kinds are open lowercase slugs (`test-run`, `review`, `diff`, `run-transcript`, `document`, `pull-request`); the Gate keeps the reference and hash, never the artifact, and refuses a kind that is not a slug, an evidence item without a label, or a link that is not an absolute URI.

@@ -238,9 +238,9 @@ app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpCo
         new GateSubmissionResponse(record.GateItemId, record.Status, record.SubmittedAt));
 });
 
-app.MapGet("/api/gate/submissions", async (string? state, int? limit, string? after, HttpContext http, GateService gate, CancellationToken ct) =>
+app.MapGet("/api/gate/submissions", async (string? state, int? limit, string? after, string? parentId, HttpContext http, GateService gate, CancellationToken ct) =>
 {
-    var page = await gate.ListAsync(GateListQuery.Create(state, limit, after), ct);
+    var page = await gate.ListAsync(GateListQuery.Create(state, limit, after, parentId), ct);
     if (page.Next is not null)
     {
         http.Response.Headers["X-Dojo-Next-Cursor"] = page.Next;

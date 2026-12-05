@@ -43,7 +43,12 @@ public static class GateItemIds
     }
 
     public static string ConflictMessage =>
-        "This idempotency key was already used for a different draft; use a new key for a new proposal.";
+        "This idempotency key was already used for a different draft or entity; use a new key for a new proposal.";
+
+    /// <summary>Whether a repeated submission is the same proposal: the same draft for the same entity.</summary>
+    public static bool IsSameProposal(GateProposalRequest existing, GateProposalRequest repeat) =>
+        string.Equals(existing.DraftHash, repeat.DraftHash, StringComparison.Ordinal) &&
+        string.Equals(existing.ParentId, repeat.ParentId, StringComparison.Ordinal);
 
     public static string StaleRevisionMessage(string gateItemId, int current) =>
         $"Submission '{gateItemId}' is on revision {current} now; reload it and decide on what is there.";
@@ -76,13 +81,18 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
         string actorName,
         CancellationToken cancellationToken)
     {
+        if (proposal.ParentId is not null)
+        {
+            return new GateSubmitOutcome(null, false, "A Gate item can belong to an entity only on the embedded workflow engine.", 400);
+        }
+
         var id = GateItemIds.FromIdempotencyKey(proposal.IdempotencyKey);
         await _lock.WaitAsync(cancellationToken);
         try
         {
             if (_byId.TryGetValue(id, out var existing))
             {
-                return existing.Record.Proposal.DraftHash == proposal.DraftHash
+                return GateItemIds.IsSameProposal(existing.Record.Proposal, proposal)
                     ? new GateSubmitOutcome(existing.Record, false, null, 200)
                     : new GateSubmitOutcome(null, false, GateItemIds.ConflictMessage, 409);
             }
@@ -122,7 +132,7 @@ public sealed class InMemoryGateStore(GateEffectExecutor effects) : IGateStore
         {
             var after = long.TryParse(query.After, out var cursor) ? cursor : long.MaxValue;
             var matching = _byId.Values
-                .Where(e => e.Order < after && (query.State is null || e.Record.Status == query.State))
+                .Where(e => e.Order < after && (query.State is null || e.Record.Status == query.State) && query.ParentId is null)
                 .OrderByDescending(e => e.Order)
                 .Take(query.Limit + 1)
                 .ToList();
