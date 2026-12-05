@@ -130,6 +130,11 @@
       "description": "Every agent run, live or finished, with its events.",
       "icon": "seal:型"
     },
+    "agent-runs": {
+      "label": "Agent runs",
+      "description": "Start one coding-agent run, answer its questions and approve its tools while it works.",
+      "icon": "seal:稽"
+    },
     "code": {
       "label": "Code",
       "description": "Explore the code a change touches.",

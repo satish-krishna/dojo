@@ -6,6 +6,8 @@ export interface MinimalEventSource {
   onmessage: ((event: MessageEvent<string>) => void) | null;
   onerror: ((event: Event) => void) | null;
   close(): void;
+  /** Listens for a named event (`event: <name>` frames), as `EventSource.addEventListener` does. */
+  addEventListener?(type: string, listener: () => void): void;
 }
 
 export type EventSourceFactory = (url: string) => MinimalEventSource;

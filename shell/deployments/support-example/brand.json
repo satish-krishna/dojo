@@ -129,6 +129,11 @@
       "description": "Every assistant job and what it did.",
       "icon": "icon:play"
     },
+    "agent-runs": {
+      "label": "Live jobs",
+      "description": "Start one assistant job and answer its questions while it works.",
+      "icon": "icon:headset"
+    },
     "code": {
       "label": "Code",
       "description": "Not used by a support desk.",

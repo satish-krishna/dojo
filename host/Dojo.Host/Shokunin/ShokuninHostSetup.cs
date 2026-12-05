@@ -3,6 +3,7 @@ using Dojo.Host.Gate;
 using Dojo.Host.Identity;
 using Dojo.Host.Options;
 using Flurl.Http;
+using Kata.Workflows;
 using Microsoft.Extensions.Options;
 using Shokunin.Hosting;
 using Shokunin.Hosting.AspNetCore;
@@ -77,7 +78,10 @@ public static class ShokuninHostSetup
             shokunin
                 .UseCustomAuth<DojoShokuninCurrentUser>()
                 .ConfigureWeb(web => web.ConfigureForEmbeddedApp(routePrefix: EmbeddedRoutePrefix))
-                .AddStep<HttpCallStep>("http-call");
+                .AddStep<HttpCallStep>("http-call")
+                // Kata's workflow steps: validate a run-spec, then launch it and wait for `kata.done`.
+                .AddStep<KataValidateStep>(KataStepTypes.Validate)
+                .AddStep<KataLaunchStep>(KataStepTypes.Launch);
         });
 
         builder.Services.AddSingleton<IEntityTransitionObserver, ShokuninEventRelayObserver>();

@@ -60,6 +60,16 @@
                 "input": "styles/shokunin-studio-layout.css",
                 "bundleName": "shokunin-studio",
                 "inject": false
+              },
+              {
+                "input": "node_modules/@satish-krishna/kata-runner/styles.css",
+                "bundleName": "kata-runner",
+                "inject": false
+              },
+              {
+                "input": "styles/kata-runner-layout.css",
+                "bundleName": "kata-runner",
+                "inject": false
               }
             ],
             "loader": {
@@ -94,8 +104,8 @@
                 },
                 {
                   "type": "allScript",
-                  "maximumWarning": "8.5MB",
-                  "maximumError": "10MB"
+                  "maximumWarning": "14MB",
+                  "maximumError": "16MB"
                 },
                 {
                   "type": "anyComponentStyle",
