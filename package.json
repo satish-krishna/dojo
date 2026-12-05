@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "description": "Dojo gated agent network monorepo root task runner.",
   "scripts": {
     "setup": "node scripts/build.mjs setup",

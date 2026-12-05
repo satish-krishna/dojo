@@ -3,6 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
   "description": "Tauri v2 desktop wrapper over the white-labelled Angular shell with a self-contained .NET 10 Dojo.Host sidecar.",
   "scripts": {
     "prepare:sidecar": "node scripts/prepare-sidecar.mjs",

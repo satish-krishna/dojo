@@ -109,3 +109,7 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 - Markdown has no hard wraps: each paragraph is one line.
 - Diagrams are Mermaid.
 - Every change goes on a `<type>/<kebab-case>` branch and through a pull request with Conventional Commits (`CONTRIBUTING.md`), enforced in CI.
+
+## License
+
+Dojo is licensed under the [MIT License](LICENSE).
