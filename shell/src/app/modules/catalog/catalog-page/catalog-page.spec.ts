@@ -1,0 +1,126 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { MODULE_HARNESS, provideModuleHarness } from '@satish-krishna/dojo-module-harness';
+import { of, throwError, type Observable } from 'rxjs';
+import type { CatalogListResponse } from '../catalog.models';
+import { SAMPLE_CATALOG_ENTRIES } from '../catalog.sample-fallback';
+import { Transport } from '../../../transport';
+import { CatalogPage } from './catalog-page';
+import { CatalogPageViewModel } from './catalog-page.view-model';
+
+type Request = (op: string, payload: unknown) => Observable<unknown>;
+
+const standalone: Request = () => throwError(() => new Error('standalone preview'));
+
+async function setup(options: { itemId?: string | null; request?: Request } = {}) {
+  TestBed.configureTestingModule({
+    imports: [CatalogPage],
+    providers: [
+      provideModuleHarness({ brand: 'engineering' }),
+      { provide: Transport, useValue: { request: options.request ?? standalone } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          paramMap: of(convertToParamMap(options.itemId ? { itemId: options.itemId } : {})),
+        },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(CatalogPage);
+  const vm = fixture.debugElement.injector.get(CatalogPageViewModel);
+  await vm.refresh();
+  fixture.detectChanges();
+  await fixture.whenStable();
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  return { fixture, vm, root, harness: TestBed.inject(MODULE_HARNESS) };
+}
+
+describe('CatalogPage', () => {
+  it('lists the sample agents and filters to the ones waiting on a decision', async () => {
+    const { fixture, vm, root } = await setup();
+    expect(vm.isLiveHost()).toBe(false);
+    expect(root.textContent).toContain('Sample fixture mode');
+    expect(vm.rows().map((row) => row.id)).toEqual([
+      'order-lookup',
+      'reply-drafter',
+      'request-triager',
+      'survey-summariser',
+    ]);
+    expect(vm.rows().find((row) => row.id === 'reply-drafter')?.madeOf).toBe(
+      '2 skills, 2 MCP servers',
+    );
+
+    vm.setFilter('waiting');
+    fixture.detectChanges();
+    expect(vm.rows().map((row) => row.id)).toEqual(['order-lookup', 'request-triager']);
+    expect(root.textContent).not.toContain('Survey summariser');
+  });
+
+  it('opens an agent through the navigation port', async () => {
+    const { vm, harness } = await setup();
+    vm.open('reply-drafter');
+    expect(harness.navigations()).toContainEqual({ target: 'catalog-agent', id: 'reply-drafter' });
+  });
+
+  it('shows what an agent is made of, with each server tool allowlist and env names', async () => {
+    const { root, harness } = await setup({ itemId: 'reply-drafter' });
+    expect(harness.breadcrumbs()).toEqual([{ label: 'Reply drafter (sample)' }]);
+    expect(root.textContent).toContain('draft-reply');
+    expect(root.textContent).toContain('sample-repo/skills/cite-knowledge@v1.0.0');
+    expect(root.textContent).toContain('read_article');
+    expect(root.textContent).toContain('SAMPLE_TICKETS_TOKEN');
+    expect(root.textContent).not.toContain('Waiting for a decision');
+  });
+
+  it('shows the pending change and the history, and opens a Gate item from either', async () => {
+    const { vm, root, harness } = await setup({ itemId: 'request-triager' });
+    expect(root.textContent).toContain('Waiting for a decision');
+    expect(root.textContent).toContain('version 1.2.0');
+    expect(vm.history().map((row) => row.gateItemId)).toEqual([
+      'sample-catalog-7',
+      'sample-catalog-4',
+      'sample-catalog-3',
+      'sample-catalog-2',
+    ]);
+    expect(root.textContent).toContain('close_request, which this agent must never call');
+
+    vm.openGateItem('sample-catalog-7');
+    expect(harness.navigations()).toContainEqual({ target: 'gate-item', id: 'sample-catalog-7' });
+  });
+
+  it('describes a proposed agent from its pending entry until it is admitted', async () => {
+    const { vm, root } = await setup({ itemId: 'order-lookup' });
+    expect(vm.showsProposal()).toBe(true);
+    expect(root.textContent).toContain('Not admitted yet');
+    expect(root.textContent).toContain('track_parcel');
+    expect(root.textContent).toContain('No skills.');
+  });
+
+  it('reads the live host and asks the Gate for the agent history by its parent entity', async () => {
+    const calls: { op: string; payload: unknown }[] = [];
+    const live: CatalogListResponse = {
+      available: true,
+      reason: null,
+      entries: SAMPLE_CATALOG_ENTRIES.filter((entry) => entry.id === 'reply-drafter'),
+    };
+    const request: Request = (op, payload) => {
+      calls.push({ op, payload });
+      return of(op === 'catalog.list' ? live : []);
+    };
+    const { vm } = await setup({ itemId: 'reply-drafter', request });
+    expect(vm.isLiveHost()).toBe(true);
+    expect(calls).toContainEqual({
+      op: 'catalog.history',
+      payload: { parentId: 'dojo-catalog-reply-drafter' },
+    });
+  });
+
+  it('says when the host has no catalog folder', async () => {
+    const request: Request = () =>
+      of({ available: false, reason: 'Host:AgentCatalog:Path is not set.', entries: [] });
+    const { root } = await setup({ request });
+    expect(root.textContent).toContain('is not set up');
+    expect(root.textContent).toContain('Host:AgentCatalog:Path is not set.');
+  });
+});

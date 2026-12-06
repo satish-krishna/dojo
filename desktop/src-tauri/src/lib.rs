@@ -168,6 +168,21 @@ async fn gate_retry_effect(gate_item_id: String, state: State<'_, SidecarState>)
     .await
 }
 
+#[tauri::command]
+async fn catalog_list(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/catalog/entries").await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn catalog_get(entry_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("/api/catalog/entries/{}", encode(&entry_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn catalog_history(parent_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("/api/gate/submissions?parentId={}", encode(&parent_id))).await
+}
+
 /// Paths the window may reach through `sidecar_fetch`: the embedded workflow engine and its gated drafts.
 fn is_engine_path(path: &str) -> bool {
     (path.starts_with("/api/modules/workflows/") || path.starts_with("/api/workflows/")) && !path.contains("..")
@@ -561,6 +576,9 @@ pub fn run() {
             gate_get,
             gate_decide,
             gate_retry_effect,
+            catalog_list,
+            catalog_get,
+            catalog_history,
             sidecar_fetch,
             knowledge_overview,
             knowledge_system,

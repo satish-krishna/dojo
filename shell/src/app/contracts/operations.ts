@@ -28,6 +28,7 @@ import type {
   KnowledgeUpstreamProbe,
 } from '../modules/knowledge/knowledge.models';
 import type { GateDecideRequest, GateItem } from '../modules/gate/gate.models';
+import type { CatalogEntryView, CatalogListResponse } from '../modules/catalog/catalog.models';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };
@@ -38,6 +39,9 @@ export interface Operations {
   'gate.get': { req: { gateItemId: string }; res: GateItem };
   'gate.decide': { req: GateDecideRequest; res: GateItem };
   'gate.retryEffect': { req: { gateItemId: string }; res: GateItem };
+  'catalog.list': { req: undefined; res: CatalogListResponse };
+  'catalog.get': { req: { entryId: string }; res: CatalogEntryView };
+  'catalog.history': { req: { parentId: string }; res: readonly GateItem[] };
   'knowledge.overview': { req: undefined; res: KnowledgeOverviewResponse };
   'knowledge.system': { req: { systemId: string; version?: string }; res: KnowledgeSystemDetailResponse };
   'knowledge.diff': { req: { systemId: string; from?: string; to?: string }; res: KnowledgeDiffResponse };
