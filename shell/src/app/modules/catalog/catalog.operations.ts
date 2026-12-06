@@ -5,10 +5,18 @@ import {
   type CatalogEntryView,
   type CatalogListResponse,
   type CatalogProposalOutcome,
+  type CatalogUpstreamCheck,
+  type CatalogUpstreamConfig,
+  type CatalogUpstreamPullResult,
   catalogParentId,
 } from './catalog.models';
 import type { CatalogProposalRequest } from './catalog-proposal';
-import { SAMPLE_CATALOG_ENTRIES, SAMPLE_CATALOG_HISTORY } from './catalog.sample-fallback';
+import {
+  SAMPLE_CATALOG_ENTRIES,
+  SAMPLE_CATALOG_HISTORY,
+  SAMPLE_UPSTREAM_CONFIG,
+  sampleUpstreamCheck,
+} from './catalog.sample-fallback';
 import { Transport } from '../../transport';
 
 /** What a catalog list read returned, and whether it came from a live host or the sample fixtures. */
@@ -30,6 +38,7 @@ export class CatalogOperations {
   private liveHost: boolean | null = null;
   private samples: CatalogEntryView[] = [...SAMPLE_CATALOG_ENTRIES];
   private sampleHistory: GateItem[] = [...SAMPLE_CATALOG_HISTORY];
+  private sampleUpstream: CatalogUpstreamConfig | null = SAMPLE_UPSTREAM_CONFIG;
 
   async list(): Promise<CatalogRead> {
     try {
@@ -64,6 +73,57 @@ export class CatalogOperations {
     if (this.liveHost !== false)
       return firstValueFrom(this.transport.request('catalog.propose', request));
     return this.proposeSample(request);
+  }
+
+  async upstream(): Promise<CatalogUpstreamConfig | null> {
+    if (this.liveHost === false) return this.sampleUpstream;
+    return (await firstValueFrom(this.transport.request('catalog.upstream', undefined))).config;
+  }
+
+  async saveUpstream(config: CatalogUpstreamConfig): Promise<CatalogUpstreamConfig> {
+    if (this.liveHost !== false)
+      return firstValueFrom(this.transport.request('catalog.saveUpstream', config));
+    this.sampleUpstream = config;
+    return config;
+  }
+
+  async checkUpstream(): Promise<CatalogUpstreamCheck> {
+    if (this.liveHost !== false)
+      return firstValueFrom(this.transport.request('catalog.checkUpstream', undefined));
+    return sampleUpstreamCheck(this.sampleUpstream, this.samples);
+  }
+
+  /** Files one proposal per difference the upstream has; in sample mode each goes through the sample proposal. */
+  async pullUpstream(): Promise<CatalogUpstreamPullResult> {
+    if (this.liveHost !== false)
+      return firstValueFrom(this.transport.request('catalog.pullUpstream', undefined));
+    const check = sampleUpstreamCheck(this.sampleUpstream, this.samples);
+    const proposed: {
+      id: string;
+      action: CatalogUpstreamCheck['changes'][number]['action'];
+      gateItemId: string;
+    }[] = [];
+    for (const change of check.changes.filter((c) => c.blocked === null)) {
+      const outcome = this.proposeSample({
+        entryId: change.id,
+        action: change.action,
+        entry: check.entries[change.id] ?? null,
+        note: `From the catalog upstream ${check.source} at ${check.revision}.`,
+        evidence: [],
+      });
+      proposed.push({
+        id: change.id,
+        action: change.action,
+        gateItemId: outcome.gateItem.gateItemId,
+      });
+    }
+    return {
+      source: check.source ?? '',
+      revision: check.revision ?? '',
+      proposed,
+      skipped: check.changes.filter((c) => c.blocked !== null),
+      problems: check.problems,
+    };
   }
 
   /** The sample proposal: files a waiting Gate item under the agent and marks the agent as waiting on it. */

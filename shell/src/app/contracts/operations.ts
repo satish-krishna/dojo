@@ -32,6 +32,9 @@ import type {
   CatalogEntryView,
   CatalogListResponse,
   CatalogProposalOutcome,
+  CatalogUpstreamCheck,
+  CatalogUpstreamConfig,
+  CatalogUpstreamPullResult,
 } from '../modules/catalog/catalog.models';
 import type { CatalogProposalRequest } from '../modules/catalog/catalog-proposal';
 
@@ -48,6 +51,10 @@ export interface Operations {
   'catalog.get': { req: { entryId: string }; res: CatalogEntryView };
   'catalog.history': { req: { parentId: string }; res: readonly GateItem[] };
   'catalog.propose': { req: CatalogProposalRequest; res: CatalogProposalOutcome };
+  'catalog.upstream': { req: undefined; res: { config: CatalogUpstreamConfig | null } };
+  'catalog.saveUpstream': { req: CatalogUpstreamConfig; res: CatalogUpstreamConfig };
+  'catalog.checkUpstream': { req: undefined; res: CatalogUpstreamCheck };
+  'catalog.pullUpstream': { req: undefined; res: CatalogUpstreamPullResult };
   'knowledge.overview': { req: undefined; res: KnowledgeOverviewResponse };
   'knowledge.system': { req: { systemId: string; version?: string }; res: KnowledgeSystemDetailResponse };
   'knowledge.diff': { req: { systemId: string; from?: string; to?: string }; res: KnowledgeDiffResponse };
