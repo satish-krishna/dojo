@@ -64,7 +64,8 @@ builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
-// Kata runs (the agent runs module): `Kata:BinaryPath` names the kata binary, `Kata:Workdir` an optional base folder.
+// Kata runs (the agent runs module): Kata.Workflows ships the kata binary for this platform; `Kata:BinaryPath` names
+// another one, `Kata:Workdir` an optional base folder.
 builder.Services.AddKataWorkflows();
 builder.Services.AddSingleton<AgentRunTable>();
 

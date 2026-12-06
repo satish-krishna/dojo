@@ -26,7 +26,8 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/dojo-host"
+      "binaries/dojo-host",
+      "binaries/kata"
     ],
     "resources": [
       "resources/**/*"

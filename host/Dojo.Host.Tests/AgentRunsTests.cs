@@ -239,6 +239,59 @@ public sealed class AgentRunsTests
 
         var catalog = await client.GetFromJsonAsync<JsonArray>($"{Base}/catalog?workdir={Uri.EscapeDataString(Workdir())}");
         Assert.Equal("sample-skill", catalog![0]!["name"]!.GetValue<string>());
+
+        var preview = await client.PostAsJsonAsync($"{Base}/preview", Spec("ask", Workdir()));
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var resolved = await preview.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("sample-skill", resolved!["items"]![0]!["name"]!.GetValue<string>());
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "kata-preview-*.json"));
+    }
+
+    [Fact]
+    public async Task WithoutBinaryPathTheBundledKataPreviewsTheRun()
+    {
+        // Kata.Workflows ships the real kata binary; a preview needs no claude, so it runs here for real.
+        await using var factory = CreateFactory(binaryPath: "");
+        var workdir = Workdir();
+        var preview = await Person(factory).PostAsJsonAsync($"{Base}/preview", Spec("ask", workdir));
+
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var resolved = await preview.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.True(resolved!["empty_room"]!.GetValue<bool>());
+        Assert.NotNull(resolved["settings"]);
+        Assert.Empty(Directory.GetFiles(workdir, ".kata-run-spec.*"));
+    }
+
+    [Fact]
+    public async Task OnlyAPersonPreviewsARun()
+    {
+        await using var factory = CreateFactory();
+        var agent = factory.CreateClient();
+        agent.DefaultRequestHeaders.Add("X-Test-User", "agent-bot");
+        var refused = await agent.PostAsJsonAsync($"{Base}/preview", Spec("ask", Workdir()));
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+    }
+
+    [UnixFact]
+    public async Task AFinishedRunLeavesNoRunSpecFileBehind()
+    {
+        await using var factory = CreateFactory();
+        var client = Person(factory);
+        var workdir = Workdir();
+
+        var started = await client.PostAsJsonAsync($"{Base}/runs", Spec("done", workdir));
+        Assert.Equal(HttpStatusCode.Created, started.StatusCode);
+        var id = (await started.Content.ReadFromJsonAsync<JsonObject>())!["id"]!.GetValue<string>();
+
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            var run = await client.GetFromJsonAsync<JsonObject>($"{Base}/runs/{id}");
+            if (run!["state"]!.GetValue<string>() is not ("running" or "awaiting") && Directory.GetFiles(workdir, ".kata-run-spec.*").Length == 0) return;
+            await Task.Delay(100);
+        }
+
+        Assert.Fail("The run-spec file was still in the workdir after the run ended.");
     }
 
     [Fact]
@@ -268,9 +321,9 @@ public sealed class AgentRunsTests
     }
 
     [Fact]
-    public async Task AStartWithoutAKataBinaryIsAnErrorNotAHang()
+    public async Task AStartWithAKataBinaryThatCannotStartIsAnErrorNotAHang()
     {
-        await using var factory = CreateFactory(binaryPath: "");
+        await using var factory = CreateFactory(binaryPath: Path.Combine(Workdir(), "no-such-kata"));
         var response = await Person(factory).PostAsJsonAsync($"{Base}/runs", Spec("ask", Workdir()));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }

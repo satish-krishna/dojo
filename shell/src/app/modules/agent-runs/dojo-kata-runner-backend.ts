@@ -6,6 +6,7 @@ import type {
   RunSpec,
 } from '@satish-krishna/kata-runner';
 import { Observable, Subject, merge } from 'rxjs';
+import type { KataRunPreview } from '../../contracts/operations';
 import type { EventSourceFactory } from '../../shell-contract';
 import type { AgentRunsOperations } from './agent-runs.operations';
 
@@ -17,6 +18,22 @@ const TURNING = new Set([
   'permission.requested',
   'permission.decided',
 ]);
+
+/**
+ * The run screen shows a failure's `Error.message` (the port's contract), and the transport rejects with a plain
+ * `AppError` object, so a refusal such as "Sign in to start or steer a run." is turned into an `Error` here.
+ */
+function asError(cause: unknown): Error {
+  if (cause instanceof Error) return cause;
+  const message = (cause as { message?: unknown } | null)?.message;
+  return new Error(typeof message === 'string' && message.length > 0 ? message : String(cause));
+}
+
+function shown<T>(call: Promise<T>): Promise<T> {
+  return call.catch((cause: unknown) => {
+    throw asError(cause);
+  });
+}
 
 export interface DojoKataRunnerBackendOptions {
   readonly operations: AgentRunsOperations;
@@ -40,7 +57,7 @@ export class DojoKataRunnerBackend implements KataRunnerBackend {
   constructor(private readonly options: DojoKataRunnerBackendOptions) {}
 
   list(): Promise<readonly KataRunInfo[]> {
-    return this.options.operations.list();
+    return shown(this.options.operations.list());
   }
 
   changes(): Observable<unknown> {
@@ -48,15 +65,19 @@ export class DojoKataRunnerBackend implements KataRunnerBackend {
   }
 
   catalog(workdir: string): Promise<readonly CatalogEntry[]> {
-    return this.options.operations.catalog(workdir);
+    return shown(this.options.operations.catalog(workdir));
   }
 
   validate(spec: RunSpec): Promise<readonly string[]> {
-    return this.options.operations.validate(spec);
+    return shown(this.options.operations.validate(spec));
+  }
+
+  preview(spec: RunSpec): Promise<KataRunPreview> {
+    return shown(this.options.operations.preview(spec));
   }
 
   start(spec: RunSpec): Promise<KataRunInfo> {
-    return this.options.operations.start(spec);
+    return shown(this.options.operations.start(spec));
   }
 
   events(runId: string): Observable<KataEvent> {
@@ -103,7 +124,7 @@ export class DojoKataRunnerBackend implements KataRunnerBackend {
   }
 
   answer(runId: string, askId: string, answers: readonly (readonly string[])[]): Promise<void> {
-    return this.options.operations.answer(runId, askId, answers);
+    return shown(this.options.operations.answer(runId, askId, answers));
   }
 
   decide(
@@ -112,14 +133,14 @@ export class DojoKataRunnerBackend implements KataRunnerBackend {
     allow: boolean,
     message: string | null,
   ): Promise<void> {
-    return this.options.operations.decide(runId, permissionId, allow, message);
+    return shown(this.options.operations.decide(runId, permissionId, allow, message));
   }
 
   say(runId: string, messageId: string, text: string): Promise<void> {
-    return this.options.operations.say(runId, messageId, text);
+    return shown(this.options.operations.say(runId, messageId, text));
   }
 
   cancel(runId: string): Promise<void> {
-    return this.options.operations.cancel(runId);
+    return shown(this.options.operations.cancel(runId));
   }
 }
