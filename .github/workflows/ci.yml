@@ -79,8 +79,8 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config
       - run: |
           mkdir -p shell/dist/shell/browser desktop/src-tauri/binaries desktop/src-tauri/resources
-          touch shell/dist/shell/browser/index.html desktop/src-tauri/binaries/dojo-host-x86_64-unknown-linux-gnu desktop/src-tauri/resources/.keep
-          chmod +x desktop/src-tauri/binaries/dojo-host-x86_64-unknown-linux-gnu
+          touch shell/dist/shell/browser/index.html desktop/src-tauri/binaries/dojo-host-x86_64-unknown-linux-gnu desktop/src-tauri/binaries/kata-x86_64-unknown-linux-gnu desktop/src-tauri/resources/.keep
+          chmod +x desktop/src-tauri/binaries/dojo-host-x86_64-unknown-linux-gnu desktop/src-tauri/binaries/kata-x86_64-unknown-linux-gnu
           cargo test --manifest-path desktop/src-tauri/Cargo.toml
 
   desktop-smoke:

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Publishes the .NET 10 Dojo.Host as a self-contained single-file sidecar executable
- * into desktop/src-tauri/binaries/dojo-host-<target-triple>[.exe] and stages the active
+ * into desktop/src-tauri/binaries/dojo-host-<target-triple>[.exe], the kata binary Kata.Workflows ships into
+ * desktop/src-tauri/binaries/kata-<target-triple>[.exe], and stages the active
  * brand deployment and Knowledge Base templates into desktop/src-tauri/resources/.
  *
  * Usage:
@@ -102,6 +103,19 @@ try {
     chmodSync(destSidecar, 0o755);
   }
   console.log(`Staged sidecar: ${destSidecar}`);
+
+  // Kata.Workflows ships the kata binary; the publish keeps it out of the single file (Dojo.Host.csproj), and Tauri
+  // installs it beside the sidecar as a second externalBin, where the host finds it.
+  const builtKata = join(publishTmp, `kata${target.ext}`);
+  if (!existsSync(builtKata)) {
+    throw new Error(`Expected the kata binary beside the published sidecar at ${builtKata}, but it was not produced.`);
+  }
+  const destKata = join(BINARIES_DIR, `kata-${target.triple}${target.ext}`);
+  copyFileSync(builtKata, destKata);
+  if (target.ext === '') {
+    chmodSync(destKata, 0o755);
+  }
+  console.log(`Staged kata: ${destKata}`);
 
   // Stage white-labelled deployment bundle and Knowledge Base templates/skills.
   rmSync(RESOURCES_DIR, { recursive: true, force: true });

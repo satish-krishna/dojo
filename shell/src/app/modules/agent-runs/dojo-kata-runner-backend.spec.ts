@@ -35,7 +35,10 @@ class FakeSource implements MinimalEventSource {
 function setup(origin = '') {
   const urls: string[] = [];
   const source = new FakeSource();
-  const operations = { answer: vi.fn(async () => undefined) } as unknown as AgentRunsOperations;
+  const operations = {
+    answer: vi.fn(async () => undefined),
+    preview: vi.fn(async () => ({ items: [], settings: {}, env: [], missing: [], problems: [], empty_room: true })),
+  } as unknown as AgentRunsOperations;
   const backend = new DojoKataRunnerBackend({
     operations,
     eventSource: (url) => {
@@ -49,6 +52,24 @@ function setup(origin = '') {
 }
 
 describe('DojoKataRunnerBackend', () => {
+  it("turns the transport's error object into an Error the run screen can show", async () => {
+    const { backend, operations } = setup();
+    vi.mocked(operations.preview).mockRejectedValueOnce({ kind: 'unexpected', message: 'Sign in to start or steer a run.', operation: 'agentRuns.preview' });
+    const spec = {} as unknown as Parameters<typeof backend.preview>[0];
+
+    await expect(backend.preview(spec)).rejects.toThrowError(new Error('Sign in to start or steer a run.'));
+  });
+
+  it('asks the host for the run preview', async () => {
+    const { backend, operations } = setup();
+    const spec = { name: 'triage' } as unknown as Parameters<typeof backend.preview>[0];
+
+    const preview = await backend.preview(spec);
+
+    expect(operations.preview).toHaveBeenCalledWith(spec);
+    expect(preview.empty_room).toBe(true);
+  });
+
   it('reads a run from its events stream and completes on the terminal event', () => {
     const { backend, source, urls } = setup('http://127.0.0.1:5005/');
     const seen: string[] = [];

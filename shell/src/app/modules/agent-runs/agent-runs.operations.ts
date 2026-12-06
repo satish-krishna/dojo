@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import type { CatalogEntry, KataRunInfo, RunSpec } from '@satish-krishna/kata-runner';
 import { firstValueFrom } from 'rxjs';
+import type { KataRunPreview } from '../../contracts/operations';
 import { Transport } from '../../transport';
 
 /**
@@ -22,6 +23,10 @@ export class AgentRunsOperations {
 
   validate(spec: RunSpec): Promise<readonly string[]> {
     return firstValueFrom(this.transport.request('agentRuns.validate', spec));
+  }
+
+  preview(spec: RunSpec): Promise<KataRunPreview> {
+    return firstValueFrom(this.transport.request('agentRuns.preview', spec));
   }
 
   start(spec: RunSpec): Promise<KataRunInfo> {

@@ -398,6 +398,12 @@ async fn agent_runs_validate(request: Request<'_>, state: State<'_, SidecarState
 }
 
 #[tauri::command]
+async fn agent_runs_preview(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, &format!("{AGENT_RUNS}/preview"), body).await
+}
+
+#[tauri::command]
 async fn agent_runs_start(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
     let body = body_as_json(request)?;
     forward_post(&state, &format!("{AGENT_RUNS}/runs"), body).await
@@ -703,6 +709,7 @@ pub fn run() {
             agent_runs_list,
             agent_runs_catalog,
             agent_runs_validate,
+            agent_runs_preview,
             agent_runs_start,
             agent_runs_answer,
             agent_runs_decide,
