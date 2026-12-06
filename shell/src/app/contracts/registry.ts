@@ -43,6 +43,11 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `api/gate/submissions/${encodeURIComponent(req.gateItemId)}/decide`,
     hasBody: true,
   },
+  'gate.retryEffect': {
+    method: 'POST',
+    path: (req) => `api/gate/submissions/${encodeURIComponent(req.gateItemId)}/retry-effect`,
+    hasBody: false,
+  },
   'knowledge.overview': { method: 'GET', path: () => 'api/modules/knowledge/overview', hasBody: false },
   'knowledge.system': {
     method: 'GET',
@@ -102,6 +107,7 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'gate.list': 'gate_list',
   'gate.get': 'gate_get',
   'gate.decide': 'gate_decide',
+  'gate.retryEffect': 'gate_retry_effect',
   'knowledge.overview': 'knowledge_overview',
   'knowledge.system': 'knowledge_system',
   'knowledge.diff': 'knowledge_diff',

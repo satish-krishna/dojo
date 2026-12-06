@@ -147,12 +147,23 @@ async fn gate_decide(
     gate_item_id: String,
     decision: String,
     comment: Option<String>,
+    revision: Option<i64>,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
     forward_post(
         &state,
         &format!("/api/gate/submissions/{}/decide", encode(&gate_item_id)),
-        json!({ "decision": decision, "comment": comment }),
+        json!({ "decision": decision, "comment": comment, "revision": revision }),
+    )
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn gate_retry_effect(gate_item_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_post(
+        &state,
+        &format!("/api/gate/submissions/{}/retry-effect", encode(&gate_item_id)),
+        json!({}),
     )
     .await
 }
@@ -549,6 +560,7 @@ pub fn run() {
             gate_list,
             gate_get,
             gate_decide,
+            gate_retry_effect,
             sidecar_fetch,
             knowledge_overview,
             knowledge_system,

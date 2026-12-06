@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { GateDecideRequest, GateItem } from './gate.models';
+import type { GateDecideRequest, GateDecision, GateItem, GateItemStatus } from './gate.models';
 import { SAMPLE_GATE_ITEMS } from './gate.sample-fallback';
 import { Transport } from '../../transport';
 
@@ -11,7 +11,7 @@ export interface GateRead<T> {
 }
 
 /**
- * Operations facade for the Gate inbox over jig's transport port: list, get and decide. Submitting stays in
+ * Operations facade for the Gate inbox over jig's transport port: list, get, decide and retry a failed change. Submitting stays in
  * `GateOperations`, which `DOJO_GATED_SAVE` uses on every page; this one loads only with the inbox.
  * Behind the `.NET` Dojo host every call reaches `/api/gate/submissions`. When the first list read fails because no
  * host is running (static previews and the browser gates), reads and decisions switch to clearly marked sample
@@ -39,44 +39,123 @@ export class GateInboxOperations {
   }
 
   async get(gateItemId: string): Promise<GateItem | null> {
-    if (this.liveHost === false) return this.samples.find((item) => item.gateItemId === gateItemId) ?? null;
+    if (this.liveHost === false)
+      return this.samples.find((item) => item.gateItemId === gateItemId) ?? null;
     return firstValueFrom(this.transport.request('gate.get', { gateItemId }));
   }
 
-  async decide(request: GateDecideRequest, decider: { subject: string; name: string }): Promise<GateItem> {
-    if (this.liveHost !== false) return firstValueFrom(this.transport.request('gate.decide', request));
+  async decide(
+    request: GateDecideRequest,
+    decider: { subject: string; name: string },
+  ): Promise<GateItem> {
+    if (this.liveHost !== false)
+      return firstValueFrom(this.transport.request('gate.decide', request));
     return this.decideSample(request, decider);
   }
 
-  private decideSample(request: GateDecideRequest, decider: { subject: string; name: string }): GateItem {
-    const current = this.samples.find((item) => item.gateItemId === request.gateItemId);
-    if (!current) throw new Error(`Sample item '${request.gateItemId}' was not found.`);
-    if (current.status !== 'awaiting_approval') {
-      throw new Error(`Sample item '${request.gateItemId}' is already '${current.status}'.`);
-    }
+  async retryEffect(gateItemId: string): Promise<GateItem> {
+    if (this.liveHost !== false)
+      return firstValueFrom(this.transport.request('gate.retryEffect', { gateItemId }));
+    const current = this.sample(gateItemId, 'effect_failed');
     const now = new Date().toISOString();
-    const status = request.decision === 'approve' ? 'applied' : 'declined';
-    const next: GateItem = {
+    return this.store({
       ...current,
-      status,
-      decidedBySubject: decider.subject,
-      decidedByName: decider.name,
-      decidedAt: now,
-      decisionComment: request.comment,
+      status: 'applied',
+      effectDispatched: true,
+      effectAt: now,
+      effectError: null,
       auditTrail: [
         ...current.auditTrail,
-        {
-          auditId: `sample-aud-${current.auditTrail.length + 1}-${current.gateItemId}`,
-          gateItemId: current.gateItemId,
-          event: request.decision === 'approve' ? 'approved' : 'declined',
-          actorSubject: decider.subject,
-          actorName: decider.name,
-          timestamp: now,
-          detail: request.comment,
-        },
+        audit(current, 'effect_retry', { subject: 'sample-user', name: 'You (sample)' }, now, null),
+        audit(current, 'effect_executed', SAMPLE_DISPATCHER, now, current.effectTarget ?? null),
+      ],
+    });
+  }
+
+  private decideSample(
+    request: GateDecideRequest,
+    decider: { subject: string; name: string },
+  ): GateItem {
+    const from: GateItemStatus = request.decision === 'reopen' ? 'declined' : 'awaiting_approval';
+    const current = this.sample(
+      request.gateItemId,
+      from,
+      request.decision === 'reopen' ? 'rejected' : undefined,
+    );
+    if (
+      request.revision != null &&
+      current.revision != null &&
+      request.revision !== current.revision
+    ) {
+      throw new Error(
+        `Sample item '${current.gateItemId}' changed to revision ${current.revision}. Reload it and decide again.`,
+      );
+    }
+    const now = new Date().toISOString();
+    const reopening = request.decision === 'reopen';
+    const next: GateItem = {
+      ...current,
+      status: SAMPLE_OUTCOME[request.decision],
+      decidedBySubject: reopening ? null : decider.subject,
+      decidedByName: reopening ? null : decider.name,
+      decidedAt: reopening ? null : now,
+      decisionComment: reopening ? null : request.comment,
+      decidedRevision: reopening ? null : (current.revision ?? null),
+      auditTrail: [
+        ...current.auditTrail,
+        audit(current, AUDIT_EVENT[request.decision], decider, now, request.comment),
       ],
     };
+    return this.store(next);
+  }
+
+  private sample(gateItemId: string, ...allowed: (GateItemStatus | undefined)[]): GateItem {
+    const current = this.samples.find((item) => item.gateItemId === gateItemId);
+    if (!current) throw new Error(`Sample item '${gateItemId}' was not found.`);
+    if (!allowed.includes(current.status)) {
+      throw new Error(
+        `Sample item '${gateItemId}' is '${current.status}', so this step does not apply.`,
+      );
+    }
+    return current;
+  }
+
+  private store(next: GateItem): GateItem {
     this.samples = this.samples.map((item) => (item.gateItemId === next.gateItemId ? next : item));
     return next;
   }
+}
+
+const SAMPLE_DISPATCHER = { subject: 'system:gate-dispatcher', name: 'Gate dispatcher (sample)' };
+
+const SAMPLE_OUTCOME: Record<GateDecision, GateItemStatus> = {
+  approve: 'applied',
+  decline: 'declined',
+  reject: 'rejected',
+  reopen: 'awaiting_approval',
+};
+
+const AUDIT_EVENT: Record<GateDecision, string> = {
+  approve: 'approved',
+  decline: 'declined',
+  reject: 'rejected',
+  reopen: 'reopened',
+};
+
+function audit(
+  item: GateItem,
+  event: string,
+  actor: { subject: string; name: string },
+  timestamp: string,
+  detail: string | null,
+): GateItem['auditTrail'][number] {
+  return {
+    auditId: `sample-aud-${item.auditTrail.length + 1}-${event}-${item.gateItemId}`,
+    gateItemId: item.gateItemId,
+    event,
+    actorSubject: actor.subject,
+    actorName: actor.name,
+    timestamp,
+    detail,
+  };
 }

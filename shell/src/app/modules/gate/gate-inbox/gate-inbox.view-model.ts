@@ -32,6 +32,21 @@ export interface GateFact {
   readonly code?: boolean;
 }
 
+/** One piece of evidence as the screen shows it; `href` is set only for an http or https link. */
+export interface GateEvidenceView {
+  readonly kind: string;
+  readonly label: string;
+  readonly href: string | null;
+  readonly hash: string | null;
+  readonly summary: string | null;
+}
+
+/** One evidence kind the Gate policy asks for, and whether the current revision carries it. */
+export interface GateRequirementView {
+  readonly kind: string;
+  readonly present: boolean;
+}
+
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 type BadgeVariant = 'warning' | 'success' | 'destructive' | 'secondary';
@@ -55,6 +70,7 @@ const AUDIT_LABELS: Record<string, string> = {
   declined: 'Sent back',
   rejected: 'Rejected',
   reopened: 'Reopened',
+  revised: 'New revision',
   withdrawn: 'Withdrawn',
   effect_retry: 'Change retried',
   effect_executed: 'Change applied',
@@ -62,10 +78,12 @@ const AUDIT_LABELS: Record<string, string> = {
 };
 
 /**
- * Component-scoped ViewModel for the Gate inbox: the list of proposals, the one the route names, its preview and
- * audit trail, and the Approve or Decline form. It reads only the shell contract tokens and `GateInboxOperations`,
- * and it refreshes whenever a `gate.*` event arrives on the bus, which is how the host's SSE relay reaches this screen.
- * The host stays the authority on who may decide; `canDecide` only hides buttons the host would refuse.
+ * Component-scoped ViewModel for the Gate inbox: the list of proposals, the one the route names, its preview, evidence,
+ * revisions and audit trail, and the decision form (approve, send back, reject, reopen, retry a failed change). Each
+ * decision names the revision the person is looking at, so the host refuses it if the proposal changed meanwhile. It
+ * reads only the shell contract tokens and `GateInboxOperations`, and it refreshes whenever a `gate.*` event arrives
+ * on the bus, which is how the host's SSE relay reaches this screen. The host stays the authority on who may decide;
+ * `canDecide` only hides buttons the host would refuse.
  */
 @Injectable()
 export class GateInboxViewModel {
@@ -90,14 +108,21 @@ export class GateInboxViewModel {
   private readonly items = signal<readonly GateItem[]>([]);
   private readonly fetched = signal<GateItem | null>(null);
 
-  private readonly decisionModel = signal<GateDecisionFormModel>({ decision: 'approve', comment: '' });
-  readonly decisionForm = form(this.decisionModel, (path) => validateStandardSchema(path, gateDecisionSchema));
+  private readonly decisionModel = signal<GateDecisionFormModel>({
+    decision: 'approve',
+    comment: '',
+  });
+  readonly decisionForm = form(this.decisionModel, (path) =>
+    validateStandardSchema(path, gateDecisionSchema),
+  );
 
   private readonly moduleMeta = this.brand.moduleMeta('gate');
   readonly moduleLabel = computed(() => this.moduleMeta()?.label ?? this.brand.terms().gate);
   readonly approverTerm = computed(() => this.brand.terms().approver);
 
-  readonly waitingCount = computed(() => this.items().filter((item) => !isDecided(item.status)).length);
+  readonly waitingCount = computed(
+    () => this.items().filter((item) => !isDecided(item.status)).length,
+  );
   readonly totalCount = computed(() => this.items().length);
   readonly filters = computed<readonly { id: GateInboxFilter; label: string }[]>(() => [
     { id: 'waiting', label: `Waiting (${this.waitingCount()})` },
@@ -108,25 +133,37 @@ export class GateInboxViewModel {
   readonly visibleItems = computed(() => {
     const filter = this.filter();
     return this.items().filter((item) =>
-      filter === 'all' ? true : filter === 'waiting' ? !isDecided(item.status) : isDecided(item.status),
+      filter === 'all'
+        ? true
+        : filter === 'waiting'
+          ? !isDecided(item.status)
+          : isDecided(item.status),
     );
   });
 
   readonly selected = computed<GateItem | null>(() => {
     const id = this.routeItemId();
     if (!id) return null;
-    return this.items().find((item) => item.gateItemId === id) ?? (this.fetched()?.gateItemId === id ? this.fetched() : null);
+    return (
+      this.items().find((item) => item.gateItemId === id) ??
+      (this.fetched()?.gateItemId === id ? this.fetched() : null)
+    );
   });
 
   readonly selectedId = computed(() => this.routeItemId());
-  readonly missingSelection = computed(() => !this.loading() && this.routeItemId() !== null && this.selected() === null);
+  readonly missingSelection = computed(
+    () => !this.loading() && this.routeItemId() !== null && this.selected() === null,
+  );
 
   readonly facts = computed<readonly GateFact[]>(() => {
     const item = this.selected();
     if (!item) return [];
     const { proposal } = item;
     const facts: GateFact[] = [
-      { label: 'Change', value: `${proposal.action} ${proposal.resourceType} ${proposal.resourceId}` },
+      {
+        label: 'Change',
+        value: `${proposal.action} ${proposal.resourceType} ${proposal.resourceId}`,
+      },
       { label: 'From module', value: proposal.moduleId },
       { label: 'Sent by', value: item.submittedByName },
       { label: 'Sent', value: this.when(item.submittedAt) },
@@ -134,10 +171,53 @@ export class GateInboxViewModel {
       { label: 'Item', value: item.gateItemId, code: true },
     ];
     if (item.decidedByName && item.decidedAt) {
-      facts.push({ label: 'Decided by', value: `${item.decidedByName}, ${this.when(item.decidedAt)}` });
+      facts.push({
+        label: 'Decided by',
+        value: `${item.decidedByName}, ${this.when(item.decidedAt)}`,
+      });
     }
-    if (proposal.contextRefs?.length) facts.push({ label: 'Context', value: proposal.contextRefs.join(', ') });
+    if (proposal.contextRefs?.length)
+      facts.push({ label: 'Context', value: proposal.contextRefs.join(', ') });
+    if (item.revisions && item.revisions.length > 1) {
+      facts.push({
+        label: 'Revision',
+        value: `${item.revision ?? item.revisions.length} of ${item.revisions.length}`,
+      });
+    }
+    if (proposal.parentId)
+      facts.push({ label: 'Belongs to', value: proposal.parentId, code: true });
+    if (item.effectTarget) {
+      facts.push({
+        label: 'Change sent to',
+        value: item.effectAt
+          ? `${item.effectTarget}, ${this.when(item.effectAt)}`
+          : item.effectTarget,
+      });
+    }
     return facts;
+  });
+
+  readonly evidence = computed<readonly GateEvidenceView[]>(() =>
+    (this.selected()?.proposal.evidence ?? []).map((item) => ({
+      kind: item.kind,
+      label: item.label,
+      href: item.uri && /^https?:\/\//i.test(item.uri) ? item.uri : null,
+      hash: item.hash,
+      summary: item.summary,
+    })),
+  );
+
+  readonly requirements = computed<readonly GateRequirementView[]>(() => {
+    const item = this.selected();
+    const missing = new Set(item?.missingEvidence ?? []);
+    return (item?.requiredEvidence ?? []).map((kind) => ({ kind, present: !missing.has(kind) }));
+  });
+
+  readonly missingEvidence = computed(() => this.selected()?.missingEvidence ?? []);
+
+  readonly revisions = computed(() => {
+    const revisions = this.selected()?.revisions ?? [];
+    return revisions.length > 1 ? [...revisions].reverse() : [];
   });
 
   readonly previewMarkdown = computed(() => {
@@ -154,11 +234,18 @@ export class GateInboxViewModel {
   });
 
   readonly signedIn = computed(() => this.auth.user() !== null);
-  readonly canDecide = computed(() => {
-    const item = this.selected();
-    if (!item || item.status !== 'awaiting_approval' || this.deciding()) return false;
-    return this.isLiveHost() ? this.signedIn() : true;
+  private readonly mayAct = computed(
+    () => !this.deciding() && (this.isLiveHost() ? this.signedIn() : true),
+  );
+  readonly canDecide = computed(
+    () => this.selected()?.status === 'awaiting_approval' && this.mayAct(),
+  );
+  readonly canApprove = computed(() => this.canDecide() && this.missingEvidence().length === 0);
+  readonly canReopen = computed(() => {
+    const status = this.selected()?.status;
+    return (status === 'declined' || status === 'rejected') && this.mayAct();
   });
+  readonly canRetry = computed(() => this.selected()?.status === 'effect_failed' && this.mayAct());
 
   constructor() {
     this.bus.on('gate.*', () => void this.refresh(), this.destroyRef);
@@ -181,7 +268,9 @@ export class GateInboxViewModel {
       }
     });
 
-    this.nav.setCommandBar([{ id: 'gate-refresh', label: 'Refresh', execute: () => void this.refresh() }]);
+    this.nav.setCommandBar([
+      { id: 'gate-refresh', label: 'Refresh', execute: () => void this.refresh() },
+    ]);
     void this.refresh();
   }
 
@@ -218,6 +307,33 @@ export class GateInboxViewModel {
     return this.decide('decline');
   }
 
+  reject(): Promise<void> {
+    return this.decide('reject');
+  }
+
+  reopen(): Promise<void> {
+    return this.decide('reopen');
+  }
+
+  async retryEffect(): Promise<void> {
+    const item = this.selected();
+    if (!item) return;
+    this.decisionError.set(null);
+    this.deciding.set(true);
+    try {
+      const updated = await this.logger.track(
+        `Retry the change for "${item.proposal.title}"`,
+        () => this.ops.retryEffect(item.gateItemId),
+        { 'gate.item_id': item.gateItemId },
+      );
+      this.replace(updated);
+    } catch (error) {
+      this.decisionError.set(messageOf(error));
+    } finally {
+      this.deciding.set(false);
+    }
+  }
+
   statusLabel(status: GateItemStatus): string {
     return STATUS_VIEW[status].label;
   }
@@ -246,16 +362,23 @@ export class GateInboxViewModel {
         const comment = this.decisionModel().comment.trim();
         const user = this.auth.user();
         const updated = await this.logger.track(
-          `${decision === 'approve' ? 'Approve' : 'Decline'} "${item.proposal.title}"`,
+          `${DECISION_VERBS[decision]} "${item.proposal.title}"`,
           () =>
             this.ops.decide(
-              { gateItemId: item.gateItemId, decision, comment: comment || null },
-              { subject: user?.subject ?? 'sample-user', name: user?.displayName ?? 'You (sample)' },
+              {
+                gateItemId: item.gateItemId,
+                decision,
+                comment: comment || null,
+                revision: item.revision ?? null,
+              },
+              {
+                subject: user?.subject ?? 'sample-user',
+                name: user?.displayName ?? 'You (sample)',
+              },
             ),
           { 'gate.item_id': item.gateItemId, 'gate.decision': decision },
         );
-        this.items.update((items) => items.map((row) => (row.gateItemId === updated.gateItemId ? updated : row)));
-        if (this.fetched()?.gateItemId === updated.gateItemId) this.fetched.set(updated);
+        this.replace(updated);
         this.decisionModel.set({ decision: 'approve', comment: '' });
       } catch (error) {
         this.decisionError.set(messageOf(error));
@@ -263,6 +386,13 @@ export class GateInboxViewModel {
         this.deciding.set(false);
       }
     });
+  }
+
+  private replace(updated: GateItem): void {
+    this.items.update((items) =>
+      items.map((row) => (row.gateItemId === updated.gateItemId ? updated : row)),
+    );
+    if (this.fetched()?.gateItemId === updated.gateItemId) this.fetched.set(updated);
   }
 
   private async fetch(gateItemId: string): Promise<void> {
@@ -274,12 +404,27 @@ export class GateInboxViewModel {
   }
 }
 
+const DECISION_VERBS: Record<GateDecision, string> = {
+  approve: 'Approve',
+  decline: 'Send back',
+  reject: 'Reject',
+  reopen: 'Reopen',
+};
+
+/** Whether an item no longer needs the person: anything but waiting for a decision or for a failed change to be retried. */
 function isDecided(status: GateItemStatus): boolean {
-  return status !== 'pending_checks' && status !== 'awaiting_approval';
+  return (
+    status !== 'pending_checks' && status !== 'awaiting_approval' && status !== 'effect_failed'
+  );
 }
 
 function messageOf(error: unknown): string {
-  if (typeof error === 'object' && error !== null && 'status' in error && (error as { status?: number }).status === 403) {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    (error as { status?: number }).status === 403
+  ) {
     return 'Only a signed-in person can record this decision. Sign in and try again.';
   }
   if (typeof error === 'object' && error !== null && 'message' in error) {
