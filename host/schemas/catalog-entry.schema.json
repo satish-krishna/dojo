@@ -2,39 +2,228 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dojo.local/schemas/catalog-entry.schema.json",
   "title": "Agent catalog entry",
-  "description": "One agent in the catalog: a packaged role (a Claude Code plugin), what it brings, and who answers for it. Deployment data, kept as entries/<id>.json (admitted) or retired/<id>.json in the folder Host:AgentCatalog:Path names. The host writes these files only when the person approves a change through the Gate. Evidence that the agent works (evals, the owner's sign-off) travels with each proposal, not in the entry.",
+  "description": "One agent in the catalog: the skills and MCP servers it is made of, each pinned to a source, who answers for it, and the plugin it ships as when there is one. Deployment data, kept as entries/<id>.json (admitted) or retired/<id>.json in the folder Host:AgentCatalog:Path names. The host writes these files only when the person approves a change through the Gate. Evidence that the agent works (evals, the owner's sign-off) travels with each proposal, not in the entry.",
   "type": "object",
-  "required": ["schemaVersion", "id", "name", "version", "summary", "owner", "plugin"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "version",
+    "summary",
+    "owner"
+  ],
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
-    "schemaVersion": { "const": 1 },
-    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, "description": "Stable id; the file name without .json." },
-    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
-    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$", "description": "Semantic version of the agent's package." },
-    "summary": { "type": "string", "minLength": 1, "maxLength": 400, "description": "What the agent does, in one or two sentences." },
-    "description": { "type": ["string", "null"], "description": "Longer Markdown description." },
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64,
+      "description": "Stable id; the file name without .json."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version of the agent's package."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 400,
+      "description": "What the agent does, in one or two sentences."
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Longer Markdown description."
+    },
     "owner": {
       "type": "object",
-      "required": ["name"],
+      "required": [
+        "name"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1, "description": "Who answers for the agent." },
-        "contact": { "type": ["string", "null"] }
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who answers for the agent."
+        },
+        "contact": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "skills": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "The skills the agent carries, each pinned to where it comes from.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A repository path or a marketplace entry."
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tag, branch or commit."
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A content hash, for example sha256:..."
+          }
+        }
+      }
+    },
+    "mcpServers": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "The MCP servers the agent uses. Each is described in the agent, because agents may use different tools from the same server.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "transport",
+          "source"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 64
+          },
+          "transport": {
+            "enum": [
+              "stdio",
+              "http"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "stdio: the package or repository to run. http: the server URL."
+          },
+          "ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tools": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The tools this agent may call; null or absent means all of them."
+          },
+          "env": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z_][A-Z0-9_]*$"
+            },
+            "description": "Names of the environment variables the server needs. Never values: the catalog holds no secrets."
+          }
+        }
       }
     },
     "plugin": {
-      "type": "object",
-      "required": ["source"],
-      "additionalProperties": false,
+      "type": [
+        "object",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The Claude Code plugin the agent ships as, when it ships as one."
+    },
+    "tags": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "anyOf": [
+    {
+      "required": [
+        "skills"
+      ],
       "properties": {
-        "source": { "type": "string", "minLength": 1, "description": "Where the plugin comes from: a marketplace entry or a repository reference." },
-        "ref": { "type": ["string", "null"], "description": "The tag, branch or commit the entry pins." },
-        "hash": { "type": ["string", "null"], "description": "A content hash of the pinned plugin, for example sha256:..." }
+        "skills": {
+          "type": "array",
+          "minItems": 1
+        }
       }
     },
-    "skills": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
-    "tools": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
-    "tags": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } }
-  }
+    {
+      "required": [
+        "mcpServers"
+      ],
+      "properties": {
+        "mcpServers": {
+          "type": "array",
+          "minItems": 1
+        }
+      }
+    }
+  ]
 }
