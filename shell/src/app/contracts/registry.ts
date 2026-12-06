@@ -48,6 +48,17 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `api/gate/submissions/${encodeURIComponent(req.gateItemId)}/retry-effect`,
     hasBody: false,
   },
+  'catalog.list': { method: 'GET', path: () => 'api/catalog/entries', hasBody: false },
+  'catalog.get': {
+    method: 'GET',
+    path: (req) => `api/catalog/entries/${encodeURIComponent(req.entryId)}`,
+    hasBody: false,
+  },
+  'catalog.history': {
+    method: 'GET',
+    path: (req) => `api/gate/submissions?parentId=${encodeURIComponent(req.parentId)}`,
+    hasBody: false,
+  },
   'knowledge.overview': { method: 'GET', path: () => 'api/modules/knowledge/overview', hasBody: false },
   'knowledge.system': {
     method: 'GET',
@@ -108,6 +119,9 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'gate.get': 'gate_get',
   'gate.decide': 'gate_decide',
   'gate.retryEffect': 'gate_retry_effect',
+  'catalog.list': 'catalog_list',
+  'catalog.get': 'catalog_get',
+  'catalog.history': 'catalog_history',
   'knowledge.overview': 'knowledge_overview',
   'knowledge.system': 'knowledge_system',
   'knowledge.diff': 'knowledge_diff',

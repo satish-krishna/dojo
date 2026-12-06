@@ -1,0 +1,57 @@
+@reference "../../../../styles.css";
+
+.catalog-page {
+  @apply grid gap-3;
+}
+
+.catalog-page__row {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.catalog-page__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.catalog-page__stack {
+  @apply grid gap-2;
+}
+
+.catalog-page__detail {
+  @apply grid grid-cols-1 items-start gap-3;
+}
+
+.catalog-page__detail--split {
+  @apply lg:grid-cols-[minmax(0,1fr)_22rem];
+}
+
+.catalog-page__side {
+  @apply grid gap-3;
+}
+
+.catalog-page__facts {
+  @apply grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2;
+}
+
+.catalog-page__fact {
+  @apply grid gap-0.5;
+}
+
+.catalog-page__name-cell {
+  @apply min-w-48;
+}
+
+.catalog-page__open {
+  @apply justify-self-start;
+}
+
+.catalog-page__servers {
+  @apply grid gap-3;
+}
+
+.catalog-page__server {
+  @apply grid gap-2;
+}
+
+.catalog-page__badge {
+  @apply justify-self-start;
+}

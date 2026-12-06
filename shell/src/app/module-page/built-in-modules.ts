@@ -41,6 +41,13 @@ export const BUILT_IN_MODULES: Readonly<Record<string, BuiltInModule>> = {
         component: m.GateInbox,
       })),
   },
+  catalog: {
+    layout: 'framed',
+    load: () =>
+      import('../modules/catalog/catalog-page/catalog-page').then((m) => ({
+        component: m.CatalogPage,
+      })),
+  },
   workflows: {
     layout: 'fullbleed',
     load: (parentInjector) =>

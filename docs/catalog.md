@@ -57,6 +57,22 @@ stateDiagram-v2
 
 The sample Gate policy (`host/samples/gate-policy.sample.json`) asks for `evals` and `owner-signoff` evidence before an agent is admitted or updated; Approve stays off in the inbox until both are attached.
 
+## Screens
+
+The catalog module (`/catalog`) lists every agent with its version, what it is made of, its owner and where its admission stands, filtered by All, Admitted, Waiting or Retired.
+
+![Agent catalog list with sample agents in each status](assets/catalog-list-dark.png)
+
+An agent's page (`/catalog/<id>`) shows its skills, each pinned, and its MCP servers with the tools this agent may call on each and the environment variables a server needs (names only). A change the agent waits on shows beside them with a link to its Gate item, and the history below lists every Gate item filed under the agent (`GET /api/gate/submissions?parentId=dojo-catalog-<id>`), newest first, each linking to the Gate inbox.
+
+![An agent waiting on an update, with its skills, MCP servers and history](assets/catalog-agent-change-pending-dark.png)
+
+An agent that is not admitted yet is described from the entry it was proposed with. Labels come from the brand, so the support sample calls the module Assistants and the Gate Reviews.
+
+![A proposed agent in the support sample brand](assets/catalog-agent-proposed-support-light.png)
+
+The screens only read. Without a host they fall back to clearly marked sample agents so previews and the browser gates still render.
+
 ## Who can change what
 
 - Agents may read the catalog and propose changes. Only the person at the desktop decides (see [docs/gate.md](gate.md)).
@@ -84,6 +100,6 @@ Events: `catalog.entry.changed` on the event bus after a change is written, besi
 
 ## Next
 
-- The catalog's read screens in the shell: list, entry and history, with links to each Gate item.
+- Proposing from the shell: admit, update and retire, with evidence.
 - Pulling the catalog repository from its upstream.
 - The runner starting only what the catalog lists, at the version listed.

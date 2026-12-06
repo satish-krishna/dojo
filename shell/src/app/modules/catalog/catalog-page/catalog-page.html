@@ -1,0 +1,369 @@
+<section class="catalog-page" [attr.aria-label]="vm.moduleLabel()">
+  @if (!vm.loading() && !vm.isLiveHost()) {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="catalog-page__row">
+          <div class="catalog-page__inline">
+            <ng-icon hlmIcon tone="muted" name="lucideInfo" />
+            <span hlmSmall>Sample fixture mode</span>
+            <span hlmMuted
+              >These agents are fictional. Connect the host to see the real catalog.</span
+            >
+          </div>
+          <span hlmBadge variant="outline">Fictional fixtures</span>
+        </div>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.loadError(); as error) {
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>Could not load {{ vm.moduleLabel() }}</h2>
+        <p hlmCardDescription>{{ error }}</p>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.unavailableReason(); as reason) {
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>{{ vm.moduleLabel() }} is not set up</h2>
+        <p hlmCardDescription>{{ reason }}</p>
+      </hlm-card-header>
+    </hlm-card>
+  }
+
+  @if (vm.selectedId()) {
+    <div class="catalog-page__inline">
+      <button hlmBtn size="sm" variant="ghost" (click)="vm.close()">
+        <ng-icon hlmIcon name="lucideArrowLeft" />
+        Back to {{ vm.moduleLabel() }}
+      </button>
+    </div>
+
+    @if (vm.selected(); as view) {
+      @if (vm.entry(); as entry) {
+        <hlm-card>
+          <hlm-card-header>
+            <div class="catalog-page__row">
+              <h2 hlmCardTitle>{{ entry.name }}</h2>
+              <span hlmBadge [variant]="vm.statusVariant(view.status)">{{
+                vm.statusLabel(view.status)
+              }}</span>
+            </div>
+            <p hlmCardDescription>{{ entry.summary }}</p>
+          </hlm-card-header>
+          <div hlmCardContent>
+            <div class="catalog-page__stack">
+              @if (vm.showsProposal()) {
+                <p hlmMuted>Not admitted yet. This is the entry as proposed.</p>
+              }
+              @if (entry.description) {
+                <p hlmSmall>{{ entry.description }}</p>
+              }
+              <dl class="catalog-page__facts">
+                @for (fact of vm.facts(); track fact.label) {
+                  <div class="catalog-page__fact">
+                    <dt hlmMuted>{{ fact.label }}</dt>
+                    @if (fact.code) {
+                      <dd>
+                        <code hlmCode>{{ fact.value }}</code>
+                      </dd>
+                    } @else {
+                      <dd hlmSmall>{{ fact.value }}</dd>
+                    }
+                  </div>
+                }
+              </dl>
+            </div>
+          </div>
+        </hlm-card>
+      }
+
+      <div class="catalog-page__detail" [class.catalog-page__detail--split]="vm.pending() !== null">
+        <div class="catalog-page__side">
+          <hlm-card>
+            <hlm-card-header>
+              <h3 hlmCardTitle>Skills</h3>
+              <p hlmCardDescription>The skills this agent carries, each pinned to a version.</p>
+            </hlm-card-header>
+            <div hlmCardContent>
+              @if (vm.skills().length === 0) {
+                <p hlmMuted>No skills. This agent works through its MCP servers only.</p>
+              } @else {
+                <div hlmTableContainer>
+                  <table hlmTable [attr.aria-label]="'Skills of ' + vm.entry()?.name">
+                    <thead hlmTHead>
+                      <tr hlmTr>
+                        <th hlmTh>Skill</th>
+                        <th hlmTh>Source</th>
+                        <th hlmTh>Hash</th>
+                      </tr>
+                    </thead>
+                    <tbody hlmTBody>
+                      @for (skill of vm.skills(); track skill.name) {
+                        <tr hlmTr>
+                          <td hlmTd>{{ skill.name }}</td>
+                          <td hlmTd>
+                            <code hlmCode>{{ vm.pinned(skill.source, skill.ref) }}</code>
+                          </td>
+                          <td hlmTd>
+                            @if (skill.hash) {
+                              <code hlmCode>{{ skill.hash }}</code>
+                            } @else {
+                              <span hlmMuted>Not pinned</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          </hlm-card>
+
+          <hlm-card>
+            <hlm-card-header>
+              <h3 hlmCardTitle>MCP servers</h3>
+              <p hlmCardDescription>
+                The servers this agent uses and the tools it may call on each. The catalog names the
+                environment variables a server needs, never their values.
+              </p>
+            </hlm-card-header>
+            <div hlmCardContent>
+              @if (vm.mcpServers().length === 0) {
+                <p hlmMuted>No MCP servers. This agent works through its skills only.</p>
+              } @else {
+                <ul class="catalog-page__servers">
+                  @for (server of vm.mcpServers(); track server.name; let last = $last) {
+                    <li class="catalog-page__server">
+                      <div class="catalog-page__inline">
+                        <span hlmSmall>{{ server.name }}</span>
+                        <span hlmBadge variant="outline">{{ server.transport }}</span>
+                      </div>
+                      <code hlmCode>{{ vm.pinned(server.source, server.ref) }}</code>
+                      <div class="catalog-page__inline">
+                        <span hlmMuted>Tools</span>
+                        @if (server.tools) {
+                          @for (tool of server.tools; track tool) {
+                            <span hlmBadge variant="secondary">{{ tool }}</span>
+                          }
+                        } @else {
+                          <span hlmBadge variant="warning">Every tool</span>
+                        }
+                      </div>
+                      @if (server.env?.length) {
+                        <div class="catalog-page__inline">
+                          <span hlmMuted>Needs</span>
+                          @for (name of server.env; track name) {
+                            <code hlmCode>{{ name }}</code>
+                          }
+                        </div>
+                      }
+                    </li>
+                    @if (!last) {
+                      <hlm-separator />
+                    }
+                  }
+                </ul>
+              }
+            </div>
+          </hlm-card>
+        </div>
+
+        @if (vm.pending(); as pending) {
+          <div class="catalog-page__side">
+            <hlm-card>
+              <hlm-card-header>
+                <h3 hlmCardTitle>Waiting for a decision</h3>
+                <p hlmCardDescription>
+                  {{ pending.headline }} Nothing changes until it is approved in
+                  {{ vm.gateLabel() }}.
+                </p>
+              </hlm-card-header>
+              <div hlmCardContent>
+                <dl class="catalog-page__stack">
+                  <div class="catalog-page__fact">
+                    <dt hlmMuted>Proposed by</dt>
+                    <dd hlmSmall>{{ pending.proposedBy }}, {{ pending.proposedAt }}</dd>
+                  </div>
+                  @if (pending.note) {
+                    <div class="catalog-page__fact">
+                      <dt hlmMuted>Note</dt>
+                      <dd hlmSmall>{{ pending.note }}</dd>
+                    </div>
+                  }
+                </dl>
+              </div>
+              @if (pending.gateItemId; as gateItemId) {
+                <hlm-card-footer>
+                  <button hlmBtn size="sm" (click)="vm.openGateItem(gateItemId)">
+                    Open in {{ vm.gateLabel() }}
+                  </button>
+                </hlm-card-footer>
+              }
+            </hlm-card>
+          </div>
+        }
+      </div>
+
+      <hlm-card>
+        <hlm-card-header>
+          <h3 hlmCardTitle>History</h3>
+          <p hlmCardDescription>
+            Every change proposed for this agent, newest first, and how it was decided.
+          </p>
+        </hlm-card-header>
+        <div hlmCardContent>
+          @if (vm.historyError(); as error) {
+            <p hlmSmall role="alert">{{ error }}</p>
+          } @else if (vm.historyLoading() && vm.history().length === 0) {
+            <p hlmMuted>Loading…</p>
+          } @else if (vm.history().length === 0) {
+            <p hlmMuted>No proposals yet.</p>
+          } @else {
+            <div hlmTableContainer>
+              <table hlmTable [attr.aria-label]="'History of ' + vm.entry()?.name">
+                <thead hlmTHead>
+                  <tr hlmTr>
+                    <th hlmTh>Proposal</th>
+                    <th hlmTh>Sent</th>
+                    <th hlmTh>Decision</th>
+                  </tr>
+                </thead>
+                <tbody hlmTBody>
+                  @for (row of vm.history(); track row.gateItemId) {
+                    <tr hlmTr>
+                      <td hlmTd class="catalog-page__name-cell">
+                        <div class="catalog-page__stack">
+                          <button
+                            hlmBtn
+                            variant="link"
+                            size="sm"
+                            class="catalog-page__open"
+                            (click)="vm.openGateItem(row.gateItemId)"
+                          >
+                            {{ row.title }}
+                          </button>
+                          @if (row.comment) {
+                            <span hlmMuted>{{ row.comment }}</span>
+                          }
+                        </div>
+                      </td>
+                      <td hlmTd>
+                        <div class="catalog-page__stack">
+                          <span>{{ row.sentAt }}</span>
+                          <span hlmMuted>{{ row.sentBy }}</span>
+                        </div>
+                      </td>
+                      <td hlmTd>
+                        <div class="catalog-page__stack">
+                          <span
+                            hlmBadge
+                            class="catalog-page__badge"
+                            [variant]="vm.gateStatusVariant(row.status)"
+                            >{{ vm.gateStatusLabel(row.status) }}</span
+                          >
+                          @if (row.decided) {
+                            <span hlmMuted>{{ row.decided }}</span>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </hlm-card>
+    } @else if (vm.missingSelection()) {
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>Nothing here</h2>
+          <p hlmCardDescription>{{ vm.moduleLabel() }} has no agent {{ vm.selectedId() }}.</p>
+        </hlm-card-header>
+      </hlm-card>
+    }
+  } @else {
+    <hlm-card>
+      <hlm-card-header>
+        <div class="catalog-page__row">
+          <h2 hlmCardTitle>Agents</h2>
+          <div
+            class="catalog-page__inline"
+            role="group"
+            [attr.aria-label]="'Filter ' + vm.moduleLabel()"
+          >
+            @for (option of vm.filters(); track option.id) {
+              <button
+                hlmBtn
+                size="sm"
+                [variant]="vm.filter() === option.id ? 'default' : 'outline'"
+                [attr.aria-pressed]="vm.filter() === option.id"
+                (click)="vm.setFilter(option.id)"
+              >
+                {{ option.label }}
+              </button>
+            }
+          </div>
+        </div>
+        <p hlmCardDescription>
+          Every agent is a set of skills and MCP servers, each pinned. An agent joins, changes or
+          leaves the catalog only when {{ vm.gateLabel() }} approves it.
+        </p>
+      </hlm-card-header>
+      <div hlmCardContent>
+        @if (vm.loading()) {
+          <p hlmMuted>Loading…</p>
+        } @else if (vm.rows().length === 0) {
+          <p hlmMuted>No agents to show.</p>
+        } @else {
+          <div hlmTableContainer>
+            <table hlmTable>
+              <thead hlmTHead>
+                <tr hlmTr>
+                  <th hlmTh>Agent</th>
+                  <th hlmTh>Version</th>
+                  <th hlmTh>Made of</th>
+                  <th hlmTh>Owner</th>
+                  <th hlmTh>Status</th>
+                </tr>
+              </thead>
+              <tbody hlmTBody>
+                @for (row of vm.rows(); track row.id) {
+                  <tr hlmTr>
+                    <td hlmTd class="catalog-page__name-cell">
+                      <div class="catalog-page__stack">
+                        <button
+                          hlmBtn
+                          variant="link"
+                          size="sm"
+                          class="catalog-page__open"
+                          (click)="vm.open(row.id)"
+                        >
+                          {{ row.name }}
+                        </button>
+                        <code hlmCode>{{ row.id }}</code>
+                      </div>
+                    </td>
+                    <td hlmTd>{{ row.version }}</td>
+                    <td hlmTd>{{ row.madeOf }}</td>
+                    <td hlmTd>{{ row.owner }}</td>
+                    <td hlmTd>
+                      <span hlmBadge [variant]="vm.statusVariant(row.status)">{{
+                        vm.statusLabel(row.status)
+                      }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </hlm-card>
+  }
+</section>
