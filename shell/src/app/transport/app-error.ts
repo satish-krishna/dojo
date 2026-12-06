@@ -26,9 +26,11 @@ function messageFrom(cause: { error?: unknown; message?: string }): string {
   const body = cause.error;
   if (typeof body === 'string' && body.length > 0) return body;
   if (typeof body === 'object' && body !== null) {
-    const o = body as { detail?: string; message?: string };
+    const o = body as { detail?: string; message?: string; title?: string };
     if (o.detail) return o.detail;
     if (o.message) return o.message;
+    // A problem response with only a title (Results.Problem(title: ...)) names the reason there.
+    if (o.title) return o.title;
   }
   return cause.message ?? 'Request failed.';
 }

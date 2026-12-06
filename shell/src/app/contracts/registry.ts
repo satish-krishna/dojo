@@ -59,6 +59,11 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `api/gate/submissions?parentId=${encodeURIComponent(req.parentId)}`,
     hasBody: false,
   },
+  'catalog.propose': {
+    method: 'POST',
+    path: (req) => `api/catalog/entries/${encodeURIComponent(req.entryId)}/proposals`,
+    hasBody: true,
+  },
   'knowledge.overview': { method: 'GET', path: () => 'api/modules/knowledge/overview', hasBody: false },
   'knowledge.system': {
     method: 'GET',
@@ -122,6 +127,7 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'catalog.list': 'catalog_list',
   'catalog.get': 'catalog_get',
   'catalog.history': 'catalog_history',
+  'catalog.propose': 'catalog_propose',
   'knowledge.overview': 'knowledge_overview',
   'knowledge.system': 'knowledge_system',
   'knowledge.diff': 'knowledge_diff',

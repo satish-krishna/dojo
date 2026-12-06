@@ -1,8 +1,14 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { form, submit, validateStandardSchema } from '@angular/forms/signals';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
-import { DOJO_BRAND, DOJO_EVENT_BUS, DOJO_NAV } from '@satish-krishna/dojo-shell-contract';
+import {
+  DOJO_BRAND,
+  DOJO_EVENT_BUS,
+  DOJO_NAV,
+  createDojoLogger,
+} from '@satish-krishna/dojo-shell-contract';
 import type { GateItem, GateItemStatus } from '../../gate/gate.models';
 import { CatalogOperations } from '../catalog.operations';
 import {
@@ -12,6 +18,20 @@ import {
   type CatalogStatus,
   displayedEntry,
 } from '../catalog.models';
+import {
+  type CatalogProposalFormModel,
+  catalogProposalSchema,
+  entryTemplate,
+  parseEntry,
+  parseEvidence,
+  toEntryJson,
+} from '../catalog-proposal';
+
+/** One change the person can propose for the open agent, with the button's label. */
+export interface CatalogProposalOption {
+  readonly action: CatalogAction;
+  readonly label: string;
+}
 
 export type CatalogFilter = 'all' | 'admitted' | 'waiting' | 'retired';
 
@@ -92,6 +112,7 @@ export class CatalogPageViewModel {
   private readonly nav = inject(DOJO_NAV);
   private readonly bus = inject(DOJO_EVENT_BUS);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly logger = createDojoLogger(this.bus, 'catalog');
   private readonly routeItemId = toSignal(
     inject(ActivatedRoute).paramMap.pipe(map((params) => params.get('itemId'))),
     { initialValue: null },
@@ -107,6 +128,16 @@ export class CatalogPageViewModel {
   private readonly historyItems = signal<readonly GateItem[]>([]);
   readonly historyLoading = signal(false);
   readonly historyError = signal<string | null>(null);
+
+  /** The change being composed, or null. On the list it is always a new agent's admission. */
+  readonly composing = signal<CatalogAction | null>(null);
+  readonly proposing = signal(false);
+  readonly proposalError = signal<string | null>(null);
+  private readonly sent = signal<string | null>(null);
+  private readonly proposalModel = signal<CatalogProposalFormModel>(emptyProposal('admit'));
+  readonly proposalForm = form(this.proposalModel, (path) =>
+    validateStandardSchema(path, catalogProposalSchema),
+  );
 
   private readonly moduleMeta = this.brand.moduleMeta('catalog');
   readonly moduleLabel = computed(() => this.moduleMeta()?.label ?? 'catalog');
@@ -223,9 +254,53 @@ export class CatalogPageViewModel {
     })),
   );
 
+  /** The changes the open agent allows now. One sent back by the Gate can be revised with the same action. */
+  readonly proposalOptions = computed<readonly CatalogProposalOption[]>(() => {
+    const view = this.selected();
+    if (!view) return [];
+    if (view.pending) {
+      return view.gateStatus === 'declined'
+        ? [{ action: view.pending.action, label: 'Revise the proposal' }]
+        : [];
+    }
+    switch (view.status) {
+      case 'admitted':
+        return [
+          { action: 'update', label: 'Propose an update' },
+          { action: 'retire', label: 'Propose retirement' },
+        ];
+      case 'retired':
+        return [{ action: 'admit', label: 'Propose re-admission' }];
+      case 'unlisted':
+        return [{ action: 'admit', label: 'Propose admission' }];
+      default:
+        return [];
+    }
+  });
+
+  /** The Gate item the last proposal filed, while the page shows the agent it belongs to. */
+  readonly sentGateItemId = computed(() => {
+    const sent = this.sent();
+    return sent !== null && this.selected()?.gateItemId === sent ? sent : null;
+  });
+
+  readonly composerTitle = computed(() => {
+    const action = this.composing();
+    const name = this.entry()?.name;
+    if (action === 'admit') return name ? `Admit ${name}` : 'Propose a new agent';
+    if (action === 'update') return `Update ${name ?? ''}`;
+    if (action === 'retire') return `Retire ${name ?? ''}`;
+    return '';
+  });
+
   constructor() {
     this.bus.on('catalog.*', () => void this.refresh(), this.destroyRef);
     this.bus.on('gate.*', () => void this.refresh(), this.destroyRef);
+
+    effect(() => {
+      this.routeItemId();
+      untracked(() => this.cancelProposal());
+    });
 
     effect(() => {
       const entry = this.entry();
@@ -284,6 +359,58 @@ export class CatalogPageViewModel {
     void this.nav.navigate({ target: 'gate-item', id: gateItemId });
   }
 
+  /** Opens the composer for a brand-new agent, starting from a placeholder entry. */
+  proposeNewAgent(): void {
+    this.startProposal('admit', entryTemplate());
+  }
+
+  /** Opens the composer for the open agent, starting from the entry it would change. */
+  propose(action: CatalogAction): void {
+    const view = this.selected();
+    const base = view?.pending?.entry ?? view?.entry ?? null;
+    this.startProposal(action, action === 'retire' || !base ? '' : toEntryJson(base));
+  }
+
+  cancelProposal(): void {
+    this.composing.set(null);
+    this.proposalError.set(null);
+  }
+
+  async sendProposal(): Promise<void> {
+    this.proposalError.set(null);
+    await submit(this.proposalForm, async () => {
+      const model = this.proposalModel();
+      const entry = model.action === 'retire' ? null : parseEntry(model.entryJson);
+      const entryId = this.routeItemId() ?? entry?.id;
+      if (!entryId) return;
+      this.proposing.set(true);
+      try {
+        const note = model.note.trim();
+        const outcome = await this.logger.track(
+          `Propose to ${model.action} agent "${entryId}"`,
+          () =>
+            this.ops.propose({
+              entryId,
+              action: model.action,
+              entry,
+              note: note || null,
+              evidence: parseEvidence(model.evidence),
+            }),
+          { 'catalog.entry_id': entryId, 'catalog.action': model.action },
+        );
+        this.upsert(outcome.entry);
+        this.sent.set(outcome.gateItem.gateItemId);
+        this.composing.set(null);
+        if (this.routeItemId() === null) this.open(entryId);
+        else await this.loadHistory(entryId);
+      } catch (error) {
+        this.proposalError.set(messageOf(error));
+      } finally {
+        this.proposing.set(false);
+      }
+    });
+  }
+
   statusLabel(status: CatalogStatus): string {
     return STATUS_VIEW[status].label;
   }
@@ -307,6 +434,22 @@ export class CatalogPageViewModel {
   when(iso: string): string {
     const date = new Date(iso);
     return Number.isNaN(date.getTime()) ? iso : TIME_FORMAT.format(date);
+  }
+
+  private startProposal(action: CatalogAction, entryJson: string): void {
+    this.proposalModel.set({ ...emptyProposal(action), entryJson });
+    this.proposalError.set(null);
+    this.sent.set(null);
+    this.composing.set(action);
+  }
+
+  private upsert(view: CatalogEntryView): void {
+    this.entries.update((entries) =>
+      entries.some((row) => row.id === view.id)
+        ? entries.map((row) => (row.id === view.id ? view : row))
+        : [...entries, view],
+    );
+    if (this.fetched()?.id === view.id) this.fetched.set(view);
   }
 
   private async fetch(agentId: string): Promise<void> {
@@ -334,6 +477,10 @@ export class CatalogPageViewModel {
       this.historyLoading.set(false);
     }
   }
+}
+
+function emptyProposal(action: CatalogAction): CatalogProposalFormModel {
+  return { action, entryJson: '', note: '', evidence: '' };
 }
 
 function matches(status: CatalogStatus, filter: CatalogFilter): boolean {

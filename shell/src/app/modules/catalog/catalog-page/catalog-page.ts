@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
+import { FormField } from '@angular/forms/signals';
 import { NgIcon, provideIcons } from '@ng-icons/core';
-import { lucideArrowLeft, lucideInfo } from '@ng-icons/lucide';
+import { lucideArrowLeft, lucideCheck, lucideInfo, lucidePlus, lucideSend } from '@ng-icons/lucide';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
 import {
@@ -11,6 +12,12 @@ import {
   HlmCardHeader,
   HlmCardTitle,
 } from '@spartan-ng/helm/card';
+import {
+  HlmField,
+  HlmFieldDescription,
+  HlmFieldError,
+  HlmFieldLabel,
+} from '@spartan-ng/helm/field';
 import { HlmIcon } from '@spartan-ng/helm/icon';
 import { HlmSeparator } from '@spartan-ng/helm/separator';
 import {
@@ -22,17 +29,20 @@ import {
   HlmTHead,
   HlmTr,
 } from '@spartan-ng/helm/table';
+import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
 import { CatalogPageViewModel } from './catalog-page.view-model';
 
 /**
  * The agent catalog: every agent the host knows with where its admission stands, and one agent's page, which shows what
  * it is made of (skills, and MCP servers with the tools this agent may call), the change it waits on, and its history
- * of Gate items. It only reads: admitting, updating and retiring an agent all go through the Gate.
+ * of Gate items. Proposing an admission, an update or a retirement files a Gate item; the catalog changes only when the person
+ * approves it there.
  */
 @Component({
   selector: 'app-catalog-page',
   imports: [
+    FormField,
     NgIcon,
     HlmBadge,
     HlmButton,
@@ -42,6 +52,10 @@ import { CatalogPageViewModel } from './catalog-page.view-model';
     HlmCardFooter,
     HlmCardHeader,
     HlmCardTitle,
+    HlmField,
+    HlmFieldDescription,
+    HlmFieldError,
+    HlmFieldLabel,
     HlmIcon,
     HlmSeparator,
     HlmTable,
@@ -51,11 +65,15 @@ import { CatalogPageViewModel } from './catalog-page.view-model';
     HlmTh,
     HlmTHead,
     HlmTr,
+    HlmTextarea,
     HlmCode,
     HlmMuted,
     HlmSmall,
   ],
-  providers: [CatalogPageViewModel, provideIcons({ lucideArrowLeft, lucideInfo })],
+  providers: [
+    CatalogPageViewModel,
+    provideIcons({ lucideArrowLeft, lucideCheck, lucideInfo, lucidePlus, lucideSend }),
+  ],
   templateUrl: './catalog-page.html',
   styleUrl: './catalog-page.css',
 })

@@ -41,6 +41,115 @@
         Back to {{ vm.moduleLabel() }}
       </button>
     </div>
+  }
+
+  @if (vm.composing(); as action) {
+    <hlm-card>
+      <hlm-card-header>
+        <h2 hlmCardTitle>{{ vm.composerTitle() }}</h2>
+        <p hlmCardDescription>
+          This files a proposal in {{ vm.gateLabel() }}. The catalog changes only when it is
+          approved there.
+        </p>
+      </hlm-card-header>
+      <div hlmCardContent>
+        <form class="catalog-page__stack">
+          @if (action !== 'retire') {
+            <hlm-field>
+              <label hlmFieldLabel for="catalog-proposal-entry">Entry (JSON)</label>
+              <textarea
+                hlmTextarea
+                id="catalog-proposal-entry"
+                rows="16"
+                spellcheck="false"
+                [formField]="vm.proposalForm.entryJson"
+              ></textarea>
+              <p hlmFieldDescription>
+                The whole entry: its skills and MCP servers, each pinned, with each server's tool
+                allowlist and the names of the environment variables it needs.
+              </p>
+              @for (err of vm.proposalForm.entryJson().errors(); track err.kind) {
+                <hlm-field-error>{{ err.message }}</hlm-field-error>
+              }
+            </hlm-field>
+          }
+          <hlm-field>
+            <label hlmFieldLabel for="catalog-proposal-note">Note</label>
+            <textarea
+              hlmTextarea
+              id="catalog-proposal-note"
+              rows="3"
+              [formField]="vm.proposalForm.note"
+            ></textarea>
+            <p hlmFieldDescription>
+              @if (action === 'retire') {
+                Required: say why the agent is being retired.
+              } @else {
+                Optional: what changed and why, for the person deciding.
+              }
+            </p>
+            @for (err of vm.proposalForm.note().errors(); track err.kind) {
+              <hlm-field-error>{{ err.message }}</hlm-field-error>
+            }
+          </hlm-field>
+          <hlm-field>
+            <label hlmFieldLabel for="catalog-proposal-evidence">Evidence</label>
+            <textarea
+              hlmTextarea
+              id="catalog-proposal-evidence"
+              rows="3"
+              spellcheck="false"
+              [formField]="vm.proposalForm.evidence"
+            ></textarea>
+            <p hlmFieldDescription>
+              One per line: kind | label | link. The link is optional. The Gate policy may hold
+              approval until the kinds it asks for are here.
+            </p>
+            @for (err of vm.proposalForm.evidence().errors(); track err.kind) {
+              <hlm-field-error>{{ err.message }}</hlm-field-error>
+            }
+          </hlm-field>
+          @if (vm.proposalError(); as error) {
+            <p hlmSmall role="alert">{{ error }}</p>
+          }
+        </form>
+      </div>
+      <hlm-card-footer>
+        <div class="catalog-page__inline">
+          <button hlmBtn size="sm" [disabled]="vm.proposing()" (click)="vm.sendProposal()">
+            <ng-icon hlmIcon name="lucideSend" />
+            Send to {{ vm.gateLabel() }}
+          </button>
+          <button
+            hlmBtn
+            size="sm"
+            variant="outline"
+            [disabled]="vm.proposing()"
+            (click)="vm.cancelProposal()"
+          >
+            Cancel
+          </button>
+        </div>
+      </hlm-card-footer>
+    </hlm-card>
+  }
+
+  @if (vm.selectedId()) {
+    @if (vm.sentGateItemId(); as gateItemId) {
+      <hlm-card>
+        <hlm-card-header>
+          <div class="catalog-page__row">
+            <div class="catalog-page__inline">
+              <ng-icon hlmIcon tone="success" name="lucideCheck" />
+              <span hlmSmall>Sent to {{ vm.gateLabel() }}. It waits there for a decision.</span>
+            </div>
+            <button hlmBtn size="sm" variant="outline" (click)="vm.openGateItem(gateItemId)">
+              Open in {{ vm.gateLabel() }}
+            </button>
+          </div>
+        </hlm-card-header>
+      </hlm-card>
+    }
 
     @if (vm.selected(); as view) {
       @if (vm.entry(); as entry) {
@@ -78,6 +187,22 @@
               </dl>
             </div>
           </div>
+          @if (vm.proposalOptions().length > 0 && !vm.composing()) {
+            <hlm-card-footer>
+              <div class="catalog-page__inline">
+                @for (option of vm.proposalOptions(); track option.action) {
+                  <button
+                    hlmBtn
+                    size="sm"
+                    [variant]="option.action === 'retire' ? 'outline' : 'default'"
+                    (click)="vm.propose(option.action)"
+                  >
+                    {{ option.label }}
+                  </button>
+                }
+              </div>
+            </hlm-card-footer>
+          }
         </hlm-card>
       }
 
@@ -291,7 +416,15 @@
     <hlm-card>
       <hlm-card-header>
         <div class="catalog-page__row">
-          <h2 hlmCardTitle>Agents</h2>
+          <div class="catalog-page__inline">
+            <h2 hlmCardTitle>Agents</h2>
+            @if (!vm.composing()) {
+              <button hlmBtn size="sm" variant="secondary" (click)="vm.proposeNewAgent()">
+                <ng-icon hlmIcon name="lucidePlus" />
+                Propose a new agent
+              </button>
+            }
+          </div>
           <div
             class="catalog-page__inline"
             role="group"

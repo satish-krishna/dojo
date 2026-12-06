@@ -1,4 +1,4 @@
-import type { GateItemStatus } from '../gate/gate.models';
+import type { GateItem, GateItemStatus } from '../gate/gate.models';
 
 /** Who answers for an agent. */
 export interface CatalogOwner {
@@ -81,6 +81,12 @@ export interface CatalogListResponse {
   readonly available: boolean;
   readonly reason: string | null;
   readonly entries: readonly CatalogEntryView[];
+}
+
+/** What a proposal returns: the agent's new view and the Gate item now waiting for the person. */
+export interface CatalogProposalOutcome {
+  readonly entry: CatalogEntryView;
+  readonly gateItem: GateItem;
 }
 
 /** The engine entity id of an agent's admission statechart, which its Gate items name as their parent. */

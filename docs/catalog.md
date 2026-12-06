@@ -71,7 +71,15 @@ An agent that is not admitted yet is described from the entry it was proposed wi
 
 ![A proposed agent in the support sample brand](assets/catalog-agent-proposed-support-light.png)
 
-The screens only read. Without a host they fall back to clearly marked sample agents so previews and the browser gates still render.
+### Proposing a change
+
+The person proposes from the same screens, and agents through the same API. **Propose a new agent** on the list, and **Propose an update**, **Propose retirement** or **Propose re-admission** on an agent's page, open a form with the entry as JSON (prefilled from the current entry, or a placeholder for a new agent), a note, and the evidence, one piece per line as `kind | label | link`. Sending it calls `POST /api/catalog/entries/{id}/proposals`; the host files the Gate item and the page links to it. Retiring needs a note. While a change waits nothing more can be proposed, except a revision of one the Gate sent back, which goes to the same Gate item. The form checks only that the entry is a JSON object with an id and at least one skill or MCP server; the host checks the rest and its refusal is shown as it comes back.
+
+![Proposing an update: the entry as JSON, a note and the evidence](assets/catalog-propose-update-dark.png)
+
+![A proposal sent: the agent waits on it, with a link to the Gate item](assets/catalog-proposal-sent-dark.png)
+
+Without a host the screens fall back to clearly marked sample agents so previews and the browser gates still render, and a proposal there stays in memory.
 
 ## Who can change what
 
@@ -100,6 +108,5 @@ Events: `catalog.entry.changed` on the event bus after a change is written, besi
 
 ## Next
 
-- Proposing from the shell: admit, update and retire, with evidence.
 - Pulling the catalog repository from its upstream.
 - The runner starting only what the catalog lists, at the version listed.
