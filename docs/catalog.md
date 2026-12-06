@@ -2,7 +2,7 @@
 
 Status: the entry format and admission are implemented in the `.NET 10` Dojo host (`host/Dojo.Host/Catalog/`), on the embedded workflow engine and the Gate. The catalog's read screens in the shell come next; until then the catalog is reached through its API and every proposal shows up in the Gate inbox like any other.
 
-The catalog is the register of every agent Dojo may run. An agent is a packaged role, a Claude Code plugin with its skills and tools, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
+The catalog is the register of every agent Dojo may run. An agent is a list of skills and MCP servers, each pinned to where it comes from, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
 
 ## Where the catalog lives
 
@@ -21,8 +21,12 @@ The host reads the folder at every request and writes it only from the Gate's ef
 | `name`, `summary` | yes | What the agent is called and what it does. `description` takes longer Markdown. |
 | `version` | yes | Semantic version of the agent's package. |
 | `owner.name` | yes | Who answers for the agent; `owner.contact` is optional. |
-| `plugin.source` | yes | Where the plugin comes from (a marketplace entry or a repository reference), pinned by `plugin.ref` and `plugin.hash`. |
-| `skills`, `tools`, `tags` | no | Names, for reading and searching. |
+| `skills` | one of these two | Each skill as `{ name, source, ref, hash }`: its name, where it comes from (a repository path or a marketplace entry), and the tag or commit and content hash it is pinned to. |
+| `mcpServers` | one of these two | Each MCP server as `{ name, transport, source, ref, hash, tools, env }`. `transport` is `stdio` (`source` is the package or repository to run) or `http` (`source` is the URL). `tools` is the allowlist of the server's tools this agent may call; leave it out for all of them. `env` names the environment variables the server needs, never their values. |
+| `plugin` | no | The Claude Code plugin the agent ships as, when it ships as one, pinned the same way. |
+| `tags` | no | Words for reading and searching. |
+
+MCP servers are described inside each agent rather than in a shared list, because two agents may use different tools from the same server. Names are unique within each list, and the catalog never holds a secret.
 
 The entry describes the agent. The proof that it works travels with each proposal as Gate evidence, so it is checked against the policy when the person decides and kept in the Gate's record, not copied into the catalog.
 
@@ -44,7 +48,7 @@ stateDiagram-v2
     retired --> proposed : propose admit
 ```
 
-- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`.
+- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`. An admit preview lists each skill and MCP server with its source, pin, allowed tools and needed variables, and the Gate item's context names every source.
 - **Decide**: in the Gate inbox, as for every proposal. Only the person decides. Approving runs the Gate's `applying` state, whose effect writes the folder. The entity then moves on because its guard sees one more applied child than when it started waiting. Rejecting or withdrawing sends it back where it was, by the same count of closed children.
 - **Send back and revise**: when the person sends a proposal back, proposing the same action again files a new revision of the same Gate item rather than a new one. The entity's draft is replaced, and a decision on the old revision is refused as stale.
 - **One change at a time**: while an entry waits, another proposal for it is refused (409), unless its Gate item was sent back.
@@ -52,6 +56,42 @@ stateDiagram-v2
 - **A closed proposal cannot come back**: the effect checks that the entry still waits on exactly the approved draft. If the person reopens and approves a Gate item that was rejected, or one whose entry has since moved on, the effect fails with a message saying so, the Gate item shows Change failed, and the catalog is unchanged.
 
 The sample Gate policy (`host/samples/gate-policy.sample.json`) asks for `evals` and `owner-signoff` evidence before an agent is admitted or updated; Approve stays off in the inbox until both are attached.
+
+## Screens
+
+The catalog module (`/catalog`) lists every agent with its version, what it is made of, its owner and where its admission stands, filtered by All, Admitted, Waiting or Retired.
+
+![Agent catalog list with sample agents in each status](assets/catalog-list-dark.png)
+
+An agent's page (`/catalog/<id>`) shows its skills, each pinned, and its MCP servers with the tools this agent may call on each and the environment variables a server needs (names only). A change the agent waits on shows beside them with a link to its Gate item, and the history below lists every Gate item filed under the agent (`GET /api/gate/submissions?parentId=dojo-catalog-<id>`), newest first, each linking to the Gate inbox.
+
+![An agent waiting on an update, with its skills, MCP servers and history](assets/catalog-agent-change-pending-dark.png)
+
+An agent that is not admitted yet is described from the entry it was proposed with. Labels come from the brand, so the support sample calls the module Assistants and the Gate Reviews.
+
+![A proposed agent in the support sample brand](assets/catalog-agent-proposed-support-light.png)
+
+### Proposing a change
+
+The person proposes from the same screens, and agents through the same API. **Propose a new agent** on the list, and **Propose an update**, **Propose retirement** or **Propose re-admission** on an agent's page, open a form with the entry as JSON (prefilled from the current entry, or a placeholder for a new agent), a note, and the evidence, one piece per line as `kind | label | link`. Sending it calls `POST /api/catalog/entries/{id}/proposals`; the host files the Gate item and the page links to it. Retiring needs a note. While a change waits nothing more can be proposed, except a revision of one the Gate sent back, which goes to the same Gate item. The form checks only that the entry is a JSON object with an id and at least one skill or MCP server; the host checks the rest and its refusal is shown as it comes back.
+
+![Proposing an update: the entry as JSON, a note and the evidence](assets/catalog-propose-update-dark.png)
+
+![A proposal sent: the agent waits on it, with a link to the Gate item](assets/catalog-proposal-sent-dark.png)
+
+Without a host the screens fall back to clearly marked sample agents so previews and the browser gates still render, and a proposal there stays in memory.
+
+## Upstream
+
+A team usually keeps its catalog in a repository of its own, laid out like the catalog folder: `entries/<id>.json`, `retired/<id>.json`, and optionally `evidence/<id>.json`, a JSON list of evidence (`kind`, `label`, `uri`, `hash`, `summary`) for the version listed. The host's catalog follows it by pull, and a pull never writes the catalog: it files one ordinary proposal per difference, so each change still waits for the person in the Gate.
+
+- **Where it is.** `upstream.json` in the catalog folder: `type` is `github` (`repository` as owner/name, `ref`, default `main`) or `folder` (`path`, for example a clone the person keeps up to date); `directory` is the catalog's folder inside it; `tokenEnv` names the environment variable holding a token for a private repository, never the token. Only the person can set it (`PUT /api/catalog/upstream`). The GitHub kind resolves the ref to a commit and reads that commit's archive, so a pull is pinned to one revision.
+- **What differs.** For each agent the upstream lists: admit it when this catalog does not have it or retired it, update it when the entry differs. For each agent the upstream retired: retire it here if it is admitted. An agent the upstream does not mention is left alone, so local agents stay. An agent that already waits on the same change is skipped silently; one that waits on another change is reported and left. Files that are not valid entries are reported, never used.
+- **What a proposal carries.** The upstream entry, a note naming the source and revision, an `upstream` piece of evidence pointing at the file (its link on GitHub and its sha256), and the upstream's own evidence for the agent. The Gate policy still decides what Approve waits for, so an upstream without evals for an update is held like any other proposal.
+
+The list page's Upstream card sets the upstream, checks it and proposes the ready changes; the pulled proposals are linked from the card and announced in the notifications.
+
+![The Upstream card after a check: two changes ready to propose and one that waits](assets/catalog-upstream-check-dark.png)
 
 ## Who can change what
 
@@ -67,6 +107,11 @@ The sample Gate policy (`host/samples/gate-policy.sample.json`) asks for `evals`
 | `GET /api/catalog/entries/{id}` | One entry's view, or 404. |
 | `POST /api/catalog/entries/{id}/proposals` | Proposes `admit`, `update` or `retire`, as above. 400 for an invalid entry, 409 when the entry's status does not allow the action or it already waits, 503 when admission is unavailable. |
 
+| `GET /api/catalog/upstream` | `{ config }`: the upstream, or null. |
+| `PUT /api/catalog/upstream` | Sets the upstream. Person only (403 otherwise); 400 for a bad configuration. |
+| `POST /api/catalog/upstream/check` | `{ config, source, revision, changes, problems }`: what a pull would propose, and what waits. 502 when the upstream cannot be read. |
+| `POST /api/catalog/upstream/pull` | Files the proposals: `{ source, revision, proposed, skipped, problems }`. 409 when there is no upstream. |
+
 Events: `catalog.entry.changed` on the event bus after a change is written, beside the Gate's own `gate.*` events.
 
 ## Tests
@@ -78,8 +123,8 @@ Events: `catalog.entry.changed` on the event bus after a change is written, besi
 - a reopened, stale approval failing its effect;
 - refusals of bad entries and of engine-route bypasses.
 
+`host/Dojo.Host.Tests/CatalogUpstreamTests.cs` covers the upstream: a folder upstream checked and pulled into proposals that carry its evidence, a repeat pull filing nothing, a retirement upstream, a change for an agent that already waits reported and left, the GitHub reader on a fake archive (ref resolved to a commit, the catalog folder inside the repository, the token header), and refused configurations.
+
 ## Next
 
-- The catalog's read screens in the shell: list, entry and history, with links to each Gate item.
-- Pulling the catalog repository from its upstream.
 - The runner starting only what the catalog lists, at the version listed.

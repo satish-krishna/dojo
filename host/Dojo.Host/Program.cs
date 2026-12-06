@@ -52,6 +52,9 @@ builder.Services.AddSingleton(sp => GatePolicy.Load(
     sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
 builder.Services.AddSingleton<GateService>();
 builder.Services.AddSingleton<CatalogAdmissionService>();
+builder.Services.AddSingleton<CatalogUpstreamReader>();
+builder.Services.AddSingleton<CatalogUpstreamService>();
+builder.Services.AddHttpClient(CatalogUpstreamReader.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, ConfluenceAttachmentDistributionProvider>();
@@ -316,6 +319,23 @@ if (!hostOptions.ModuleBackends.ContainsKey(CatalogAdmissionService.ModuleId))
             ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode)
             : Results.Accepted($"/api/gate/submissions/{outcome.GateItem!.GateItemId}", new { entry = outcome.Entry, gateItem = outcome.GateItem });
     });
+
+    // The catalog's upstream: where pulls read from (only the person sets it), a check of what differs, and a pull that
+    // files one ordinary proposal per difference. Nothing here writes the catalog itself.
+    app.MapGet("/api/catalog/upstream", (CatalogUpstreamService upstream) =>
+        Results.Ok(new { config = upstream.ReadConfig() }));
+
+    app.MapPut("/api/catalog/upstream", (CatalogUpstreamConfig config, HttpContext http, CatalogUpstreamService upstream) =>
+        UpstreamResult(upstream.SaveConfig(config, GateActorOf(http))));
+
+    app.MapPost("/api/catalog/upstream/check", async (CatalogUpstreamService upstream, CancellationToken ct) =>
+        UpstreamResult(await upstream.CheckAsync(ct)));
+
+    app.MapPost("/api/catalog/upstream/pull", async (HttpContext http, CatalogUpstreamService upstream, CancellationToken ct) =>
+        UpstreamResult(await upstream.PullAsync(GateActorOf(http), ct)));
+
+    static IResult UpstreamResult<T>(CatalogUpstreamOutcome<T> outcome) =>
+        outcome.Error is not null ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode) : Results.Ok(outcome.Value);
 }
 
 // Built-in Knowledge Base module API (deferred to YARP if an external backend is configured for "knowledge").

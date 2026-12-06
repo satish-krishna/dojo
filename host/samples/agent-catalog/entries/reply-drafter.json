@@ -9,18 +9,48 @@
     "name": "Support desk owner (sample)",
     "contact": null
   },
-  "plugin": {
-    "source": "sample-marketplace/reply-drafter",
-    "ref": "v1.0.0",
-    "hash": "sha256:sample-reply-drafter-1-0-0"
-  },
   "skills": [
-    "draft-reply",
-    "cite-knowledge"
+    {
+      "name": "draft-reply",
+      "source": "sample-repo/skills/draft-reply",
+      "ref": "v1.0.0",
+      "hash": "sha256:sample-draft-reply"
+    },
+    {
+      "name": "cite-knowledge",
+      "source": "sample-repo/skills/cite-knowledge",
+      "ref": "v1.0.0",
+      "hash": "sha256:sample-cite-knowledge"
+    }
   ],
-  "tools": [
-    "knowledge-reader"
+  "mcpServers": [
+    {
+      "name": "knowledge-reader",
+      "transport": "stdio",
+      "source": "sample-repo/mcp/knowledge-reader",
+      "ref": "v1.0.0",
+      "hash": "sha256:sample-knowledge-reader",
+      "tools": [
+        "search",
+        "read_article"
+      ],
+      "env": null
+    },
+    {
+      "name": "tickets",
+      "transport": "http",
+      "source": "https://mcp.example.com/sample-tickets",
+      "ref": null,
+      "hash": null,
+      "tools": [
+        "get_request"
+      ],
+      "env": [
+        "SAMPLE_TICKETS_TOKEN"
+      ]
+    }
   ],
+  "plugin": null,
   "tags": [
     "sample",
     "support"

@@ -10,13 +10,31 @@ namespace Dojo.Host.Catalog;
 /// <summary>Who answers for an agent in the catalog.</summary>
 public sealed record CatalogOwner(string Name, string? Contact);
 
-/// <summary>Where the agent's Claude Code plugin comes from: a marketplace or repository reference, pinned by ref and hash.</summary>
+/// <summary>The Claude Code plugin an agent ships as, when it ships as one: a marketplace or repository reference, pinned by ref and hash.</summary>
 public sealed record CatalogPlugin(string Source, string? Ref, string? Hash);
 
+/// <summary>One skill the agent carries: where it comes from (a repository path or a marketplace entry), pinned by ref and hash.</summary>
+public sealed record CatalogSkill(string Name, string Source, string? Ref, string? Hash);
+
 /// <summary>
-/// One agent in the catalog (<c>host/schemas/catalog-entry.schema.json</c>): a packaged role, its plugin, and who owns it.
-/// The entry describes the agent; the evidence that it works (evals, the owner's sign-off) travels with each proposal to
-/// the Gate, not inside the entry.
+/// One MCP server the agent uses. It is described in the agent itself, because two agents may use different tools from the
+/// same server. <c>Transport</c> is <c>stdio</c> (Source names the package or repository to run) or <c>http</c> (Source is
+/// the URL). <c>Tools</c> is the allowlist of the server's tools this agent may call; null means all of them. <c>Env</c>
+/// names the environment variables the server needs; the catalog never holds their values.
+/// </summary>
+public sealed record CatalogMcpServer(
+    string Name,
+    string Transport,
+    string Source,
+    string? Ref,
+    string? Hash,
+    IReadOnlyList<string>? Tools,
+    IReadOnlyList<string>? Env);
+
+/// <summary>
+/// One agent in the catalog (<c>host/schemas/catalog-entry.schema.json</c>): the skills and MCP servers it is made of, each
+/// pinned, who answers for it, and the plugin it ships as when there is one. The entry describes the agent; the evidence
+/// that it works (evals, the owner's sign-off) travels with each proposal to the Gate, not inside the entry.
 /// </summary>
 public sealed record CatalogEntry(
     int SchemaVersion,
@@ -26,9 +44,9 @@ public sealed record CatalogEntry(
     string Summary,
     string? Description,
     CatalogOwner Owner,
-    CatalogPlugin Plugin,
-    IReadOnlyList<string>? Skills,
-    IReadOnlyList<string>? Tools,
+    IReadOnlyList<CatalogSkill>? Skills,
+    IReadOnlyList<CatalogMcpServer>? McpServers,
+    CatalogPlugin? Plugin,
     IReadOnlyList<string>? Tags);
 
 /// <summary>
@@ -129,21 +147,79 @@ public static partial class CatalogEntryRules
             return "owner.name is required, so every agent has someone who answers for it.";
         }
 
-        if (entry.Plugin is null || string.IsNullOrWhiteSpace(entry.Plugin.Source))
+        var skills = entry.Skills ?? [];
+        var servers = entry.McpServers ?? [];
+        if (skills.Count == 0 && servers.Count == 0)
         {
-            return "plugin.source is required.";
+            return "An agent needs at least one skill or MCP server.";
         }
 
-        foreach (var list in new[] { entry.Skills, entry.Tools, entry.Tags })
+        if (skills.FirstOrDefault(s => s is null || !IsValidName(s.Name) || string.IsNullOrWhiteSpace(s.Source)) is { } badSkill)
         {
-            if (list is not null && list.Any(string.IsNullOrWhiteSpace))
+            return $"Skill '{badSkill?.Name}' needs a name (lowercase words joined by hyphens) and a source.";
+        }
+
+        if (Duplicate(skills.Select(s => s.Name)) is { } skillTwice)
+        {
+            return $"Skill '{skillTwice}' is listed twice.";
+        }
+
+        foreach (var server in servers)
+        {
+            if (server is null || !IsValidName(server.Name) || string.IsNullOrWhiteSpace(server.Source))
             {
-                return "skills, tools and tags cannot hold empty names.";
+                return $"MCP server '{server?.Name}' needs a name (lowercase words joined by hyphens) and a source.";
             }
+
+            if (server.Transport is not ("stdio" or "http"))
+            {
+                return $"MCP server '{server.Name}' has transport '{server.Transport}'; use 'stdio' or 'http'.";
+            }
+
+            if (server.Transport == "http" && !IsHttpUrl(server.Source))
+            {
+                return $"MCP server '{server.Name}' uses http, so its source must be an http or https URL.";
+            }
+
+            if (server.Tools is { } tools && (tools.Count == 0 || tools.Any(string.IsNullOrWhiteSpace) || Duplicate(tools) is not null))
+            {
+                return $"MCP server '{server.Name}' lists its tools wrongly: leave tools out to allow all of them, or name each once.";
+            }
+
+            if (server.Env is { } env && env.Any(name => name is null || !EnvPattern().IsMatch(name)))
+            {
+                return $"MCP server '{server.Name}' names environment variables like API_TOKEN; the catalog holds names only, never values.";
+            }
+        }
+
+        if (Duplicate(servers.Select(s => s.Name)) is { } serverTwice)
+        {
+            return $"MCP server '{serverTwice}' is listed twice.";
+        }
+
+        if (entry.Plugin is { } plugin && string.IsNullOrWhiteSpace(plugin.Source))
+        {
+            return "plugin.source is required when the agent ships as a plugin.";
+        }
+
+        if (entry.Tags is { } tags && tags.Any(string.IsNullOrWhiteSpace))
+        {
+            return "tags cannot hold empty names.";
         }
 
         return null;
     }
+
+    [GeneratedRegex("^[A-Z_][A-Z0-9_]*$")]
+    private static partial Regex EnvPattern();
+
+    private static bool IsValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 64 && IdPattern().IsMatch(name);
+
+    private static bool IsHttpUrl(string source) =>
+        Uri.TryCreate(source, UriKind.Absolute, out var url) && (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp);
+
+    private static string? Duplicate(IEnumerable<string> names) =>
+        names.GroupBy(n => n, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)?.Key;
 
     /// <summary>The text the catalog stores for an entry, and the text its draft hash covers.</summary>
     public static string Canonical(CatalogEntry entry) => JsonSerializer.Serialize(entry, CanonicalOptions) + "\n";

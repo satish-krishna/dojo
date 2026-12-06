@@ -1,0 +1,220 @@
+<hlm-card>
+  <hlm-card-header>
+    <div class="catalog-upstream__row">
+      <h2 hlmCardTitle>Upstream</h2>
+      @if (!vm.editing() && !vm.loading()) {
+        <button hlmBtn size="sm" variant="outline" (click)="vm.edit()">
+          {{ vm.config() ? 'Change upstream' : 'Set upstream' }}
+        </button>
+      }
+    </div>
+    <p hlmCardDescription>
+      Pull the catalog from the repository or folder your team keeps it in. A pull files one
+      proposal per difference in {{ vm.gateLabel() }}; nothing changes until each is approved.
+    </p>
+  </hlm-card-header>
+  <div hlmCardContent>
+    <div class="catalog-upstream__stack">
+      @if (vm.loading()) {
+        <p hlmMuted>Loading…</p>
+      } @else if (vm.editing()) {
+        <form class="catalog-upstream__stack">
+          <div class="catalog-upstream__inline" role="group" aria-label="Kind of upstream">
+            <button
+              hlmBtn
+              size="sm"
+              type="button"
+              [variant]="vm.formType() === 'github' ? 'default' : 'outline'"
+              [attr.aria-pressed]="vm.formType() === 'github'"
+              (click)="vm.setType('github')"
+            >
+              GitHub repository
+            </button>
+            <button
+              hlmBtn
+              size="sm"
+              type="button"
+              [variant]="vm.formType() === 'folder' ? 'default' : 'outline'"
+              [attr.aria-pressed]="vm.formType() === 'folder'"
+              (click)="vm.setType('folder')"
+            >
+              Folder
+            </button>
+          </div>
+          <div class="catalog-upstream__fields">
+            @if (vm.formType() === 'github') {
+              <hlm-field>
+                <label hlmFieldLabel for="catalog-upstream-repository">Repository</label>
+                <input
+                  hlmInput
+                  id="catalog-upstream-repository"
+                  placeholder="owner/name"
+                  [formField]="vm.upstreamForm.repository"
+                />
+                @for (err of vm.upstreamForm.repository().errors(); track err.kind) {
+                  <hlm-field-error>{{ err.message }}</hlm-field-error>
+                }
+              </hlm-field>
+              <hlm-field>
+                <label hlmFieldLabel for="catalog-upstream-ref">Branch, tag or commit</label>
+                <input
+                  hlmInput
+                  id="catalog-upstream-ref"
+                  placeholder="main"
+                  [formField]="vm.upstreamForm.ref"
+                />
+              </hlm-field>
+            } @else {
+              <hlm-field>
+                <label hlmFieldLabel for="catalog-upstream-path">Folder</label>
+                <input hlmInput id="catalog-upstream-path" [formField]="vm.upstreamForm.path" />
+                <p hlmFieldDescription>
+                  A folder on this computer, such as a clone you keep up to date.
+                </p>
+                @for (err of vm.upstreamForm.path().errors(); track err.kind) {
+                  <hlm-field-error>{{ err.message }}</hlm-field-error>
+                }
+              </hlm-field>
+            }
+            <hlm-field>
+              <label hlmFieldLabel for="catalog-upstream-directory">Catalog folder inside it</label>
+              <input
+                hlmInput
+                id="catalog-upstream-directory"
+                placeholder="Leave empty for the top"
+                [formField]="vm.upstreamForm.directory"
+              />
+              <p hlmFieldDescription>Where entries/, retired/ and evidence/ live.</p>
+            </hlm-field>
+            @if (vm.formType() === 'github') {
+              <hlm-field>
+                <label hlmFieldLabel for="catalog-upstream-token">Token variable</label>
+                <input
+                  hlmInput
+                  id="catalog-upstream-token"
+                  placeholder="Only for a private repository"
+                  [formField]="vm.upstreamForm.tokenEnv"
+                />
+                <p hlmFieldDescription>
+                  The name of the environment variable that holds the token, never the token.
+                </p>
+              </hlm-field>
+            }
+          </div>
+        </form>
+      } @else if (vm.source(); as source) {
+        <div class="catalog-upstream__inline">
+          <span hlmMuted>Pulls from</span>
+          <code hlmCode>{{ source }}</code>
+        </div>
+      } @else {
+        <p hlmMuted>No upstream yet. Agents and the person can still propose changes one by one.</p>
+      }
+
+      @if (vm.check(); as check) {
+        <div class="catalog-upstream__inline">
+          <span hlmSmall>Checked</span>
+          <code hlmCode>{{ check.revision }}</code>
+        </div>
+        @if (vm.rows().length === 0) {
+          <p hlmMuted>The catalog matches its upstream.</p>
+        } @else {
+          <div hlmTableContainer>
+            <table hlmTable aria-label="Differences from the upstream">
+              <thead hlmTHead>
+                <tr hlmTr>
+                  <th hlmTh>Agent</th>
+                  <th hlmTh>Change</th>
+                  <th hlmTh>Version</th>
+                  <th hlmTh>Status</th>
+                </tr>
+              </thead>
+              <tbody hlmTBody>
+                @for (row of vm.rows(); track row.id) {
+                  <tr hlmTr>
+                    <td hlmTd>
+                      <div class="catalog-upstream__stack">
+                        <span>{{ row.name }}</span>
+                        <code hlmCode>{{ row.id }}</code>
+                      </div>
+                    </td>
+                    <td hlmTd>{{ row.change }}</td>
+                    <td hlmTd>{{ row.versions }}</td>
+                    <td hlmTd>
+                      @if (row.blocked; as blocked) {
+                        <div class="catalog-upstream__stack">
+                          <span hlmBadge variant="secondary" class="catalog-upstream__open"
+                            >Waits</span
+                          >
+                          <span hlmMuted>{{ blocked }}</span>
+                        </div>
+                      } @else {
+                        <span hlmBadge variant="warning">Ready to propose</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @for (problem of check.problems; track problem) {
+          <p hlmSmall role="status">Not used: {{ problem }}</p>
+        }
+      }
+
+      @if (vm.pulled(); as result) {
+        <p hlmSmall role="status">
+          Sent {{ result.proposed.length }} to {{ vm.gateLabel() }} from {{ result.source }}.
+        </p>
+        @for (item of result.proposed; track item.gateItemId) {
+          <button
+            hlmBtn
+            variant="link"
+            size="sm"
+            class="catalog-upstream__open"
+            (click)="vm.openGateItem(item.gateItemId)"
+          >
+            {{ item.action }} {{ item.id }}
+          </button>
+        }
+        @for (skip of result.skipped; track skip.id) {
+          <p hlmMuted>Left {{ skip.id }}: {{ skip.blocked }}</p>
+        }
+      }
+
+      @if (vm.error(); as error) {
+        <p hlmSmall role="alert">{{ error }}</p>
+      }
+    </div>
+  </div>
+  @if (!vm.loading()) {
+    <hlm-card-footer>
+      <div class="catalog-upstream__inline">
+        @if (vm.editing()) {
+          <button hlmBtn size="sm" [disabled]="vm.busy()" (click)="vm.save()">Save upstream</button>
+          <button
+            hlmBtn
+            size="sm"
+            variant="outline"
+            [disabled]="vm.busy()"
+            (click)="vm.cancelEdit()"
+          >
+            Cancel
+          </button>
+        } @else if (vm.config()) {
+          <button hlmBtn size="sm" variant="outline" [disabled]="vm.busy()" (click)="vm.runCheck()">
+            <ng-icon hlmIcon name="lucideRefreshCw" />
+            Check upstream
+          </button>
+          @if (vm.ready() > 0) {
+            <button hlmBtn size="sm" [disabled]="vm.busy()" (click)="vm.pull()">
+              <ng-icon hlmIcon name="lucideGitPullRequestArrow" />
+              Propose {{ vm.ready() }} {{ vm.ready() === 1 ? 'change' : 'changes' }}
+            </button>
+          }
+        }
+      </div>
+    </hlm-card-footer>
+  }
+</hlm-card>

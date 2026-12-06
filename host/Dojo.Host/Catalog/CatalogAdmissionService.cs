@@ -299,7 +299,7 @@ public sealed class CatalogAdmissionService(
             DraftRef: draftRef,
             DraftHash: draftHash,
             Preview: Preview(action, entryId, entry, file?.Entry),
-            ContextRefs: (entry ?? file?.Entry)?.Plugin.Source is { } source ? [source] : null,
+            ContextRefs: Sources(entry ?? file?.Entry),
             WorkflowId: null,
             IdempotencyKey: $"catalog:{entryId}:{entity.Seq + 1}")
         {
@@ -503,26 +503,58 @@ public sealed class CatalogAdmissionService(
         if (shown is not null)
         {
             markdown.Append(CultureInfo.InvariantCulture, $"{shown.Summary}\n\n");
-            markdown.Append(CultureInfo.InvariantCulture, $"- **Version:** {shown.Version}\n- **Owner:** {shown.Owner.Name}\n- **Plugin:** `{shown.Plugin.Source}`");
-            if (shown.Plugin.Ref is { } pluginRef)
+            markdown.Append(CultureInfo.InvariantCulture, $"- **Version:** {shown.Version}\n- **Owner:** {shown.Owner.Name}\n");
+            if (shown.Plugin is { } plugin)
             {
-                markdown.Append(CultureInfo.InvariantCulture, $" at `{pluginRef}`");
+                markdown.Append(CultureInfo.InvariantCulture, $"- **Ships as plugin:** {Pinned(plugin.Source, plugin.Ref)}\n");
             }
 
-            markdown.Append('\n');
             if (shown.Skills is { Count: > 0 } skills)
             {
-                markdown.Append(CultureInfo.InvariantCulture, $"- **Skills:** {string.Join(", ", skills)}\n");
+                markdown.Append("\n### Skills\n\n");
+                foreach (var skill in skills)
+                {
+                    markdown.Append(CultureInfo.InvariantCulture, $"- **{skill.Name}** from {Pinned(skill.Source, skill.Ref)}\n");
+                }
             }
 
-            if (shown.Tools is { Count: > 0 } tools)
+            if (shown.McpServers is { Count: > 0 } servers)
             {
-                markdown.Append(CultureInfo.InvariantCulture, $"- **Tools:** {string.Join(", ", tools)}\n");
+                markdown.Append("\n### MCP servers\n\n");
+                foreach (var server in servers)
+                {
+                    var tools = server.Tools is { Count: > 0 } allowed ? string.Join(", ", allowed.Select(t => $"`{t}`")) : "all tools";
+                    markdown.Append(CultureInfo.InvariantCulture, $"- **{server.Name}** ({server.Transport}) from {Pinned(server.Source, server.Ref)}: {tools}");
+                    if (server.Env is { Count: > 0 } env)
+                    {
+                        markdown.Append(CultureInfo.InvariantCulture, $"; needs {string.Join(", ", env.Select(e => $"`{e}`"))}");
+                    }
+
+                    markdown.Append('\n');
+                }
             }
         }
 
         return new GatePreview("markdown", JsonSerializer.SerializeToElement(markdown.ToString(), JsonOptions));
     }
+
+    /// <summary>Where each part of the agent comes from, so the Gate item names what the person is letting in.</summary>
+    private static IReadOnlyList<string>? Sources(CatalogEntry? entry)
+    {
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var sources = (entry.Skills ?? []).Select(s => s.Source)
+            .Concat((entry.McpServers ?? []).Select(s => s.Source))
+            .Concat(entry.Plugin is { } plugin ? [plugin.Source] : [])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return sources.Count == 0 ? null : sources;
+    }
+
+    private static string Pinned(string source, string? pin) => pin is null ? $"`{source}`" : $"`{source}` at `{pin}`";
 
     /// <summary>A whole-file unified diff of two small texts, by longest common subsequence of lines.</summary>
     private static string LineDiff(string path, string before, string after)

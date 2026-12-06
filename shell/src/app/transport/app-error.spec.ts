@@ -10,6 +10,12 @@ describe('toAppError', () => {
     expect(e.message).toBe('gone');
   });
 
+  it('reads the reason from a problem response that carries only a title', () => {
+    const e = toAppError('catalog.propose', { status: 409, error: { title: 'Agent already waits on a change.' } });
+    expect(e.kind).toBe('conflict');
+    expect(e.message).toBe('Agent already waits on a change.');
+  });
+
   it('maps HTTP 400 to validation', () => {
     expect(toAppError('deployment.modules', { status: 400 }).kind).toBe('validation');
   });

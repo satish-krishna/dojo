@@ -168,6 +168,54 @@ async fn gate_retry_effect(gate_item_id: String, state: State<'_, SidecarState>)
     .await
 }
 
+#[tauri::command]
+async fn catalog_list(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/catalog/entries").await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn catalog_get(entry_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("/api/catalog/entries/{}", encode(&entry_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn catalog_history(parent_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("/api/gate/submissions?parentId={}", encode(&parent_id))).await
+}
+
+#[tauri::command]
+async fn catalog_propose(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    let entry_id = body
+        .get("entryId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "entryId is required".to_string())?;
+    let path = format!("/api/catalog/entries/{}/proposals", encode(entry_id.trim()));
+    forward_post(&state, &path, body).await
+}
+
+#[tauri::command]
+async fn catalog_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/catalog/upstream").await
+}
+
+#[tauri::command]
+async fn catalog_save_upstream(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_put(&state, "/api/catalog/upstream", body).await
+}
+
+#[tauri::command]
+async fn catalog_check_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_post(&state, "/api/catalog/upstream/check", json!({})).await
+}
+
+#[tauri::command]
+async fn catalog_pull_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_post(&state, "/api/catalog/upstream/pull", json!({})).await
+}
+
 /// Paths the window may reach through `sidecar_fetch`: the embedded workflow engine and its gated drafts.
 fn is_engine_path(path: &str) -> bool {
     (path.starts_with("/api/modules/workflows/") || path.starts_with("/api/workflows/")) && !path.contains("..")
@@ -633,6 +681,14 @@ pub fn run() {
             gate_get,
             gate_decide,
             gate_retry_effect,
+            catalog_list,
+            catalog_get,
+            catalog_history,
+            catalog_propose,
+            catalog_upstream,
+            catalog_save_upstream,
+            catalog_check_upstream,
+            catalog_pull_upstream,
             sidecar_fetch,
             knowledge_overview,
             knowledge_system,
