@@ -11,7 +11,9 @@ const findStatsPath = () => STATS_CANDIDATES.find((candidate) => existsSync(cand
 
 const LAZY_CHUNK_WARN_BYTES = 120 * 1024;
 const LAZY_CHUNK_ERROR_BYTES = 150 * 1024;
-// Dedicated lazy-only third-party studio/editor/graph vendor chunks (never loaded in initial bundle).
+// Dedicated lazy-only third-party studio/editor/graph vendor chunks (never loaded in initial bundle). The agent-runs
+// module's run screen package and the diagram and math renderers it loads only when a message carries a diagram or a
+// formula count here too.
 const STUDIO_VENDOR_ERROR_BYTES = 4500 * 1024;
 const STUDIO_VENDOR_INPUT_HINTS = [
   'node_modules/@satish-krishna/shokunin-studio/',
@@ -20,6 +22,13 @@ const STUDIO_VENDOR_INPUT_HINTS = [
   'node_modules/@foblex/',
   'node_modules/@dagrejs/',
   'node_modules/jsonc-parser/',
+  'node_modules/@satish-krishna/kata-runner/',
+  'node_modules/mermaid/',
+  'node_modules/@mermaid-js/',
+  'node_modules/cytoscape',
+  'node_modules/elkjs/',
+  'node_modules/katex/',
+  'node_modules/chevrotain/',
 ];
 
 // Modules and heavy SDKs that must stay out of the initial bundle and load lazily on demand.
@@ -38,6 +47,8 @@ const FORBIDDEN_INITIAL_INPUTS = [
   'node_modules/@satish-krishna/shokunin-client/',
   'node_modules/monaco-editor/',
   'node_modules/@foblex/',
+  'node_modules/@satish-krishna/kata-runner/',
+  'node_modules/mermaid/',
 ];
 
 const EXPECTED_LAZY_CHUNKS = [
@@ -52,6 +63,7 @@ const EXPECTED_LAZY_CHUNKS = [
   { label: 'statecharts module', inputHint: 'src/app/modules/statecharts/statecharts-module.ts' },
   { label: 'entities module', inputHint: 'src/app/modules/entities/entities-module.ts' },
   { label: 'runs module', inputHint: 'src/app/modules/runs/runs-module.ts' },
+  { label: 'agent-runs module', inputHint: 'src/app/modules/agent-runs/agent-runs-module.ts' },
 ];
 
 let statsPath = findStatsPath();

@@ -1,0 +1,43 @@
+/*
+ * The agent-runs module's run screen (@satish-krishna/kata-runner): its frame and the deployment's brand. Loaded lazily
+ * in the non-injected `kata-runner.css` bundle after the package's own styles.
+ *
+ * Brand: the package reads its colours and corner radii from --kr-color-* and --kr-radius-* (see the package README).
+ * Every value here is one of the shell's brand tokens, which the active brand bundle sets for light and dark, so each
+ * deployment's brand reaches the screen with no brand values in this file. The screen sits on the page background like
+ * the shell's other modules, with its rail and pane headers on the card surface the shell uses for panels.
+ */
+
+:root {
+  --kr-color-background: var(--background);
+  --kr-color-chrome: var(--card);
+  --kr-color-panel: var(--background);
+  --kr-color-card: var(--card);
+  --kr-color-inset: var(--muted);
+  --kr-color-hover: var(--accent);
+  --kr-color-active: var(--secondary);
+  --kr-color-text: var(--foreground);
+  --kr-color-text-muted: var(--muted-foreground);
+  --kr-color-border: var(--border);
+  --kr-color-border-strong: var(--input);
+  --kr-color-accent: var(--primary);
+  --kr-color-on-accent: var(--primary-foreground);
+  --kr-color-ring: var(--ring);
+  --kr-color-success: var(--success);
+  --kr-color-warning: var(--warning);
+  --kr-color-danger: var(--destructive);
+  --kr-radius-xs: calc(var(--radius) - 4px);
+  --kr-radius-sm: calc(var(--radius) - 2px);
+  --kr-radius-md: var(--radius);
+  --kr-radius-lg: calc(var(--radius) + 2px);
+  --kr-radius-xl: calc(var(--radius) + 6px);
+}
+
+/*
+ * Frame: the fullbleed frame does not give its child a definite height, so the screen takes the viewport less the
+ * shell header, as the workflow engine screens do, and its panes scroll inside it.
+ */
+kata-runner-screen {
+  height: calc(100vh - 4rem);
+  max-height: calc(100vh - 4rem);
+}

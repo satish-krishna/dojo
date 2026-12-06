@@ -37,6 +37,7 @@ import type {
   CatalogUpstreamPullResult,
 } from '../modules/catalog/catalog.models';
 import type { CatalogProposalRequest } from '../modules/catalog/catalog-proposal';
+import type { CatalogEntry, KataRunInfo, RunSpec } from '@satish-krishna/kata-runner';
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };
@@ -68,6 +69,14 @@ export interface Operations {
   };
   'knowledge.checkUpstream': { req: { systemId?: string }; res: readonly KnowledgeUpstreamProbe[] };
   'knowledge.pullUpstream': { req: { systemId: string }; res: KnowledgePullResult };
+  'agentRuns.list': { req: undefined; res: readonly KataRunInfo[] };
+  'agentRuns.catalog': { req: { workdir: string }; res: readonly CatalogEntry[] };
+  'agentRuns.validate': { req: RunSpec; res: readonly string[] };
+  'agentRuns.start': { req: RunSpec; res: KataRunInfo };
+  'agentRuns.answer': { req: { runId: string; askId: string; answers: readonly (readonly string[])[] }; res: null };
+  'agentRuns.decide': { req: { runId: string; permissionId: string; allow: boolean; message: string | null }; res: null };
+  'agentRuns.say': { req: { runId: string; messageId: string; text: string }; res: null };
+  'agentRuns.cancel': { req: { runId: string }; res: null };
 }
 
 export type OperationName = keyof Operations;
