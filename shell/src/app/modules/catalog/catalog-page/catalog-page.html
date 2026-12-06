@@ -498,5 +498,9 @@
         }
       </div>
     </hlm-card>
+
+    @if (!vm.loading() && !vm.unavailableReason()) {
+      <app-catalog-upstream />
+    }
   }
 </section>

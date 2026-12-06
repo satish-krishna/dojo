@@ -1,5 +1,8 @@
 import type { GateItem, GateItemStatus } from '../gate/gate.models';
 import {
+  type CatalogUpstreamChange,
+  type CatalogUpstreamCheck,
+  type CatalogUpstreamConfig,
   type CatalogAction,
   type CatalogEntry,
   type CatalogEntryView,
@@ -367,3 +370,95 @@ export const SAMPLE_CATALOG_HISTORY: readonly GateItem[] = [
     '2026-12-02T09:40:00Z',
   ),
 ];
+
+/** A sample upstream: a made-up GitHub repository. */
+export const SAMPLE_UPSTREAM_CONFIG: CatalogUpstreamConfig = {
+  type: 'github',
+  path: null,
+  repository: 'sample-org/sample-agent-catalog',
+  ref: 'main',
+  directory: null,
+  tokenEnv: null,
+};
+
+const FAQ_FINDER: CatalogEntry = {
+  schemaVersion: 1,
+  id: 'faq-finder',
+  name: 'FAQ finder (sample)',
+  version: '1.0.0',
+  summary:
+    'Sample fixture: finds the help article that answers a request, for the reply drafter to cite.',
+  description: null,
+  owner: OWNER,
+  skills: [
+    { name: 'find-article', source: 'sample-repo/skills/find-article', ref: 'v1.0.0', hash: null },
+  ],
+  mcpServers: [
+    {
+      name: 'knowledge-reader',
+      transport: 'stdio',
+      source: 'sample-repo/mcp/knowledge-reader',
+      ref: 'v1.0.0',
+      hash: 'sha256:sample-knowledge-reader',
+      tools: ['search'],
+      env: null,
+    },
+  ],
+  plugin: null,
+  tags: ['sample', 'support'],
+};
+
+/** The agents the sample upstream lists. */
+const SAMPLE_UPSTREAM_ENTRIES: readonly CatalogEntry[] = [
+  FAQ_FINDER,
+  {
+    ...REPLY_DRAFTER,
+    version: '1.1.0',
+    mcpServers: (REPLY_DRAFTER.mcpServers ?? []).map((server) =>
+      server.name === 'tickets' ? { ...server, tools: ['get_request', 'list_replies'] } : server,
+    ),
+  },
+  { ...TRIAGER_V2, version: '1.3.0' },
+];
+
+/** What the sample upstream differs by, worked out against the sample catalog as it stands. */
+export function sampleUpstreamCheck(
+  config: CatalogUpstreamConfig | null,
+  catalog: readonly CatalogEntryView[],
+): CatalogUpstreamCheck & { readonly entries: Readonly<Record<string, CatalogEntry>> } {
+  if (!config)
+    return { config: null, source: null, revision: null, changes: [], problems: [], entries: {} };
+  const changes: CatalogUpstreamChange[] = [];
+  for (const upstream of SAMPLE_UPSTREAM_ENTRIES) {
+    const local = catalog.find((view) => view.id === upstream.id);
+    const base = {
+      id: upstream.id,
+      name: upstream.name,
+      localVersion: local?.entry?.version ?? null,
+      upstreamVersion: upstream.version,
+    };
+    if (local?.pending) {
+      const action = local.status === 'change_pending' ? 'update' : 'admit';
+      if (local.pending.entry?.version !== upstream.version)
+        changes.push({
+          ...base,
+          action,
+          blocked: `Agent '${upstream.id}' already waits on a change; decide that one first.`,
+        });
+    } else if (!local || local.status === 'retired' || local.status === 'unlisted') {
+      changes.push({ ...base, action: 'admit', blocked: null });
+    } else if (local.entry?.version !== upstream.version) {
+      changes.push({ ...base, action: 'update', blocked: null });
+    }
+  }
+  return {
+    config,
+    source: `github:${config.repository ?? ''}@${config.ref ?? 'main'}`,
+    revision: '5a3c9e1d2b7f',
+    changes,
+    problems: [
+      'entries/draft-agent.json: Sample fixture: an agent is made of at least one skill or MCP server.',
+    ],
+    entries: Object.fromEntries(SAMPLE_UPSTREAM_ENTRIES.map((entry) => [entry.id, entry])),
+  };
+}

@@ -31,6 +31,7 @@ import {
 } from '@spartan-ng/helm/table';
 import { HlmTextarea } from '@spartan-ng/helm/textarea';
 import { HlmCode, HlmMuted, HlmSmall } from '@spartan-ng/helm/typography';
+import { CatalogUpstream } from '../catalog-upstream/catalog-upstream';
 import { CatalogPageViewModel } from './catalog-page.view-model';
 
 /**
@@ -42,6 +43,7 @@ import { CatalogPageViewModel } from './catalog-page.view-model';
 @Component({
   selector: 'app-catalog-page',
   imports: [
+    CatalogUpstream,
     FormField,
     NgIcon,
     HlmBadge,

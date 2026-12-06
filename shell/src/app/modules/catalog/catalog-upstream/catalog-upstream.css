@@ -1,0 +1,21 @@
+@reference "../../../../styles.css";
+
+.catalog-upstream__row {
+  @apply flex flex-wrap items-center justify-between gap-2;
+}
+
+.catalog-upstream__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.catalog-upstream__stack {
+  @apply grid gap-2;
+}
+
+.catalog-upstream__fields {
+  @apply grid grid-cols-1 gap-3 md:grid-cols-2;
+}
+
+.catalog-upstream__open {
+  @apply justify-self-start;
+}

@@ -195,6 +195,27 @@ async fn catalog_propose(request: Request<'_>, state: State<'_, SidecarState>) -
     forward_post(&state, &path, body).await
 }
 
+#[tauri::command]
+async fn catalog_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/catalog/upstream").await
+}
+
+#[tauri::command]
+async fn catalog_save_upstream(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_put(&state, "/api/catalog/upstream", body).await
+}
+
+#[tauri::command]
+async fn catalog_check_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_post(&state, "/api/catalog/upstream/check", json!({})).await
+}
+
+#[tauri::command]
+async fn catalog_pull_upstream(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_post(&state, "/api/catalog/upstream/pull", json!({})).await
+}
+
 /// Paths the window may reach through `sidecar_fetch`: the embedded workflow engine and its gated drafts.
 fn is_engine_path(path: &str) -> bool {
     (path.starts_with("/api/modules/workflows/") || path.starts_with("/api/workflows/")) && !path.contains("..")
@@ -592,6 +613,10 @@ pub fn run() {
             catalog_get,
             catalog_history,
             catalog_propose,
+            catalog_upstream,
+            catalog_save_upstream,
+            catalog_check_upstream,
+            catalog_pull_upstream,
             sidecar_fetch,
             knowledge_overview,
             knowledge_system,

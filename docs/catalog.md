@@ -81,6 +81,18 @@ The person proposes from the same screens, and agents through the same API. **Pr
 
 Without a host the screens fall back to clearly marked sample agents so previews and the browser gates still render, and a proposal there stays in memory.
 
+## Upstream
+
+A team usually keeps its catalog in a repository of its own, laid out like the catalog folder: `entries/<id>.json`, `retired/<id>.json`, and optionally `evidence/<id>.json`, a JSON list of evidence (`kind`, `label`, `uri`, `hash`, `summary`) for the version listed. The host's catalog follows it by pull, and a pull never writes the catalog: it files one ordinary proposal per difference, so each change still waits for the person in the Gate.
+
+- **Where it is.** `upstream.json` in the catalog folder: `type` is `github` (`repository` as owner/name, `ref`, default `main`) or `folder` (`path`, for example a clone the person keeps up to date); `directory` is the catalog's folder inside it; `tokenEnv` names the environment variable holding a token for a private repository, never the token. Only the person can set it (`PUT /api/catalog/upstream`). The GitHub kind resolves the ref to a commit and reads that commit's archive, so a pull is pinned to one revision.
+- **What differs.** For each agent the upstream lists: admit it when this catalog does not have it or retired it, update it when the entry differs. For each agent the upstream retired: retire it here if it is admitted. An agent the upstream does not mention is left alone, so local agents stay. An agent that already waits on the same change is skipped silently; one that waits on another change is reported and left. Files that are not valid entries are reported, never used.
+- **What a proposal carries.** The upstream entry, a note naming the source and revision, an `upstream` piece of evidence pointing at the file (its link on GitHub and its sha256), and the upstream's own evidence for the agent. The Gate policy still decides what Approve waits for, so an upstream without evals for an update is held like any other proposal.
+
+The list page's Upstream card sets the upstream, checks it and proposes the ready changes; the pulled proposals are linked from the card and announced in the notifications.
+
+![The Upstream card after a check: two changes ready to propose and one that waits](assets/catalog-upstream-check-dark.png)
+
 ## Who can change what
 
 - Agents may read the catalog and propose changes. Only the person at the desktop decides (see [docs/gate.md](gate.md)).
@@ -95,6 +107,11 @@ Without a host the screens fall back to clearly marked sample agents so previews
 | `GET /api/catalog/entries/{id}` | One entry's view, or 404. |
 | `POST /api/catalog/entries/{id}/proposals` | Proposes `admit`, `update` or `retire`, as above. 400 for an invalid entry, 409 when the entry's status does not allow the action or it already waits, 503 when admission is unavailable. |
 
+| `GET /api/catalog/upstream` | `{ config }`: the upstream, or null. |
+| `PUT /api/catalog/upstream` | Sets the upstream. Person only (403 otherwise); 400 for a bad configuration. |
+| `POST /api/catalog/upstream/check` | `{ config, source, revision, changes, problems }`: what a pull would propose, and what waits. 502 when the upstream cannot be read. |
+| `POST /api/catalog/upstream/pull` | Files the proposals: `{ source, revision, proposed, skipped, problems }`. 409 when there is no upstream. |
+
 Events: `catalog.entry.changed` on the event bus after a change is written, beside the Gate's own `gate.*` events.
 
 ## Tests
@@ -106,7 +123,8 @@ Events: `catalog.entry.changed` on the event bus after a change is written, besi
 - a reopened, stale approval failing its effect;
 - refusals of bad entries and of engine-route bypasses.
 
+`host/Dojo.Host.Tests/CatalogUpstreamTests.cs` covers the upstream: a folder upstream checked and pulled into proposals that carry its evidence, a repeat pull filing nothing, a retirement upstream, a change for an agent that already waits reported and left, the GitHub reader on a fake archive (ref resolved to a commit, the catalog folder inside the repository, the token header), and refused configurations.
+
 ## Next
 
-- Pulling the catalog repository from its upstream.
 - The runner starting only what the catalog lists, at the version listed.

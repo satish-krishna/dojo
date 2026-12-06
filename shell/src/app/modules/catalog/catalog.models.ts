@@ -98,3 +98,41 @@ export function catalogParentId(agentId: string): string {
 export function displayedEntry(view: CatalogEntryView): CatalogEntry | null {
   return view.entry ?? view.pending?.entry ?? null;
 }
+
+/** Where the catalog's upstream lives (`upstream.json` in the catalog folder); `tokenEnv` names a variable, never a token. */
+export interface CatalogUpstreamConfig {
+  readonly type: 'folder' | 'github';
+  readonly path: string | null;
+  readonly repository: string | null;
+  readonly ref: string | null;
+  readonly directory: string | null;
+  readonly tokenEnv: string | null;
+}
+
+/** One difference between the upstream and this catalog, or why it waits. */
+export interface CatalogUpstreamChange {
+  readonly id: string;
+  readonly action: CatalogAction;
+  readonly name: string | null;
+  readonly localVersion: string | null;
+  readonly upstreamVersion: string | null;
+  readonly blocked: string | null;
+}
+
+/** What a check of the upstream found. `config` is null while the catalog has no upstream. */
+export interface CatalogUpstreamCheck {
+  readonly config: CatalogUpstreamConfig | null;
+  readonly source: string | null;
+  readonly revision: string | null;
+  readonly changes: readonly CatalogUpstreamChange[];
+  readonly problems: readonly string[];
+}
+
+/** What a pull filed in the Gate, and what it left with why. */
+export interface CatalogUpstreamPullResult {
+  readonly source: string;
+  readonly revision: string;
+  readonly proposed: readonly { id: string; action: CatalogAction; gateItemId: string }[];
+  readonly skipped: readonly CatalogUpstreamChange[];
+  readonly problems: readonly string[];
+}
