@@ -16,6 +16,8 @@ The agent runs module (`/agent-runs`) starts one headless coding-agent run, show
 
 ![A finished run with its outcome](assets/agent-runs-done-dojo-dark.png)
 
+![The same screen under the light support sample brand](assets/agent-runs-ask-support-light.png)
+
 ## How it fits together
 
 ```mermaid
@@ -31,7 +33,7 @@ flowchart LR
 - **Host** (`host/Dojo.Host/AgentRuns/`): `AgentRunTable` starts each run through `IKataRunner`, keeps every event line so a screen opened late replays the whole run, and publishes `agent-runs.run.updated` to the shell relay, with a waiting notification when a run pauses on a person. `AgentRunEndpoints` maps the API: list, get, validate, start, the event stream, answer, decide, say, cancel and the catalog (`kata catalog` in a workdir).
 - **Workflow steps**: `kata-launch` and `kata-validate` are registered with `.AddStep` inside `AddShokuninWeb` (`ShokuninHostSetup.cs`), so gated workflows can run Kata too.
 - **Shell** (`shell/src/app/modules/agent-runs/`): `AgentRunsOperations` is the jig facade over the eight `agentRuns.*` operations; `DojoKataRunnerBackend` implements the package's `KataRunnerBackend` port and reads a run's events over Server-Sent Events (it skips events the host replays after a reconnect); `agent-runs-module.ts` provides the package with that backend and a host that routes the selected run through `DOJO_NAV` and sends notices to `DOJO_EVENT_BUS`.
-- **Styles**: the package's `styles.css` maps Kata's tokens onto the host's spartan tokens, so the screen follows the active brand. It loads lazily in the `kata-runner.css` bundle, with `shell/styles/kata-runner-layout.css` for the frame height.
+- **Styles**: the package is themed through its `--kr-color-*` and `--kr-radius-*` properties. `shell/styles/kata-runner-theme.css` sets every one of them from the shell's brand tokens (so each deployment's brand, light and dark, reaches the screen) and gives the screen its frame height. It loads lazily in the `kata-runner.css` bundle after the package's own `styles.css`.
 - **Desktop**: the Tauri wrapper forwards the `agent_runs_*` commands to the sidecar host; the screen reads the event stream from the sidecar directly.
 
 ## Configuration

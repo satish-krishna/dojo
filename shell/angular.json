@@ -67,7 +67,7 @@
                 "inject": false
               },
               {
-                "input": "styles/kata-runner-layout.css",
+                "input": "styles/kata-runner-theme.css",
                 "bundleName": "kata-runner",
                 "inject": false
               }
