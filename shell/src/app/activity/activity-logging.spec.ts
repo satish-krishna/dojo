@@ -2,7 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { SeverityNumber } from '@opentelemetry/api';
 import type { LogRecordProcessor, ReadWriteLogRecord } from '@opentelemetry/sdk-logs';
-import { DOJO_EVENT_BUS, createDojoLogger } from '@satish-krishna/dojo-shell-contract';
+import {
+  DOJO_EVENT_BUS,
+  createDojoLogger,
+  describeErrorMessage,
+  describeErrorType,
+} from '@satish-krishna/dojo-shell-contract';
 import { BrandService } from '../brand/brand.service';
 import { provideFakeDeployment, sampleBrand, sampleModules } from '../brand/brand.testing';
 import { provideShellContract, ShellAuthService, ShellNavService } from '../shell-contract';
@@ -149,5 +154,46 @@ describe('OpenTelemetry in-process activity logger', () => {
     expect(entries.some((e) => e.sourceModule === 'knowledge' && e.attributes['ui.route'] === '/knowledge')).toBe(true);
     expect(entries.some((e) => e.attributes['ui.route'] === '/activity')).toBe(false);
     expect(entries.some((e) => e.body === 'Executed command "Refresh"' && e.attributes['ui.command_id'] === 'kb-refresh')).toBe(true);
+  });
+
+  it('writes the message of a normalized app error, never [object Object]', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideFakeDeployment({ 'deployment/brand.json': sampleBrand(), 'deployment/modules.json': sampleModules() }),
+        provideShellContract(),
+        provideActivityLogging(),
+      ],
+    });
+    await TestBed.inject(BrandService).load();
+    const loggerService = TestBed.inject(OtelActivityLoggerService);
+    loggerService.start();
+    const store = TestBed.inject(ACTIVITY_LOG_STORE);
+    const logger = createDojoLogger(TestBed.inject(DOJO_EVENT_BUS), 'requests');
+
+    // The shape NormalizingTransport throws: a plain object, not an Error.
+    logger.failure('GET catalog.list failed', {
+      kind: 'network',
+      message: 'The host could not be reached.',
+      operation: 'catalog.list',
+      status: 0,
+    });
+    await loggerService.whenReady();
+
+    const failure = store.entries().find((e) => e.body === 'GET catalog.list failed');
+    expect(failure?.attributes['exception.message']).toBe('The host could not be reached.');
+    expect(failure?.attributes['exception.type']).toBe('network');
+  });
+
+  it('describes errors of every shape', () => {
+    expect(describeErrorMessage(new TypeError('bad input'))).toBe('bad input');
+    expect(describeErrorType(new TypeError('bad input'))).toBe('TypeError');
+    expect(describeErrorMessage('plain text')).toBe('plain text');
+    expect(describeErrorType('plain text')).toBeUndefined();
+    expect(describeErrorMessage({ code: 7 })).toBe('{"code":7}');
+    const circular: Record<string, unknown> = {};
+    circular['self'] = circular;
+    expect(describeErrorMessage(circular)).toBe('[object Object]');
+    expect(describeErrorMessage(undefined)).toBe('undefined');
   });
 });

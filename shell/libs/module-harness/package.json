@@ -1,6 +1,6 @@
 {
   "name": "@satish-krishna/dojo-module-harness",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "description": "Local mock shell harness for developing and testing external Dojo modules without running the full stack.",
   "type": "module",
@@ -26,6 +26,6 @@
   },
   "peerDependencies": {
     "@angular/core": ">=22.0.0 <23.0.0",
-    "@satish-krishna/dojo-shell-contract": "^0.2.0"
+    "@satish-krishna/dojo-shell-contract": "^0.2.1"
   }
 }
