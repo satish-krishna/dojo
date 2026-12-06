@@ -84,7 +84,7 @@ Each entry records:
 - **Its security profile.** The tools and systems it may use and at what level (read, draft or write), and how strictly its work must be isolated.
 - **Its admission record.** The evals it passed, who reviewed it and who signed off.
 
-The catalog is versioned data, not a separate service. Admission is the only way to change it: adding, upgrading or retiring an entry goes through the same gate, with the same evidence and sign-off, and leaves the same audit trail. The runner reads the catalog and starts only what is listed there, at the version listed.
+The catalog is versioned data, not a separate service. Adding, upgrading or retiring an entry goes through the gate, with evidence and sign-off, or comes from a catalog repository whose own review the person trusts; either way it leaves an audit trail.
 
 ## The runner: does the work, decides nothing
 
@@ -94,7 +94,7 @@ A runner is the piece that puts agents to work. It asks the workflow what comes 
 - **A decision for a person.** The runner routes it to the named approver and waits. It never answers on anyone's behalf.
 - **Finished.** The workflow has published its result, or a person has stopped it.
 
-The runner holds no rules of its own and starts only what the catalog lists. It cannot skip a stage, loosen a check or pick an approver, because those live in the workflow definition. That keeps it small, replaceable and easy to audit: if the runner is swapped for another, the gates do not change.
+The runner holds no rules of its own. It cannot skip a stage, loosen a check or pick an approver, because those live in the workflow definition. That keeps it small, replaceable and easy to audit: if the runner is swapped for another, the gates do not change.
 
 ## Who owns what
 

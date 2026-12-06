@@ -37,8 +37,9 @@ const CHANGE_LABELS: Record<CatalogAction, string> = {
 
 /**
  * Component-scoped ViewModel for the catalog's upstream card: where the upstream is (and the form to change it), a
- * check of what differs from this catalog, and a pull that files one Gate proposal per difference. A pull never
- * changes the catalog by itself; it publishes `catalog.upstream.pulled`, which the catalog page refreshes on.
+ * check of what differs from this catalog, and a pull that copies each difference straight in, because the person
+ * trusts the upstream's own review. An agent waiting on a change in the Gate is left alone. A pull publishes
+ * `catalog.upstream.pulled`, which the catalog page refreshes on; each agent's history keeps the file it came from.
  */
 @Injectable()
 export class CatalogUpstreamViewModel {
@@ -150,22 +151,22 @@ export class CatalogUpstreamViewModel {
       );
       this.pulled.set(result);
       this.check.set(null);
-      const count = result.proposed.length;
+      const count = result.applied.length;
       this.bus.publish({
         type: 'catalog.upstream.pulled',
         sourceModule: 'catalog',
         payload: result,
         notification: {
-          title: `${count} catalog ${count === 1 ? 'change' : 'changes'} sent to ${this.gateLabel()}`,
-          detail: `From ${result.source}. Each waits there for a decision.`,
+          title: `${count} catalog ${count === 1 ? 'change' : 'changes'} pulled`,
+          detail: `From ${result.source} at ${result.revision}.`,
           severity: count > 0 ? 'success' : 'info',
         },
       });
     });
   }
 
-  openGateItem(gateItemId: string): void {
-    void this.nav.navigate({ target: 'gate-item', id: gateItemId });
+  openAgent(agentId: string): void {
+    void this.nav.navigate({ target: 'catalog-agent', id: agentId });
   }
 
   private async run(work: () => Promise<void>): Promise<void> {

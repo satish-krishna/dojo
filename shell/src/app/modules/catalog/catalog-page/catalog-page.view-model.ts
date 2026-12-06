@@ -54,16 +54,35 @@ export interface CatalogFact {
   readonly code?: boolean;
 }
 
-/** One Gate item in an agent's history, shaped for the timeline. */
+/** Where a pulled change came from: the upstream file's link and sha256 at the pinned revision. */
+export interface CatalogHistoryPull {
+  readonly uri: string | null;
+  readonly hash: string;
+  readonly revision: string;
+}
+
+/**
+ * One row of an agent's history, shaped for the timeline: a Gate item filed under the agent (`gateItemId` set), or a
+ * change pulled from the trusted upstream (`pull` set), which has no Gate item.
+ */
 export interface CatalogHistoryRow {
-  readonly gateItemId: string;
+  readonly key: string;
+  readonly gateItemId: string | null;
+  readonly pull: CatalogHistoryPull | null;
   readonly title: string;
-  readonly status: GateItemStatus;
+  readonly badge: string;
+  readonly badgeVariant: BadgeVariant;
   readonly sentBy: string;
   readonly sentAt: string;
   readonly decided: string | null;
   readonly comment: string | null;
 }
+
+const PULL_TITLES: Record<CatalogAction, string> = {
+  admit: 'Admitted from the upstream',
+  update: 'Updated from the upstream',
+  retire: 'Retired by the upstream',
+};
 
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -101,9 +120,10 @@ function pendingHeadline(action: CatalogAction, version: string | null): string 
 /**
  * Component-scoped ViewModel for the agent catalog: the list of agents with a status filter, the agent the route names
  * (what it is made of: skills and MCP servers with each server's tool allowlist and the environment variables it
- * needs), the change it waits on, and its history, which is every Gate item filed under the agent. It reads only the
- * shell contract tokens and `CatalogOperations`, and refreshes on `catalog.*` and `gate.*` events, so an approval in
- * the Gate inbox shows here at once. Nothing here changes the catalog: every change goes through the Gate.
+ * needs), the change it waits on, and its history: every Gate item filed under the agent, and every change pulled from
+ * the catalog's upstream with the file it came from. It reads only the shell contract tokens and `CatalogOperations`,
+ * and refreshes on `catalog.*` and `gate.*` events, so an approval in the Gate inbox shows here at once. Changes made
+ * here are proposals, which go through the Gate.
  */
 @Injectable()
 export class CatalogPageViewModel {
@@ -239,20 +259,47 @@ export class CatalogPageViewModel {
     };
   });
 
-  readonly history = computed<readonly CatalogHistoryRow[]>(() =>
-    this.historyItems().map((item) => ({
-      gateItemId: item.gateItemId,
-      title: item.proposal.title,
-      status: item.status,
-      sentBy: item.submittedByName,
-      sentAt: this.when(item.submittedAt),
-      decided:
-        item.decidedByName && item.decidedAt
-          ? `${item.decidedByName}, ${this.when(item.decidedAt)}`
-          : null,
-      comment: item.decisionComment,
-    })),
-  );
+  /** Gate items and upstream pulls together, newest first. */
+  readonly history = computed<readonly CatalogHistoryRow[]>(() => {
+    const gate = this.historyItems().map((item) => ({
+      at: item.submittedAt,
+      row: {
+        key: item.gateItemId,
+        gateItemId: item.gateItemId,
+        pull: null,
+        title: item.proposal.title,
+        badge: GATE_STATUS_VIEW[item.status].label,
+        badgeVariant: GATE_STATUS_VIEW[item.status].variant,
+        sentBy: item.submittedByName,
+        sentAt: this.when(item.submittedAt),
+        decided:
+          item.decidedByName && item.decidedAt
+            ? `${item.decidedByName}, ${this.when(item.decidedAt)}`
+            : null,
+        comment: item.decisionComment,
+      } satisfies CatalogHistoryRow,
+    }));
+    const pulls = (this.selected()?.pulls ?? []).map((pull, index) => ({
+      at: pull.pulledAt,
+      row: {
+        key: `pull-${index}`,
+        gateItemId: null,
+        pull: { uri: pull.uri, hash: pull.hash, revision: pull.revision },
+        title: pull.version
+          ? `${PULL_TITLES[pull.action]}, version ${pull.version}`
+          : PULL_TITLES[pull.action],
+        badge: 'Pulled',
+        badgeVariant: 'secondary',
+        sentBy: pull.pulledBy,
+        sentAt: this.when(pull.pulledAt),
+        decided: `From ${pull.source}`,
+        comment: null,
+      } satisfies CatalogHistoryRow,
+    }));
+    return [...gate, ...pulls]
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .map((entry) => entry.row);
+  });
 
   /** The changes the open agent allows now. One sent back by the Gate can be revised with the same action. */
   readonly proposalOptions = computed<readonly CatalogProposalOption[]>(() => {
@@ -417,14 +464,6 @@ export class CatalogPageViewModel {
 
   statusVariant(status: CatalogStatus): BadgeVariant {
     return STATUS_VIEW[status].variant;
-  }
-
-  gateStatusLabel(status: GateItemStatus): string {
-    return GATE_STATUS_VIEW[status].label;
-  }
-
-  gateStatusVariant(status: GateItemStatus): BadgeVariant {
-    return GATE_STATUS_VIEW[status].variant;
   }
 
   pinned(source: string, ref: string | null): string {

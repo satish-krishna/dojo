@@ -71,7 +71,7 @@ public sealed record CatalogPendingChange(
 /// <summary>
 /// One entry as the catalog API shows it: where its admission stands (<c>unlisted</c>, <c>proposed</c>, <c>admitted</c>,
 /// <c>change_pending</c> or <c>retired</c>), the entry as the catalog holds it (null until first admitted), the change it
-/// waits on, and its latest Gate item.
+/// waits on, its latest Gate item, and the changes pulled into it from the upstream (oldest first).
 /// </summary>
 public sealed record CatalogEntryView(
     string Id,
@@ -79,7 +79,23 @@ public sealed record CatalogEntryView(
     CatalogEntry? Entry,
     CatalogPendingChange? Pending,
     string? GateItemId,
-    string? GateStatus);
+    string? GateStatus,
+    IReadOnlyList<CatalogUpstreamPull>? Pulls = null);
+
+/// <summary>
+/// One change copied into the catalog from its upstream: what it did, where from (source, pinned revision, the file's
+/// link and sha256), the upstream's own evidence for that version, and who pulled it when.
+/// </summary>
+public sealed record CatalogUpstreamPull(
+    string Action,
+    string? Version,
+    string Source,
+    string Revision,
+    string? Uri,
+    string Hash,
+    IReadOnlyList<GateEvidence>? Evidence,
+    string PulledBy,
+    string PulledAt);
 
 /// <summary>The result of a proposal: the entry's view and the Gate item now waiting for the person.</summary>
 public sealed record CatalogProposalOutcome(CatalogEntryView? Entry, GateSubmissionRecord? GateItem, string? Error, int StatusCode)

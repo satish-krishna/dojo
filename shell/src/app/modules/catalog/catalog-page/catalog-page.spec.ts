@@ -3,6 +3,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { MODULE_HARNESS, provideModuleHarness } from '@satish-krishna/dojo-module-harness';
 import { of, throwError, type Observable } from 'rxjs';
 import type { CatalogListResponse } from '../catalog.models';
+import { CatalogOperations } from '../catalog.operations';
 import { SAMPLE_CATALOG_ENTRIES } from '../catalog.sample-fallback';
 import { Transport } from '../../../transport';
 import { CatalogPage } from './catalog-page';
@@ -89,6 +90,21 @@ describe('CatalogPage', () => {
     expect(harness.navigations()).toContainEqual({ target: 'gate-item', id: 'sample-catalog-7' });
   });
 
+  it('shows a change pulled from the upstream in the history, with the file it came from', async () => {
+    const { fixture, vm, root } = await setup({ itemId: 'reply-drafter' });
+    const ops = TestBed.inject(CatalogOperations);
+    await ops.pullUpstream();
+    await vm.refresh();
+    fixture.detectChanges();
+    const [pulled, admitted] = vm.history();
+    expect(pulled.gateItemId).toBeNull();
+    expect(pulled.title).toBe('Updated from the upstream, version 1.1.0');
+    expect(pulled.pull?.hash).toBe('sha256:sample-reply-drafter-1.1.0');
+    expect(admitted.gateItemId).toBe('sample-catalog-1');
+    expect(root.textContent).toContain('Upstream file at 5a3c9e1d2b7f');
+    expect(root.textContent).toContain('From github:sample-org/sample-agent-catalog@main');
+  });
+
   it('describes a proposed agent from its pending entry until it is admitted', async () => {
     const { vm, root } = await setup({ itemId: 'order-lookup' });
     expect(vm.showsProposal()).toBe(true);
@@ -153,7 +169,7 @@ describe('CatalogPage', () => {
     expect(vm.composing()).toBeNull();
     expect(vm.selected()?.status).toBe('change_pending');
     expect(vm.pending()?.headline).toBe('Update to version 1.1.0.');
-    expect(vm.history()[0].status).toBe('awaiting_approval');
+    expect(vm.history()[0].badge).toBe('Waiting');
     expect(root.textContent).toContain('It waits there for a decision.');
 
     vm.openGateItem(vm.sentGateItemId() ?? '');

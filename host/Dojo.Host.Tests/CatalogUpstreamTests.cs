@@ -14,8 +14,9 @@ using Xunit;
 namespace Dojo.Host.Tests;
 
 /// <summary>
-/// Pulling the catalog from its upstream: a pull files one ordinary proposal per difference and never writes the
-/// catalog itself, so every change still waits for the person in the Gate.
+/// Pulling the catalog from its upstream: the person trusts the upstream's own review, so a pull copies each difference
+/// straight into the catalog and keeps the file's link and hash in the agent's history. A change waiting in the Gate is
+/// left for the person.
 /// </summary>
 public sealed class CatalogUpstreamTests : IDisposable
 {
@@ -104,7 +105,7 @@ public sealed class CatalogUpstreamTests : IDisposable
     private sealed record UpstreamView(CatalogUpstreamConfig? Config);
 
     [Fact]
-    public async Task APullFilesOneProposalPerDifferenceAndTheCatalogChangesOnlyOnApproval()
+    public async Task APullCopiesEachDifferenceIntoTheCatalogAndKeepsItInTheAgentsHistory()
     {
         await using var factory = CreateFactory();
         var (agent, person) = Clients(factory);
@@ -135,47 +136,57 @@ public sealed class CatalogUpstreamTests : IDisposable
             new (string, string, string?, string?)[] { ("reply-drafter", "update", "1.0.0", "1.1.0"), ("triage-helper", "admit", null, "1.0.0") },
             check.Changes.Select(c => (c.Id, c.Action, c.LocalVersion, c.UpstreamVersion)).ToArray());
         Assert.Contains(check.Problems, p => p.StartsWith("entries/broken.json", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
 
-        // The pull files proposals; it writes nothing.
+        // The pull writes both changes into the catalog, with no Gate item.
         var pullResponse = await agent.PostAsync("/api/catalog/upstream/pull", null);
         Assert.True(pullResponse.IsSuccessStatusCode, await pullResponse.Content.ReadAsStringAsync());
         var pull = (await pullResponse.Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
-        Assert.Equal(new[] { "reply-drafter", "triage-helper" }, pull.Proposed.Select(p => p.Id).ToArray());
-        Assert.False(File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
+        Assert.Equal(new[] { "reply-drafter", "triage-helper" }, pull.Applied.Select(p => p.Id).ToArray());
+        Assert.Empty(pull.Skipped);
+        Assert.Equal("1.0.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "triage-helper.json")))!.Version);
+        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "reply-drafter.json")))!.Version);
+        Assert.Empty((await agent.GetFromJsonAsync<GateSubmissionRecord[]>("/api/gate/submissions?parentId=dojo-catalog-triage-helper"))!);
 
-        var admit = (await agent.GetFromJsonAsync<GateSubmissionRecord>($"/api/gate/submissions/{pull.Proposed[1].GateItemId}"))!;
-        var upstream = Assert.Single(admit.Proposal.Evidence!, e => e.Kind == CatalogUpstreamService.EvidenceKind);
-        Assert.Equal(GateEvidenceHash(Path.Combine(_upstreamPath, "catalog", "entries", "triage-helper.json")), upstream.Hash);
-        Assert.Contains(admit.Proposal.Evidence!, e => e.Kind == "evals");
-        Assert.Empty(admit.MissingEvidence ?? []);
+        // The agent's history keeps where it came from: the file's sha256, the revision and the upstream's evidence.
+        var helper = (await agent.GetFromJsonAsync<CatalogEntryView>("/api/catalog/entries/triage-helper"))!;
+        Assert.Equal(CatalogAdmissionService.Admitted, helper.Status);
+        var record = Assert.Single(helper.Pulls!);
+        Assert.Equal(("admit", "1.0.0", pull.Revision), (record.Action, record.Version, record.Revision));
+        Assert.Equal(GateEvidenceHash(Path.Combine(_upstreamPath, "catalog", "entries", "triage-helper.json")), record.Hash);
+        Assert.Contains(record.Evidence!, e => e.Kind == "evals");
 
-        // The update came without evals, so the Gate policy holds it until someone adds them.
-        var update = (await agent.GetFromJsonAsync<GateSubmissionRecord>($"/api/gate/submissions/{pull.Proposed[0].GateItemId}"))!;
-        Assert.Contains("evals", update.MissingEvidence ?? []);
-
-        // Pulling again files nothing new: both changes already wait exactly as the upstream has them.
+        // Pulling again changes nothing.
         var again = await (await agent.PostAsync("/api/catalog/upstream/check", null)).Content.ReadFromJsonAsync<CatalogUpstreamCheck>();
         Assert.Empty(again!.Changes);
 
-        // Approving the admission writes the upstream's entry.
-        (await person.PostAsJsonAsync($"/api/gate/submissions/{admit.GateItemId}/decide", new GateDecisionRequest("approve", null))).EnsureSuccessStatusCode();
-        await GateTestSupport.WaitForStatusAsync(agent, admit.GateItemId, GateLifecycle.Applied);
-        await WaitFor(() => File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
+        // A change waiting in the Gate is the person's to decide, so the upstream leaves that agent alone.
+        var local = drafter with { Version = "1.1.1" };
+        (await agent.PostAsJsonAsync("/api/catalog/entries/reply-drafter/proposals", new CatalogProposalRequest("update", local, "Local fix."))).EnsureSuccessStatusCode();
 
-        // When the upstream retires it, the next check proposes the retirement; a changed upstream for an agent that
-        // already waits is reported, not filed.
+        // The upstream retires the helper and moves the drafter on.
         File.Delete(Path.Combine(_upstreamPath, "catalog", "entries", "triage-helper.json"));
         WriteUpstream("retired", "triage-helper", Entry("triage-helper", "1.0.0"));
         WriteUpstream("entries", "reply-drafter", drafter with { Version = "1.2.0" });
-        var retire = await (await agent.PostAsync("/api/catalog/upstream/check", null)).Content.ReadFromJsonAsync<CatalogUpstreamCheck>();
-        var byId = retire!.Changes.ToDictionary(c => c.Id);
-        Assert.Equal("retire", byId["triage-helper"].Action);
-        Assert.Null(byId["triage-helper"].Blocked);
-        Assert.NotNull(byId["reply-drafter"].Blocked);
-
         var second = (await (await agent.PostAsync("/api/catalog/upstream/pull", null)).Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
-        Assert.Equal("triage-helper", Assert.Single(second.Proposed).Id);
-        Assert.Equal("reply-drafter", Assert.Single(second.Skipped).Id);
+        Assert.Equal(("triage-helper", "retire"), (Assert.Single(second.Applied).Id, second.Applied[0].Action));
+        var waits = Assert.Single(second.Skipped);
+        Assert.Equal("reply-drafter", waits.Id);
+        Assert.Contains("waits on a change in the Gate", waits.Blocked);
+
+        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper.json")));
+        Assert.False(File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
+        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "reply-drafter.json")))!.Version);
+        var retired = (await agent.GetFromJsonAsync<CatalogEntryView>("/api/catalog/entries/triage-helper"))!;
+        Assert.Equal(CatalogAdmissionService.Retired, retired.Status);
+        Assert.Equal(new[] { "admit", "retire" }, retired.Pulls!.Select(p => p.Action).ToArray());
+
+        // The upstream brings it back: a retired agent is admitted again by the next pull.
+        File.Delete(Path.Combine(_upstreamPath, "catalog", "retired", "triage-helper.json"));
+        WriteUpstream("entries", "triage-helper", Entry("triage-helper", "1.1.0"));
+        var third = (await (await agent.PostAsync("/api/catalog/upstream/pull", null)).Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
+        Assert.Contains(third.Applied, a => a.Id == "triage-helper" && a.Action == "admit");
+        Assert.Equal(CatalogAdmissionService.Admitted, (await agent.GetFromJsonAsync<CatalogEntryView>("/api/catalog/entries/triage-helper"))!.Status);
     }
 
     [Fact]

@@ -1,14 +1,14 @@
 # Agent catalog
 
-Status: the entry format and admission are implemented in the `.NET 10` Dojo host (`host/Dojo.Host/Catalog/`), on the embedded workflow engine and the Gate. The catalog's read screens in the shell come next; until then the catalog is reached through its API and every proposal shows up in the Gate inbox like any other.
+Status: the entry format, admission and upstream pulls are implemented in the `.NET 10` Dojo host (`host/Dojo.Host/Catalog/`), on the embedded workflow engine and the Gate, with screens in the shell's `catalog` module.
 
-The catalog is the register of every agent Dojo may run. An agent is a list of skills and MCP servers, each pinned to where it comes from, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
+The catalog is the register of every agent Dojo may run. An agent is a list of skills and MCP servers, each pinned to where it comes from, and someone who answers for it. An agent enters the catalog, changes in it or leaves it in one of two ways: the person approves a proposed change through the Gate, with the evidence the Gate policy asks for, or a pull copies it from the catalog's upstream, the repository whose own review the person chose to trust (see [Upstream](#upstream)).
 
 ## Where the catalog lives
 
 The catalog is data, not a service. It is a folder, usually a clone of the deployment's catalog repository, that `Host:AgentCatalog:Path` names. It holds one JSON file per agent: `entries/<id>.json` for admitted agents and `retired/<id>.json` for retired ones. Each file follows `host/schemas/catalog-entry.schema.json`. The desktop app keeps its catalog under its app data folder (`agent-catalog/`).
 
-The host reads the folder at every request and writes it only from the Gate's effect, after the person has approved. A write replaces the file whole, so a reader never sees half an entry. Committing and pushing the folder to its repository is left to the deployment; pulling a catalog repository the way the Knowledge Base pulls its upstream comes later.
+The host reads the folder at every request and writes it only from the Gate's effect, after the person has approved, or from a pull of the upstream. A write replaces the file whole, so a reader never sees half an entry. Committing and pushing the folder to a repository is left to the deployment.
 
 `host/samples/agent-catalog/` is a fictional sample with one entry.
 
@@ -63,7 +63,7 @@ The catalog module (`/catalog`) lists every agent with its version, what it is m
 
 ![Agent catalog list with sample agents in each status](assets/catalog-list-dark.png)
 
-An agent's page (`/catalog/<id>`) shows its skills, each pinned, and its MCP servers with the tools this agent may call on each and the environment variables a server needs (names only). A change the agent waits on shows beside them with a link to its Gate item, and the history below lists every Gate item filed under the agent (`GET /api/gate/submissions?parentId=dojo-catalog-<id>`), newest first, each linking to the Gate inbox.
+An agent's page (`/catalog/<id>`) shows its skills, each pinned, and its MCP servers with the tools this agent may call on each and the environment variables a server needs (names only). A change the agent waits on shows beside them with a link to its Gate item, and the history below lists, newest first, every Gate item filed under the agent (`GET /api/gate/submissions?parentId=dojo-catalog-<id>`), each linking to the Gate inbox, and every change pulled from the upstream, with a link to the upstream file at its revision and the file's sha256.
 
 ![An agent waiting on an update, with its skills, MCP servers and history](assets/catalog-agent-change-pending-dark.png)
 
@@ -83,21 +83,28 @@ Without a host the screens fall back to clearly marked sample agents so previews
 
 ## Upstream
 
-A team usually keeps its catalog in a repository of its own, laid out like the catalog folder: `entries/<id>.json`, `retired/<id>.json`, and optionally `evidence/<id>.json`, a JSON list of evidence (`kind`, `label`, `uri`, `hash`, `summary`) for the version listed. The host's catalog follows it by pull, and a pull never writes the catalog: it files one ordinary proposal per difference, so each change still waits for the person in the Gate.
+A team usually keeps its catalog in a repository of its own, laid out like the catalog folder: `entries/<id>.json`, `retired/<id>.json`, and optionally `evidence/<id>.json`, a JSON list of evidence (`kind`, `label`, `uri`, `hash`, `summary`) for the version listed. The host's catalog follows it by pull. The person chose the upstream and trusts its own review (its pull requests, owners and evals), so a pull copies each difference straight into the catalog, without a Gate item. What stays is the trail: each pulled change is kept in the agent's history with the file it came from.
 
 - **Where it is.** `upstream.json` in the catalog folder: `type` is `github` (`repository` as owner/name, `ref`, default `main`) or `folder` (`path`, for example a clone the person keeps up to date); `directory` is the catalog's folder inside it; `tokenEnv` names the environment variable holding a token for a private repository, never the token. Only the person can set it (`PUT /api/catalog/upstream`). The GitHub kind resolves the ref to a commit and reads that commit's archive, so a pull is pinned to one revision.
 - **What differs.** For each agent the upstream lists: admit it when this catalog does not have it or retired it, update it when the entry differs. For each agent the upstream retired: retire it here if it is admitted. An agent the upstream does not mention is left alone, so local agents stay. An agent that already waits on the same change is skipped silently; one that waits on another change is reported and left. Files that are not valid entries are reported, never used.
-- **What a proposal carries.** The upstream entry, a note naming the source and revision, an `upstream` piece of evidence pointing at the file (its link on GitHub and its sha256), and the upstream's own evidence for the agent. The Gate policy still decides what Approve waits for, so an upstream without evals for an update is held like any other proposal.
+- **What a pull does.** For each difference it moves the agent's statechart to where the upstream puts it (`catalog.sync`), writes the file, and announces `catalog.entry.changed`. An agent that waits on a change in the Gate is left alone and reported, because that change is the person's to decide; pull again once it is decided.
+- **What the history keeps.** Each pull is recorded in the agent's admission entity (`pulls`, the latest 50; older ones stay in the entity's transition log): the action and version, the source and the revision it was pinned to, the file's link (on GitHub, at that commit) and sha256, the upstream's own evidence for that version, and who pulled it when. `GET /api/catalog/entries/{id}` returns them as `pulls`.
+- **Agents recorded before pulls.** An agent whose admission entity was created before this change runs an older version of the platform statechart, which has no `catalog.sync`; a pull reports it and leaves it, and a proposal through the Gate still works for it.
 
-The list page's Upstream card sets the upstream, checks it and proposes the ready changes; the pulled proposals are linked from the card and announced in the notifications.
+The list page's Upstream card sets the upstream, checks it and pulls the ready changes; the pulled agents are linked from the card and the pull is announced in the notifications.
 
-![The Upstream card after a check: two changes ready to propose and one that waits](assets/catalog-upstream-check-dark.png)
+![The Upstream card after a check: two changes ready to pull and one that waits](assets/catalog-upstream-check-dark.png)
+
+![The Upstream card after a pull: two agents changed, one left because it waits in the Gate](assets/catalog-upstream-pulled-dark.png)
+
+![An agent's history with a pulled update above the Gate item that admitted it](assets/catalog-agent-history-pulled-dark.png)
 
 ## Who can change what
 
 - Agents may read the catalog and propose changes. Only the person at the desktop decides (see [docs/gate.md](gate.md)).
+- Only the person chooses the upstream. Anyone may run a pull, agents included, because what it copies is fixed by that choice; the history records who pulled.
 - The `dojo-` prefix is reserved for the platform: nobody, the person included, can create an engine entity with a `dojo-` type or id, or send commands to one, through the engine's own API. So the entity cannot be moved and its id cannot be taken outside the catalog API.
-- The folder is written by the Gate's effect only. An external module may take over the `catalog` module id through `Host:ModuleBackends`, in which case it receives the signed effect instead.
+- The folder is written by the Gate's effect and by upstream pulls only. An external module may take over the `catalog` module id through `Host:ModuleBackends`, in which case it receives the signed effect instead.
 
 ## API
 
@@ -109,10 +116,10 @@ The list page's Upstream card sets the upstream, checks it and proposes the read
 
 | `GET /api/catalog/upstream` | `{ config }`: the upstream, or null. |
 | `PUT /api/catalog/upstream` | Sets the upstream. Person only (403 otherwise); 400 for a bad configuration. |
-| `POST /api/catalog/upstream/check` | `{ config, source, revision, changes, problems }`: what a pull would propose, and what waits. 502 when the upstream cannot be read. |
-| `POST /api/catalog/upstream/pull` | Files the proposals: `{ source, revision, proposed, skipped, problems }`. 409 when there is no upstream. |
+| `POST /api/catalog/upstream/check` | `{ config, source, revision, changes, problems }`: what a pull would change, and what waits. 502 when the upstream cannot be read. |
+| `POST /api/catalog/upstream/pull` | Copies the changes in: `{ source, revision, applied, skipped, problems }`. 409 when there is no upstream. |
 
-Events: `catalog.entry.changed` on the event bus after a change is written, beside the Gate's own `gate.*` events.
+Events: `catalog.entry.changed` on the event bus after a change is written (from the Gate, or with `pulledFrom` and `revision` from a pull), beside the Gate's own `gate.*` events.
 
 ## Tests
 
@@ -123,8 +130,4 @@ Events: `catalog.entry.changed` on the event bus after a change is written, besi
 - a reopened, stale approval failing its effect;
 - refusals of bad entries and of engine-route bypasses.
 
-`host/Dojo.Host.Tests/CatalogUpstreamTests.cs` covers the upstream: a folder upstream checked and pulled into proposals that carry its evidence, a repeat pull filing nothing, a retirement upstream, a change for an agent that already waits reported and left, the GitHub reader on a fake archive (ref resolved to a commit, the catalog folder inside the repository, the token header), and refused configurations.
-
-## Next
-
-- The runner starting only what the catalog lists, at the version listed.
+`host/Dojo.Host.Tests/CatalogUpstreamTests.cs` covers the upstream: a folder upstream checked and pulled straight into the catalog with no Gate item, the pull kept in the agent's history with the file's sha256 and the upstream's evidence, a repeat pull changing nothing, an agent that waits in the Gate reported and left, a retirement and a re-admission by the upstream, the GitHub reader on a fake archive (ref resolved to a commit, the catalog folder inside the repository, the token header), and refused configurations.

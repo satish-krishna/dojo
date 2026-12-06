@@ -9,8 +9,9 @@
       }
     </div>
     <p hlmCardDescription>
-      Pull the catalog from the repository or folder your team keeps it in. A pull files one
-      proposal per difference in {{ vm.gateLabel() }}; nothing changes until each is approved.
+      Pull the catalog from the repository or folder your team keeps it in. Its own review is
+      trusted, so a pull copies each difference straight in; an agent waiting on a change in
+      {{ vm.gateLabel() }} is left for you to decide.
     </p>
   </hlm-card-header>
   <div hlmCardContent>
@@ -149,7 +150,7 @@
                           <span hlmMuted>{{ blocked }}</span>
                         </div>
                       } @else {
-                        <span hlmBadge variant="warning">Ready to propose</span>
+                        <span hlmBadge variant="warning">Ready to pull</span>
                       }
                     </td>
                   </tr>
@@ -165,17 +166,17 @@
 
       @if (vm.pulled(); as result) {
         <p hlmSmall role="status">
-          Sent {{ result.proposed.length }} to {{ vm.gateLabel() }} from {{ result.source }}.
+          Pulled {{ result.applied.length }} from {{ result.source }} at {{ result.revision }}.
         </p>
-        @for (item of result.proposed; track item.gateItemId) {
+        @for (item of result.applied; track item.id) {
           <button
             hlmBtn
             variant="link"
             size="sm"
             class="catalog-upstream__open"
-            (click)="vm.openGateItem(item.gateItemId)"
+            (click)="vm.openAgent(item.id)"
           >
-            {{ item.action }} {{ item.id }}
+            {{ item.action }} {{ item.id }}{{ item.version ? ' ' + item.version : '' }}
           </button>
         }
         @for (skip of result.skipped; track skip.id) {
@@ -210,7 +211,7 @@
           @if (vm.ready() > 0) {
             <button hlmBtn size="sm" [disabled]="vm.busy()" (click)="vm.pull()">
               <ng-icon hlmIcon name="lucideGitPullRequestArrow" />
-              Propose {{ vm.ready() }} {{ vm.ready() === 1 ? 'change' : 'changes' }}
+              Pull {{ vm.ready() }} {{ vm.ready() === 1 ? 'change' : 'changes' }}
             </button>
           }
         }

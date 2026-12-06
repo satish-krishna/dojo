@@ -439,12 +439,11 @@ export function sampleUpstreamCheck(
     };
     if (local?.pending) {
       const action = local.status === 'change_pending' ? 'update' : 'admit';
-      if (local.pending.entry?.version !== upstream.version)
-        changes.push({
-          ...base,
-          action,
-          blocked: `Agent '${upstream.id}' already waits on a change; decide that one first.`,
-        });
+      changes.push({
+        ...base,
+        action,
+        blocked: `Agent '${upstream.id}' waits on a change in the Gate; decide that one first.`,
+      });
     } else if (!local || local.status === 'retired' || local.status === 'unlisted') {
       changes.push({ ...base, action: 'admit', blocked: null });
     } else if (local.entry?.version !== upstream.version) {

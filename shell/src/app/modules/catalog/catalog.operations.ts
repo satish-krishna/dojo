@@ -7,6 +7,7 @@ import {
   type CatalogProposalOutcome,
   type CatalogUpstreamCheck,
   type CatalogUpstreamConfig,
+  type CatalogUpstreamPull,
   type CatalogUpstreamPullResult,
   catalogParentId,
 } from './catalog.models';
@@ -27,7 +28,8 @@ export interface CatalogRead {
 
 /**
  * Operations facade for the agent catalog over jig's transport port: list the agents, read one, read the Gate items
- * filed under it (its history), and propose a change, which the host files as a Gate item. Behind the `.NET` Dojo host every call reaches `/api/catalog/entries` or
+ * filed under it (its history), propose a change, which the host files as a Gate item, and follow the catalog's upstream,
+ * whose pulls the host copies straight in. Behind the `.NET` Dojo host every call reaches `/api/catalog/entries` or
  * `/api/gate/submissions?parentId=`. When the first list read fails because no host is running (static previews and the
  * browser gates), reads switch to clearly marked sample fixtures, so the screens still render and a proposal
  * can be tried in memory. Once a live host has answered, a failed call is never faked: its error reaches the caller.
@@ -93,34 +95,45 @@ export class CatalogOperations {
     return sampleUpstreamCheck(this.sampleUpstream, this.samples);
   }
 
-  /** Files one proposal per difference the upstream has; in sample mode each goes through the sample proposal. */
+  /** Copies each difference the upstream has into the catalog; in sample mode the sample agents change in memory. */
   async pullUpstream(): Promise<CatalogUpstreamPullResult> {
     if (this.liveHost !== false)
       return firstValueFrom(this.transport.request('catalog.pullUpstream', undefined));
     const check = sampleUpstreamCheck(this.sampleUpstream, this.samples);
-    const proposed: {
-      id: string;
-      action: CatalogUpstreamCheck['changes'][number]['action'];
-      gateItemId: string;
-    }[] = [];
+    const now = new Date().toISOString();
+    const applied: CatalogUpstreamPullResult['applied'][number][] = [];
     for (const change of check.changes.filter((c) => c.blocked === null)) {
-      const outcome = this.proposeSample({
-        entryId: change.id,
+      const entry = check.entries[change.id] ?? null;
+      const pull: CatalogUpstreamPull = {
         action: change.action,
-        entry: check.entries[change.id] ?? null,
-        note: `From the catalog upstream ${check.source} at ${check.revision}.`,
-        evidence: [],
-      });
-      proposed.push({
+        version: change.upstreamVersion,
+        source: check.source ?? '',
+        revision: check.revision ?? '',
+        uri: `https://github.com/${this.sampleUpstream?.repository ?? ''}/blob/${check.revision ?? ''}/entries/${change.id}.json`,
+        hash: `sha256:sample-${change.id}-${change.upstreamVersion ?? ''}`,
+        evidence: null,
+        pulledBy: 'You (sample)',
+        pulledAt: now,
+      };
+      const current = this.samples.find((view) => view.id === change.id);
+      const next: CatalogEntryView = {
         id: change.id,
-        action: change.action,
-        gateItemId: outcome.gateItem.gateItemId,
-      });
+        status: change.action === 'retire' ? 'retired' : 'admitted',
+        entry: change.action === 'retire' ? (current?.entry ?? null) : entry,
+        pending: null,
+        gateItemId: current?.gateItemId ?? null,
+        gateStatus: current?.gateStatus ?? null,
+        pulls: [...(current?.pulls ?? []), pull],
+      };
+      this.samples = current
+        ? this.samples.map((view) => (view.id === change.id ? next : view))
+        : [...this.samples, next].sort((x, y) => x.id.localeCompare(y.id));
+      applied.push({ id: change.id, action: change.action, version: change.upstreamVersion });
     }
     return {
       source: check.source ?? '',
       revision: check.revision ?? '',
-      proposed,
+      applied,
       skipped: check.changes.filter((c) => c.blocked !== null),
       problems: check.problems,
     };
