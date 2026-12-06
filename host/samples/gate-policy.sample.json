@@ -4,6 +4,8 @@
   "rules": [
     { "module": "workflows", "action": "publish", "requireEvidence": ["review"] },
     { "module": "statecharts", "action": "publish", "requireEvidence": ["review"] },
-    { "module": "knowledge", "resourceType": "*", "action": "*", "requireEvidence": ["review"] }
+    { "module": "knowledge", "resourceType": "*", "action": "*", "requireEvidence": ["review"] },
+    { "module": "catalog", "resourceType": "agent", "action": "create", "requireEvidence": ["evals", "owner-signoff"] },
+    { "module": "catalog", "resourceType": "agent", "action": "update", "requireEvidence": ["evals", "owner-signoff"] }
   ]
 }

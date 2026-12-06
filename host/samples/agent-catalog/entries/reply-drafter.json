@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "reply-drafter",
+  "name": "Reply drafter (sample)",
+  "version": "1.0.0",
+  "summary": "Sample fixture: drafts replies to customer support requests from the knowledge base, for a person to approve before they are sent.",
+  "description": null,
+  "owner": {
+    "name": "Support desk owner (sample)",
+    "contact": null
+  },
+  "plugin": {
+    "source": "sample-marketplace/reply-drafter",
+    "ref": "v1.0.0",
+    "hash": "sha256:sample-reply-drafter-1-0-0"
+  },
+  "skills": [
+    "draft-reply",
+    "cite-knowledge"
+  ],
+  "tools": [
+    "knowledge-reader"
+  ],
+  "tags": [
+    "sample",
+    "support"
+  ]
+}

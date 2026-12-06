@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Dojo.Host.Brand;
+using Dojo.Host.Catalog;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
 using Dojo.Host.Identity;
@@ -48,6 +49,7 @@ builder.Services.AddSingleton(sp => GatePolicy.Load(
     sp.GetRequiredService<IOptions<DojoHostOptions>>().Value.Gate.PolicyPath,
     sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
 builder.Services.AddSingleton<GateService>();
+builder.Services.AddSingleton<CatalogAdmissionService>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, ConfluenceAttachmentDistributionProvider>();
@@ -281,6 +283,34 @@ app.MapPost("/api/gate/submissions/{gateItemId}/retry-effect", async (
     HttpContext http,
     GateService gate,
     CancellationToken ct) => GateResult(await gate.RetryEffectAsync(gateItemId, GateActorOf(http), ct)));
+
+// Agent catalog: reads, and admission through the Gate (the catalog entry's statechart waits on its Gate child).
+if (!hostOptions.ModuleBackends.ContainsKey(CatalogAdmissionService.ModuleId))
+{
+    var catalogAdmission = app.Services.GetRequiredService<CatalogAdmissionService>();
+    app.Services.GetRequiredService<GateService>().RegisterInProcessEffectHandler(
+        CatalogAdmissionService.ModuleId,
+        catalogAdmission.ApplyApprovedEffectAsync);
+
+    app.MapGet("/api/catalog/entries", async (CatalogAdmissionService catalog, CancellationToken ct) =>
+        Results.Ok(new { available = catalog.Unavailable is null, reason = catalog.Unavailable, entries = await catalog.ListAsync(ct) }));
+
+    app.MapGet("/api/catalog/entries/{entryId}", async (string entryId, CatalogAdmissionService catalog, CancellationToken ct) =>
+        await catalog.GetAsync(entryId, ct) is { } view ? Results.Ok(view) : Results.NotFound());
+
+    app.MapPost("/api/catalog/entries/{entryId}/proposals", async (
+        string entryId,
+        CatalogProposalRequest request,
+        HttpContext http,
+        CatalogAdmissionService catalog,
+        CancellationToken ct) =>
+    {
+        var outcome = await catalog.ProposeAsync(entryId, request, GateActorOf(http), ct);
+        return outcome.Error is not null
+            ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode)
+            : Results.Accepted($"/api/gate/submissions/{outcome.GateItem!.GateItemId}", new { entry = outcome.Entry, gateItem = outcome.GateItem });
+    });
+}
 
 // Built-in Knowledge Base module API (deferred to YARP if an external backend is configured for "knowledge").
 if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))

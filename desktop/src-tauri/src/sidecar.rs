@@ -441,6 +441,8 @@ fn launch_local_sidecar(
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
         .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
         .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
+        // The agent catalog lives with the app data; admission writes it only after the person approves.
+        .env("Host__AgentCatalog__Path", data_dir.join("agent-catalog").to_string_lossy().to_string())
         .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })
         .env("Host__Shokunin__Persistence", "FileSystem")
         .env("Host__Shokunin__DataPath", wf_data_path.to_string_lossy().to_string())
