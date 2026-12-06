@@ -183,6 +183,18 @@ async fn catalog_history(parent_id: String, state: State<'_, SidecarState>) -> R
     forward_get(&state, &format!("/api/gate/submissions?parentId={}", encode(&parent_id))).await
 }
 
+#[tauri::command]
+async fn catalog_propose(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    let entry_id = body
+        .get("entryId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "entryId is required".to_string())?;
+    let path = format!("/api/catalog/entries/{}/proposals", encode(entry_id.trim()));
+    forward_post(&state, &path, body).await
+}
+
 /// Paths the window may reach through `sidecar_fetch`: the embedded workflow engine and its gated drafts.
 fn is_engine_path(path: &str) -> bool {
     (path.starts_with("/api/modules/workflows/") || path.starts_with("/api/workflows/")) && !path.contains("..")
@@ -579,6 +591,7 @@ pub fn run() {
             catalog_list,
             catalog_get,
             catalog_history,
+            catalog_propose,
             sidecar_fetch,
             knowledge_overview,
             knowledge_system,

@@ -123,4 +123,128 @@ describe('CatalogPage', () => {
     expect(root.textContent).toContain('is not set up');
     expect(root.textContent).toContain('Host:AgentCatalog:Path is not set.');
   });
+
+  it('offers the changes each status allows, and none while a change waits', async () => {
+    const admitted = await setup({ itemId: 'reply-drafter' });
+    expect(admitted.vm.proposalOptions().map((option) => option.action)).toEqual([
+      'update',
+      'retire',
+    ]);
+    TestBed.resetTestingModule();
+    const retired = await setup({ itemId: 'survey-summariser' });
+    expect(retired.vm.proposalOptions().map((option) => option.action)).toEqual(['admit']);
+    TestBed.resetTestingModule();
+    const waiting = await setup({ itemId: 'request-triager' });
+    expect(waiting.vm.proposalOptions()).toEqual([]);
+  });
+
+  it('proposes an update from the agent page and links the new Gate item', async () => {
+    const { fixture, vm, root, harness } = await setup({ itemId: 'reply-drafter' });
+    vm.propose('update');
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Entry (JSON)');
+    const entry = JSON.parse(vm.proposalForm.entryJson().value()) as { version: string };
+    expect(entry.version).toBe('1.0.0');
+    vm.proposalForm.entryJson().value.set(JSON.stringify({ ...entry, version: '1.1.0' }));
+    vm.proposalForm.evidence().value.set('evals | Reply eval run | https://example.com/evals/1');
+
+    await vm.sendProposal();
+    fixture.detectChanges();
+    expect(vm.composing()).toBeNull();
+    expect(vm.selected()?.status).toBe('change_pending');
+    expect(vm.pending()?.headline).toBe('Update to version 1.1.0.');
+    expect(vm.history()[0].status).toBe('awaiting_approval');
+    expect(root.textContent).toContain('It waits there for a decision.');
+
+    vm.openGateItem(vm.sentGateItemId() ?? '');
+    expect(harness.navigations()).toContainEqual({
+      target: 'gate-item',
+      id: vm.history()[0].gateItemId,
+    });
+  });
+
+  it('asks why before proposing a retirement', async () => {
+    const { vm } = await setup({ itemId: 'reply-drafter' });
+    vm.propose('retire');
+    await vm.sendProposal();
+    expect(
+      vm.proposalForm
+        .note()
+        .errors()
+        .map((err) => err.message),
+    ).toContain('Say why the agent is being retired.');
+    expect(vm.selected()?.status).toBe('admitted');
+
+    vm.proposalForm.note().value.set('Replaced by a newer agent.');
+    await vm.sendProposal();
+    expect(vm.selected()?.status).toBe('change_pending');
+    expect(vm.pending()?.headline).toBe('Retire from the catalog.');
+  });
+
+  it('refuses an entry that is not JSON or names no skill or server', async () => {
+    const { vm } = await setup({ itemId: 'reply-drafter' });
+    vm.propose('update');
+    vm.proposalForm.entryJson().value.set('{ not json');
+    await vm.sendProposal();
+    expect(vm.proposalForm.entryJson().errors()[0]?.message).toBe(
+      'The entry must be a JSON object.',
+    );
+    vm.proposalForm
+      .entryJson()
+      .value.set(JSON.stringify({ id: 'reply-drafter', skills: [], mcpServers: [] }));
+    await vm.sendProposal();
+    expect(vm.proposalForm.entryJson().errors()[0]?.message).toBe(
+      'An agent is made of at least one skill or MCP server.',
+    );
+    vm.proposalForm.evidence().value.set('evals');
+    await vm.sendProposal();
+    expect(vm.proposalForm.evidence().errors().length).toBe(1);
+    expect(vm.selected()?.status).toBe('admitted');
+  });
+
+  it('proposes a new agent from the list and opens its page', async () => {
+    const { vm, harness } = await setup();
+    vm.proposeNewAgent();
+    expect(vm.composerTitle()).toBe('Propose a new agent');
+    await vm.sendProposal();
+    expect(harness.navigations()).toContainEqual({ target: 'catalog-agent', id: 'new-agent' });
+    expect(vm.rows().find((row) => row.id === 'new-agent')?.status).toBe('proposed');
+  });
+
+  it('sends the proposal to the live host and shows its refusal', async () => {
+    const calls: { op: string; payload: unknown }[] = [];
+    const live: CatalogListResponse = {
+      available: true,
+      reason: null,
+      entries: SAMPLE_CATALOG_ENTRIES.filter((entry) => entry.id === 'reply-drafter'),
+    };
+    const request: Request = (op, payload) => {
+      calls.push({ op, payload });
+      if (op === 'catalog.propose')
+        return throwError(() => ({ message: 'The entry is identical to the one in the catalog.' }));
+      return of(op === 'catalog.list' ? live : []);
+    };
+    const { vm } = await setup({ itemId: 'reply-drafter', request });
+    vm.propose('update');
+    vm.proposalForm.evidence().value.set('owner-signoff | Signed off by the owner');
+    await vm.sendProposal();
+    const sent = calls.find((call) => call.op === 'catalog.propose')?.payload as {
+      entryId: string;
+      action: string;
+      evidence: { kind: string; label: string; uri: string | null }[];
+    };
+    expect(sent.entryId).toBe('reply-drafter');
+    expect(sent.action).toBe('update');
+    expect(sent.evidence).toEqual([
+      {
+        kind: 'owner-signoff',
+        label: 'Signed off by the owner',
+        uri: null,
+        hash: null,
+        summary: null,
+      },
+    ]);
+    expect(vm.proposalError()).toBe('The entry is identical to the one in the catalog.');
+    expect(vm.composing()).toBe('update');
+  });
 });
