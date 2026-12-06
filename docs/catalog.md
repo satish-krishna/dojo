@@ -1,0 +1,85 @@
+# Agent catalog
+
+Status: the entry format and admission are implemented in the `.NET 10` Dojo host (`host/Dojo.Host/Catalog/`), on the embedded workflow engine and the Gate. The catalog's read screens in the shell come next; until then the catalog is reached through its API and every proposal shows up in the Gate inbox like any other.
+
+The catalog is the register of every agent Dojo may run. An agent is a packaged role, a Claude Code plugin with its skills and tools, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
+
+## Where the catalog lives
+
+The catalog is data, not a service. It is a folder, usually a clone of the deployment's catalog repository, that `Host:AgentCatalog:Path` names. It holds one JSON file per agent: `entries/<id>.json` for admitted agents and `retired/<id>.json` for retired ones. Each file follows `host/schemas/catalog-entry.schema.json`. The desktop app keeps its catalog under its app data folder (`agent-catalog/`).
+
+The host reads the folder at every request and writes it only from the Gate's effect, after the person has approved. A write replaces the file whole, so a reader never sees half an entry. Committing and pushing the folder to its repository is left to the deployment; pulling a catalog repository the way the Knowledge Base pulls its upstream comes later.
+
+`host/samples/agent-catalog/` is a fictional sample with one entry.
+
+## An entry
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `schemaVersion` | yes | `1` |
+| `id` | yes | Lowercase words joined by hyphens, at most 64 characters; the file name without `.json`. |
+| `name`, `summary` | yes | What the agent is called and what it does. `description` takes longer Markdown. |
+| `version` | yes | Semantic version of the agent's package. |
+| `owner.name` | yes | Who answers for the agent; `owner.contact` is optional. |
+| `plugin.source` | yes | Where the plugin comes from (a marketplace entry or a repository reference), pinned by `plugin.ref` and `plugin.hash`. |
+| `skills`, `tools`, `tags` | no | Names, for reading and searching. |
+
+The entry describes the agent. The proof that it works travels with each proposal as Gate evidence, so it is checked against the policy when the person decides and kept in the Gate's record, not copied into the catalog.
+
+## Admission
+
+Each agent has an engine entity of the platform type `dojo-catalog-entry` (id `dojo-catalog-<entry id>`) that records where it stands. A proposed change is a draft held in that entity's data, with a hash over the action and the canonical entry. The host opens a Gate item for it as the entity's child, and the entity waits on that child.
+
+```mermaid
+stateDiagram-v2
+    [*] --> unlisted
+    unlisted --> proposed : propose admit
+    unlisted --> admitted : adopt (already in the folder)
+    proposed --> admitted : Gate child applied
+    proposed --> unlisted : Gate child rejected or withdrawn
+    proposed --> retired : rejected or withdrawn, if it was retired before
+    admitted --> change_pending : propose update or retire
+    change_pending --> admitted : update applied, or change rejected or withdrawn
+    change_pending --> retired : retire applied
+    retired --> proposed : propose admit
+```
+
+- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`.
+- **Decide**: in the Gate inbox, as for every proposal. Only the person decides. Approving runs the Gate's `applying` state, whose effect writes the folder. The entity then moves on because its guard sees one more applied child than when it started waiting. Rejecting or withdrawing sends it back where it was, by the same count of closed children.
+- **Send back and revise**: when the person sends a proposal back, proposing the same action again files a new revision of the same Gate item rather than a new one. The entity's draft is replaced, and a decision on the old revision is refused as stale.
+- **One change at a time**: while an entry waits, another proposal for it is refused (409), unless its Gate item was sent back.
+- **Adoption**: an agent already in the folder (committed by hand) is adopted as admitted or retired the first time a change is proposed for it, so the folder and the engine agree.
+- **A closed proposal cannot come back**: the effect checks that the entry still waits on exactly the approved draft. If the person reopens and approves a Gate item that was rejected, or one whose entry has since moved on, the effect fails with a message saying so, the Gate item shows Change failed, and the catalog is unchanged.
+
+The sample Gate policy (`host/samples/gate-policy.sample.json`) asks for `evals` and `owner-signoff` evidence before an agent is admitted or updated; Approve stays off in the inbox until both are attached.
+
+## Who can change what
+
+- Agents may read the catalog and propose changes. Only the person at the desktop decides (see [docs/gate.md](gate.md)).
+- The `dojo-` prefix is reserved for the platform: nobody, the person included, can create an engine entity with a `dojo-` type or id, or send commands to one, through the engine's own API. So the entity cannot be moved and its id cannot be taken outside the catalog API.
+- The folder is written by the Gate's effect only. An external module may take over the `catalog` module id through `Host:ModuleBackends`, in which case it receives the signed effect instead.
+
+## API
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/catalog/entries` | `{ available, reason, entries }`: every agent in the folder or with an admission entity, with its status, entry, pending change and latest Gate item. `available` is false when there is no catalog folder or no embedded engine. |
+| `GET /api/catalog/entries/{id}` | One entry's view, or 404. |
+| `POST /api/catalog/entries/{id}/proposals` | Proposes `admit`, `update` or `retire`, as above. 400 for an invalid entry, 409 when the entry's status does not allow the action or it already waits, 503 when admission is unavailable. |
+
+Events: `catalog.entry.changed` on the event bus after a change is written, beside the Gate's own `gate.*` events.
+
+## Tests
+
+`host/Dojo.Host.Tests/CatalogAdmissionTests.cs` runs the whole flow on the embedded engine:
+- admit, a rejected update, a sent-back update revised and approved, and a retire;
+- adoption of a sample entry already in the folder;
+- the evidence policy holding Approve;
+- a reopened, stale approval failing its effect;
+- refusals of bad entries and of engine-route bypasses.
+
+## Next
+
+- The catalog's read screens in the shell: list, entry and history, with links to each Gate item.
+- Pulling the catalog repository from its upstream.
+- The runner starting only what the catalog lists, at the version listed.

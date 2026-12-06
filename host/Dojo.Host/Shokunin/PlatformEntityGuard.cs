@@ -123,8 +123,8 @@ public static class PlatformEntityGuard
         if (resource == "entities" && HttpMethods.IsPost(method) && segments.Length == 2)
         {
             var body = await ReadBodyAsync(http);
-            return IsReserved(ReadString(body, "definitionId"))
-                ? $"Entities of the platform's own types are created only by the platform."
+            return IsReserved(ReadString(body, "definitionId")) || IsReserved(ReadString(body, "id"))
+                ? $"Entities of the platform's own types and ids are created only by the platform."
                 : null;
         }
 

@@ -29,6 +29,15 @@ public sealed class DojoHostOptions
 
     /// <summary>The Gate: how an approved change is retried, and whether a host without the embedded engine may keep the Gate in memory.</summary>
     public GateOptions Gate { get; set; } = new();
+
+    /// <summary>The agent catalog: a folder of entries the host reads and changes only through the Gate.</summary>
+    public AgentCatalogOptions AgentCatalog { get; set; } = new();
+}
+
+public sealed class AgentCatalogOptions
+{
+    /// <summary>The catalog folder (usually a clone of the deployment's catalog repository), holding <c>entries/</c> and <c>retired/</c>. Unset means no catalog.</summary>
+    public string? Path { get; set; }
 }
 
 public sealed class GateOptions
