@@ -33,6 +33,9 @@ jobs:
           cache: npm
           cache-dependency-path: shell/package-lock.json
       - run: npm ci
+        env:
+          # Shokunin and Kata packages are private GitHub Packages from other repositories.
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
       - name: Verify tag matches package versions
         if: startsWith(github.ref, 'refs/tags/v')
         env:
