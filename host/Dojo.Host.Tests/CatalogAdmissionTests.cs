@@ -76,9 +76,20 @@ public sealed class CatalogAdmissionTests : IDisposable
         return (agent, person);
     }
 
-    private static CatalogEntry Entry(string id, string version, string summary = "Sorts new requests by urgency.") =>
+    private static CatalogEntry Entry(
+        string id,
+        string version,
+        string summary = "Sorts new requests by urgency.",
+        IReadOnlyList<CatalogSkill>? skills = null,
+        IReadOnlyList<CatalogMcpServer>? servers = null) =>
         new(1, id, "Triage helper", version, summary, null, new CatalogOwner("Support desk owner", null),
-            new CatalogPlugin("example-marketplace/triage-helper", $"v{version}", null), ["triage"], null, ["support"]);
+            skills ?? [new CatalogSkill("triage", "example-repo/skills/triage", $"v{version}", null)],
+            servers ?? [new CatalogMcpServer("tickets", "stdio", "npm:@example/tickets-mcp", "2.1.0", null, ["list_tickets", "set_priority"], ["TICKETS_TOKEN"])],
+            null,
+            ["support"]);
+
+    private static CatalogMcpServer Server(string transport = "stdio", string source = "npm:@example/tickets-mcp", IReadOnlyList<string>? tools = null, IReadOnlyList<string>? env = null) =>
+        new("tickets", transport, source, null, null, tools, env);
 
     private static readonly GateEvidence[] Evidence =
     [
@@ -129,6 +140,10 @@ public sealed class CatalogAdmissionTests : IDisposable
         // An agent proposes a new entry; nothing is written until the person approves.
         var admit = await Propose(agent, "triage-helper", "admit", Entry("triage-helper", "1.0.0"));
         Assert.Equal(CatalogAdmissionService.Proposed, admit.Entry.Status);
+        var preview = admit.GateItem.Proposal.Preview.Content.GetString()!;
+        Assert.Contains("**triage** from `example-repo/skills/triage` at `v1.0.0`", preview);
+        Assert.Contains("**tickets** (stdio) from `npm:@example/tickets-mcp` at `2.1.0`: `list_tickets`, `set_priority`; needs `TICKETS_TOKEN`", preview);
+        Assert.Equal(new[] { "example-repo/skills/triage", "npm:@example/tickets-mcp" }, admit.GateItem.Proposal.ContextRefs!.ToArray());
         Assert.Equal("admit", admit.Entry.Pending!.Action);
         Assert.Equal("catalog", admit.GateItem.Proposal.ModuleId);
         Assert.Equal("create", admit.GateItem.Proposal.Action);
@@ -245,6 +260,29 @@ public sealed class CatalogAdmissionTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await agent.PostAsJsonAsync("/api/catalog/entries/x/proposals", new CatalogProposalRequest("admit", Entry("y", "1.0.0"), null))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await agent.PostAsJsonAsync("/api/catalog/entries/x/proposals", new CatalogProposalRequest("admit", Entry("x", "one"), null))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await agent.PostAsJsonAsync("/api/catalog/entries/x/proposals", new CatalogProposalRequest("publish", Entry("x", "1.0.0"), null))).StatusCode);
+
+        // An agent is its skills and MCP servers: it needs at least one, each pinned to a source, tools named once, and
+        // environment variables by name only.
+        foreach (var bad in new[]
+        {
+            Entry("x", "1.0.0", skills: [], servers: []),
+            Entry("x", "1.0.0", skills: [new CatalogSkill("triage", "", null, null)]),
+            Entry("x", "1.0.0", skills: [new CatalogSkill("triage", "a", null, null), new CatalogSkill("triage", "b", null, null)]),
+            Entry("x", "1.0.0", servers: [Server(transport: "sse")]),
+            Entry("x", "1.0.0", servers: [Server(transport: "http", source: "not a url")]),
+            Entry("x", "1.0.0", servers: [Server(tools: [])]),
+            Entry("x", "1.0.0", servers: [Server(tools: ["a", "a"])]),
+            Entry("x", "1.0.0", servers: [Server(env: ["TICKETS_TOKEN=secret"])]),
+            Entry("x", "1.0.0", servers: [Server(), Server()]),
+        })
+        {
+            var refused = await agent.PostAsJsonAsync("/api/catalog/entries/x/proposals", new CatalogProposalRequest("admit", bad, null));
+            Assert.True(refused.StatusCode == HttpStatusCode.BadRequest, JsonSerializer.Serialize(bad));
+        }
+
+        // Skills alone, or one MCP server over http with all its tools, are both whole agents.
+        await Propose(agent, "skills-only", "admit", Entry("skills-only", "1.0.0", servers: []));
+        await Propose(agent, "server-only", "admit", Entry("server-only", "1.0.0", skills: [], servers: [Server(transport: "http", source: "https://mcp.example.com/tickets")]));
 
         var admit = await Propose(agent, "triage-helper", "admit", Entry("triage-helper", "1.0.0"));
 

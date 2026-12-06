@@ -2,7 +2,7 @@
 
 Status: the entry format and admission are implemented in the `.NET 10` Dojo host (`host/Dojo.Host/Catalog/`), on the embedded workflow engine and the Gate. The catalog's read screens in the shell come next; until then the catalog is reached through its API and every proposal shows up in the Gate inbox like any other.
 
-The catalog is the register of every agent Dojo may run. An agent is a packaged role, a Claude Code plugin with its skills and tools, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
+The catalog is the register of every agent Dojo may run. An agent is a list of skills and MCP servers, each pinned to where it comes from, and someone who answers for it. An agent enters the catalog, changes in it or leaves it only when the person approves the change through the Gate, with the evidence the Gate policy asks for.
 
 ## Where the catalog lives
 
@@ -21,8 +21,12 @@ The host reads the folder at every request and writes it only from the Gate's ef
 | `name`, `summary` | yes | What the agent is called and what it does. `description` takes longer Markdown. |
 | `version` | yes | Semantic version of the agent's package. |
 | `owner.name` | yes | Who answers for the agent; `owner.contact` is optional. |
-| `plugin.source` | yes | Where the plugin comes from (a marketplace entry or a repository reference), pinned by `plugin.ref` and `plugin.hash`. |
-| `skills`, `tools`, `tags` | no | Names, for reading and searching. |
+| `skills` | one of these two | Each skill as `{ name, source, ref, hash }`: its name, where it comes from (a repository path or a marketplace entry), and the tag or commit and content hash it is pinned to. |
+| `mcpServers` | one of these two | Each MCP server as `{ name, transport, source, ref, hash, tools, env }`. `transport` is `stdio` (`source` is the package or repository to run) or `http` (`source` is the URL). `tools` is the allowlist of the server's tools this agent may call; leave it out for all of them. `env` names the environment variables the server needs, never their values. |
+| `plugin` | no | The Claude Code plugin the agent ships as, when it ships as one, pinned the same way. |
+| `tags` | no | Words for reading and searching. |
+
+MCP servers are described inside each agent rather than in a shared list, because two agents may use different tools from the same server. Names are unique within each list, and the catalog never holds a secret.
 
 The entry describes the agent. The proof that it works travels with each proposal as Gate evidence, so it is checked against the policy when the person decides and kept in the Gate's record, not copied into the catalog.
 
@@ -44,7 +48,7 @@ stateDiagram-v2
     retired --> proposed : propose admit
 ```
 
-- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`.
+- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`. An admit preview lists each skill and MCP server with its source, pin, allowed tools and needed variables, and the Gate item's context names every source.
 - **Decide**: in the Gate inbox, as for every proposal. Only the person decides. Approving runs the Gate's `applying` state, whose effect writes the folder. The entity then moves on because its guard sees one more applied child than when it started waiting. Rejecting or withdrawing sends it back where it was, by the same count of closed children.
 - **Send back and revise**: when the person sends a proposal back, proposing the same action again files a new revision of the same Gate item rather than a new one. The entity's draft is replaced, and a decision on the old revision is refused as stale.
 - **One change at a time**: while an entry waits, another proposal for it is refused (409), unless its Gate item was sent back.
