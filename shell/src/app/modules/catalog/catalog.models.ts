@@ -1,4 +1,4 @@
-import type { GateItem, GateItemStatus } from '../gate/gate.models';
+import type { GateEvidence, GateItem, GateItemStatus } from '../gate/gate.models';
 
 /** Who answers for an agent. */
 export interface CatalogOwner {
@@ -66,7 +66,26 @@ export interface CatalogPendingChange {
   readonly proposedAt: string;
 }
 
-/** One agent as the catalog API shows it: its status, the entry as admitted (null until then), and its pending change. */
+/**
+ * One change copied into the catalog from its upstream, without a Gate item: where it came from (source, pinned
+ * revision, the file's link and sha256) and the upstream's own evidence for that version.
+ */
+export interface CatalogUpstreamPull {
+  readonly action: CatalogAction;
+  readonly version: string | null;
+  readonly source: string;
+  readonly revision: string;
+  readonly uri: string | null;
+  readonly hash: string;
+  readonly evidence: readonly GateEvidence[] | null;
+  readonly pulledBy: string;
+  readonly pulledAt: string;
+}
+
+/**
+ * One agent as the catalog API shows it: its status, the entry as admitted (null until then), its pending change, and
+ * the changes pulled into it from the upstream, oldest first.
+ */
 export interface CatalogEntryView {
   readonly id: string;
   readonly status: CatalogStatus;
@@ -74,6 +93,7 @@ export interface CatalogEntryView {
   readonly pending: CatalogPendingChange | null;
   readonly gateItemId: string | null;
   readonly gateStatus: GateItemStatus | null;
+  readonly pulls?: readonly CatalogUpstreamPull[] | null;
 }
 
 /** `GET /api/catalog/entries`: whether the host has a catalog folder, why not, and every agent it knows. */
@@ -128,11 +148,11 @@ export interface CatalogUpstreamCheck {
   readonly problems: readonly string[];
 }
 
-/** What a pull filed in the Gate, and what it left with why. */
+/** What a pull copied into the catalog, and what it left with why. */
 export interface CatalogUpstreamPullResult {
   readonly source: string;
   readonly revision: string;
-  readonly proposed: readonly { id: string; action: CatalogAction; gateItemId: string }[];
+  readonly applied: readonly { id: string; action: CatalogAction; version: string | null }[];
   readonly skipped: readonly CatalogUpstreamChange[];
   readonly problems: readonly string[];
 }

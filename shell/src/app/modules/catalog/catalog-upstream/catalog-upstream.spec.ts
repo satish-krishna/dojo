@@ -30,7 +30,7 @@ async function setup(request: Request = standalone) {
 }
 
 describe('CatalogUpstream', () => {
-  it('checks the sample upstream and pulls the ready changes into the Gate', async () => {
+  it('checks the sample upstream and pulls the ready changes straight into the catalog', async () => {
     const { fixture, vm, root, harness } = await setup();
     expect(root.textContent).toContain('GitHub sample-org/sample-agent-catalog at main');
 
@@ -41,19 +41,29 @@ describe('CatalogUpstream', () => {
       ['reply-drafter', 'Update', true],
       ['request-triager', 'Update', false],
     ]);
-    expect(root.textContent).toContain('Propose 2 changes');
+    expect(root.textContent).toContain('Pull 2 changes');
     expect(root.textContent).toContain('Not used: entries/draft-agent.json');
 
     await vm.pull();
     fixture.detectChanges();
-    expect(vm.pulled()?.proposed.map((item) => item.id)).toEqual(['faq-finder', 'reply-drafter']);
+    expect(vm.pulled()?.applied.map((item) => [item.id, item.action, item.version])).toEqual([
+      ['faq-finder', 'admit', '1.0.0'],
+      ['reply-drafter', 'update', '1.1.0'],
+    ]);
     expect(vm.pulled()?.skipped.map((item) => item.id)).toEqual(['request-triager']);
     expect(
       harness.publishedEvents().some((event) => event.type === 'catalog.upstream.pulled'),
     ).toBe(true);
 
-    vm.openGateItem(vm.pulled()?.proposed[0].gateItemId ?? '');
-    expect(harness.navigations()[0]?.target).toBe('gate-item');
+    const ops = TestBed.inject(CatalogOperations);
+    const drafter = await ops.get('reply-drafter');
+    expect(drafter?.status).toBe('admitted');
+    expect(drafter?.entry?.version).toBe('1.1.0');
+    expect(drafter?.pulls?.at(-1)?.hash).toBe('sha256:sample-reply-drafter-1.1.0');
+    expect((await ops.get('faq-finder'))?.status).toBe('admitted');
+
+    vm.openAgent('faq-finder');
+    expect(harness.navigations()).toContainEqual({ target: 'catalog-agent', id: 'faq-finder' });
 
     await vm.runCheck();
     expect(vm.ready()).toBe(0);

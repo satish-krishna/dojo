@@ -20,7 +20,7 @@ flowchart TB
     CAT --> ROLE
     CAT --> GATE
 
-    RUN["Runner (decides nothing)<br/>asks the workflow what comes next: work for an agent, a decision for a person, or finished.<br/>Starts a fresh, isolated session per unit of work with only that agent's tools. Starts only what the catalog lists."]
+    RUN["Runner (decides nothing)<br/>asks the workflow what comes next: work for an agent, a decision for a person, or finished.<br/>Starts a fresh, isolated session per unit of work with only that agent's tools."]
     ROLE --> RUN
     CTX --> RUN
     GATE --> RUN

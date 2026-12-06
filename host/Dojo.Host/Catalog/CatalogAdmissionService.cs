@@ -18,7 +18,9 @@ namespace Dojo.Host.Catalog;
 /// that records where it stands. A proposed change (admit, update or retire) is a draft held in that entity's data and
 /// hashed, with a Gate item opened as the entity's child; the entity waits on that child and moves on only when the
 /// person approves and the change is applied, or goes back where it was when the item is rejected or withdrawn. The
-/// catalog itself stays a folder of JSON files (<see cref="CatalogFolder"/>), written only by the Gate's effect.
+/// catalog itself stays a folder of JSON files (<see cref="CatalogFolder"/>), written by the Gate's effect, or by a pull
+/// from the catalog's upstream, whose own review the person trusts (<see cref="SyncFromUpstreamAsync"/>). Each pull is
+/// kept in the entity's data (<c>pulls</c>) with the file's link and hash, so the agent's history shows where it came from.
 /// </summary>
 public sealed class CatalogAdmissionService(
     IServiceScopeFactory scopeFactory,
@@ -46,10 +48,10 @@ public sealed class CatalogAdmissionService(
     public const string StatechartJson = $$"""
         {
           "entityType": "dojo-catalog-entry",
-          "version": 1,
+          "version": 2,
           "metadata": {
             "displayName": "Agent catalog entry",
-            "description": "Platform statechart: an agent enters, changes or leaves the catalog only through a Gate item the person approves.",
+            "description": "Platform statechart: an agent enters, changes or leaves the catalog through a Gate item the person approves, or by a pull from the catalog's trusted upstream.",
             "category": "Platform",
             "tags": ["platform", "catalog", "gate"]
           },
@@ -58,7 +60,8 @@ public sealed class CatalogAdmissionService(
             "unlisted": {
               "on": {
                 "catalog.propose": [{ "to": "proposed" }],
-                "catalog.adopt": [{ "when": "data.adopted == 'retired'", "to": "retired" }, { "to": "admitted" }]
+                "catalog.adopt": [{ "when": "data.adopted == 'retired'", "to": "retired" }, { "to": "admitted" }],
+                "catalog.sync": [{ "when": "data.syncTo == 'retired'", "to": "retired" }, { "to": "admitted" }]
               }
             },
             "proposed": {
@@ -74,7 +77,8 @@ public sealed class CatalogAdmissionService(
             },
             "admitted": {
               "on": {
-                "catalog.propose": [{ "to": "change_pending" }]
+                "catalog.propose": [{ "to": "change_pending" }],
+                "catalog.sync": [{ "when": "data.syncTo == 'retired'", "to": "retired" }, { "to": "admitted" }]
               }
             },
             "change_pending": {
@@ -90,12 +94,16 @@ public sealed class CatalogAdmissionService(
             },
             "retired": {
               "on": {
-                "catalog.propose": [{ "to": "proposed" }]
+                "catalog.propose": [{ "to": "proposed" }],
+                "catalog.sync": [{ "when": "data.syncTo == 'retired'", "to": "retired" }, { "to": "admitted" }]
               }
             }
           }
         }
         """;
+
+    /// <summary>How many pulls an agent's history keeps; older ones stay in the entity's transition log.</summary>
+    public const int PullHistoryLimit = 50;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -210,7 +218,8 @@ public sealed class CatalogAdmissionService(
             ? entity.Data["pending"].Deserialize<CatalogPendingChange>(JsonOptions)
             : null;
         var latest = entity is null ? null : await LatestGateItemAsync(entity.Id, cancellationToken);
-        return new CatalogEntryView(entryId, status, file?.Entry, pending, latest?.GateItemId, latest?.Status);
+        var pulls = entity?.Data["pulls"] is JsonArray recorded ? recorded.Deserialize<List<CatalogUpstreamPull>>(JsonOptions) : null;
+        return new CatalogEntryView(entryId, status, file?.Entry, pending, latest?.GateItemId, latest?.Status, pulls);
     }
 
     public async Task<CatalogProposalOutcome> ProposeAsync(
@@ -357,6 +366,60 @@ public sealed class CatalogAdmissionService(
             SourceModule: ModuleId,
             Payload: new { entryId, action = pending.Action, version = pending.Entry?.Version, approvedBy = payload.ApprovedBySubject }));
         return true;
+    }
+
+    /// <summary>
+    /// Copies one change from the catalog's upstream straight into the catalog, without a Gate item: the person chose the
+    /// upstream and trusts its own review. The agent's statechart moves to where the upstream puts it, and the pull (the
+    /// file's link and sha256, the revision and the upstream's evidence) is appended to the agent's history. An agent that
+    /// waits on a change in the Gate is left alone. Returns null on success, or why nothing was written.
+    /// </summary>
+    public async Task<string?> SyncFromUpstreamAsync(
+        string entryId,
+        string action,
+        CatalogEntry? entry,
+        CatalogUpstreamPull pull,
+        CancellationToken cancellationToken)
+    {
+        if (Unavailable is { } unavailable)
+        {
+            return unavailable;
+        }
+
+        if (action != CatalogEntryRules.ActionRetire && CatalogEntryRules.Validate(entry, entryId) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await InitializeAsync(cancellationToken);
+        var entity = await LoadOrCreateAsync(entryId, cancellationToken);
+        if (entity.State is Proposed or ChangePending)
+        {
+            return $"Agent '{entryId}' waits on a change in the Gate; decide that one first.";
+        }
+
+        var pulls = entity.Data["pulls"] is JsonArray recorded ? (JsonArray)recorded.DeepClone() : [];
+        pulls.Add(JsonSerializer.SerializeToNode(pull, JsonOptions));
+        while (pulls.Count > PullHistoryLimit)
+        {
+            pulls.RemoveAt(0);
+        }
+
+        var syncTo = action == CatalogEntryRules.ActionRetire ? Retired : Admitted;
+        var moved = await DispatchAsync(entity, "catalog.sync", new JsonObject { ["syncTo"] = syncTo, ["pulls"] = pulls }, pull.PulledBy);
+        if (moved is not DispatchOutcome.Transitioned)
+        {
+            return entity.DefinitionVersion < _definitionVersion
+                ? $"Agent '{entryId}' was recorded before upstream pulls existed, so its record cannot take one. Propose the change through the Gate instead."
+                : $"Agent '{entryId}' changed while this was being pulled; pull again.";
+        }
+
+        Folder!.Apply(action, entryId, entry);
+        eventRelay.Publish(new ServerEventEnvelope(
+            Type: "catalog.entry.changed",
+            SourceModule: ModuleId,
+            Payload: new { entryId, action, version = entry?.Version, pulledFrom = pull.Source, revision = pull.Revision }));
+        return null;
     }
 
     private async Task<CatalogProposalOutcome> ReviseAsync(

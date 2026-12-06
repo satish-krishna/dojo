@@ -20,14 +20,14 @@ public sealed record CatalogUpstreamCheck(
     IReadOnlyList<CatalogUpstreamChange> Changes,
     IReadOnlyList<string> Problems);
 
-/// <summary>A change a pull filed in the Gate.</summary>
-public sealed record CatalogUpstreamProposed(string Id, string Action, string GateItemId);
+/// <summary>A change a pull copied into the catalog.</summary>
+public sealed record CatalogUpstreamApplied(string Id, string Action, string? Version);
 
-/// <summary>What a pull did: the proposals it filed and the changes it left, with why.</summary>
+/// <summary>What a pull did: the changes it copied in and the ones it left, with why.</summary>
 public sealed record CatalogUpstreamPullResult(
     string Source,
     string Revision,
-    IReadOnlyList<CatalogUpstreamProposed> Proposed,
+    IReadOnlyList<CatalogUpstreamApplied> Applied,
     IReadOnlyList<CatalogUpstreamChange> Skipped,
     IReadOnlyList<string> Problems);
 
@@ -41,16 +41,15 @@ public sealed record CatalogUpstreamOutcome<T>(T? Value, string? Error, int Stat
 
 /// <summary>
 /// Pulls the agent catalog from its upstream: a folder or a GitHub repository laid out like the catalog
-/// (<c>entries/</c>, <c>retired/</c>, and optional <c>evidence/&lt;id&gt;.json</c> lists). A pull never writes the catalog.
-/// It files one ordinary catalog proposal per difference (admit, update or retire), each carrying the upstream's own
-/// evidence and a pointer to the file and revision it came from, so every change still waits for the person in the
-/// Gate. An agent the upstream does not mention is left alone; one that already waits on a change is skipped. The
-/// upstream's configuration is <c>upstream.json</c> in the catalog folder, which only the person may change.
+/// (<c>entries/</c>, <c>retired/</c>, and optional <c>evidence/&lt;id&gt;.json</c> lists). The person chose the upstream
+/// and trusts its own review, so a pull copies each difference (admit, update or retire) straight into the catalog,
+/// without a Gate item, and records in the agent's history the file's link and sha256, the revision and the upstream's
+/// evidence. An agent the upstream does not mention is left alone; one that waits on a change in the Gate is skipped.
+/// The upstream's configuration is <c>upstream.json</c> in the catalog folder, which only the person may change.
 /// </summary>
 public sealed class CatalogUpstreamService(CatalogAdmissionService admission, CatalogUpstreamReader reader)
 {
     public const string ConfigFile = "upstream.json";
-    public const string EvidenceKind = "upstream";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -149,8 +148,9 @@ public sealed class CatalogUpstreamService(CatalogAdmissionService admission, Ca
         }
 
         var (snapshot, changes) = read.Value;
-        var proposed = new List<CatalogUpstreamProposed>();
+        var applied = new List<CatalogUpstreamApplied>();
         var skipped = new List<CatalogUpstreamChange>();
+        var now = DateTimeOffset.UtcNow.ToString("O");
         foreach (var (change, file) in changes)
         {
             if (change.Blocked is not null)
@@ -159,30 +159,29 @@ public sealed class CatalogUpstreamService(CatalogAdmissionService admission, Ca
                 continue;
             }
 
-            var request = new CatalogProposalRequest(
+            var entry = change.Action == CatalogEntryRules.ActionRetire ? null : file.Entry;
+            var pull = new CatalogUpstreamPull(
                 change.Action,
-                change.Action == CatalogEntryRules.ActionRetire ? null : file.Entry,
-                $"From the catalog upstream {snapshot.Source} at {Short(snapshot.Revision)}.")
+                file.Entry.Version,
+                snapshot.Source,
+                snapshot.Revision,
+                file.Uri,
+                file.Hash,
+                file.Evidence.Count == 0 ? null : file.Evidence,
+                actor.Subject,
+                now);
+            if (await admission.SyncFromUpstreamAsync(change.Id, change.Action, entry, pull, cancellationToken) is { } refused)
             {
-                Evidence =
-                [
-                    new GateEvidence(EvidenceKind, $"Upstream {snapshot.Source} at {Short(snapshot.Revision)}", file.Uri, file.Hash, null),
-                    .. file.Evidence,
-                ],
-            };
-            var outcome = await admission.ProposeAsync(change.Id, request, actor, cancellationToken);
-            if (outcome.Error is not null)
-            {
-                skipped.Add(change with { Blocked = outcome.Error });
+                skipped.Add(change with { Blocked = refused });
             }
             else
             {
-                proposed.Add(new CatalogUpstreamProposed(change.Id, change.Action, outcome.GateItem!.GateItemId));
+                applied.Add(new CatalogUpstreamApplied(change.Id, change.Action, file.Entry.Version));
             }
         }
 
         return CatalogUpstreamOutcome<CatalogUpstreamPullResult>.Ok(
-            new CatalogUpstreamPullResult(snapshot.Source, snapshot.Revision, proposed, skipped, snapshot.Problems));
+            new CatalogUpstreamPullResult(snapshot.Source, snapshot.Revision, applied, skipped, snapshot.Problems));
     }
 
     private async Task<CatalogUpstreamOutcome<(CatalogUpstreamSnapshot Snapshot, List<(CatalogUpstreamChange Change, CatalogUpstreamFile File)> Changes)>> ReadAsync(
@@ -222,19 +221,14 @@ public sealed class CatalogUpstreamService(CatalogAdmissionService admission, Ca
             : status == CatalogAdmissionService.Admitted && local is not null && CatalogEntryRules.Canonical(local) != CatalogEntryRules.Canonical(file.Entry) ? CatalogEntryRules.ActionUpdate
             : null;
 
-        if (status is CatalogAdmissionService.Proposed or CatalogAdmissionService.ChangePending && view?.Pending is { } pending)
+        if (status is CatalogAdmissionService.Proposed or CatalogAdmissionService.ChangePending)
         {
-            // Already proposed exactly as the upstream has it: nothing to do. Otherwise it waits on another change.
-            var upstreamAction = file.Retired ? CatalogEntryRules.ActionRetire
+            // A change in the Gate is the person's to decide; the upstream does not overtake it.
+            var waiting = file.Retired ? CatalogEntryRules.ActionRetire
                 : status == CatalogAdmissionService.ChangePending ? CatalogEntryRules.ActionUpdate
                 : CatalogEntryRules.ActionAdmit;
-            if (pending.DraftHash == CatalogEntryRules.DraftHash(upstreamAction, file.Retired ? null : file.Entry, file.Id))
-            {
-                return null;
-            }
-
-            return new CatalogUpstreamChange(file.Id, upstreamAction, file.Entry.Name, local?.Version, file.Entry.Version,
-                $"Agent '{file.Id}' already waits on a change; decide that one first.");
+            return new CatalogUpstreamChange(file.Id, waiting, file.Entry.Name, local?.Version, file.Entry.Version,
+                $"Agent '{file.Id}' waits on a change in the Gate; decide that one first.");
         }
 
         return action is null
@@ -245,6 +239,4 @@ public sealed class CatalogUpstreamService(CatalogAdmissionService admission, Ca
     private string? ConfigPath() => admission.Folder is { } folder ? Path.Combine(folder.Root, ConfigFile) : null;
 
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static string Short(string revision) => revision.Length > 12 ? revision[..12] : revision;
 }

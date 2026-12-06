@@ -315,7 +315,8 @@ if (!hostOptions.ModuleBackends.ContainsKey(CatalogAdmissionService.ModuleId))
     });
 
     // The catalog's upstream: where pulls read from (only the person sets it), a check of what differs, and a pull that
-    // files one ordinary proposal per difference. Nothing here writes the catalog itself.
+    // copies each difference straight into the catalog: the person trusts the upstream's own review. Each pull is kept in
+    // the agent's history with the file's link and hash.
     app.MapGet("/api/catalog/upstream", (CatalogUpstreamService upstream) =>
         Results.Ok(new { config = upstream.ReadConfig() }));
 

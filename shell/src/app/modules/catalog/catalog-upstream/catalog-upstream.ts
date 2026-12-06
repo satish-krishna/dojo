@@ -34,7 +34,7 @@ import { CatalogUpstreamViewModel } from './catalog-upstream.view-model';
 
 /**
  * The catalog's upstream card on the agent list: where the catalog is pulled from, what differs there, and the pull
- * that files one Gate proposal per difference. It never writes the catalog; each change still waits for a decision.
+ * that copies each difference straight in. An agent waiting on a change in the Gate is left for the person.
  */
 @Component({
   selector: 'app-catalog-upstream',
