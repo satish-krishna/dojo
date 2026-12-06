@@ -143,7 +143,7 @@ public static class AgentRunEndpoints
     {
         if (Refusal(http, options) is { } refused) return refused;
         if (table.Find(runId) is not { } run) return Results.NotFound();
-        if (!run.IsLive) return Results.Problem(title: "The run has ended.", statusCode: 409);
+        if (!run.TakesControl) return Results.Problem(title: "The run has ended.", statusCode: 409);
         try
         {
             await call(run);
