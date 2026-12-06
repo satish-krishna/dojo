@@ -213,6 +213,7 @@ public sealed class KnowledgeBaseTests
         approveReq.Headers.Add("X-Test-Actor", "human");
         var decideRes = await client.SendAsync(approveReq);
         decideRes.EnsureSuccessStatusCode();
+        await GateTestSupport.WaitForStatusAsync(client, submitted.GateItemId, "applied");
 
         // 4. Third system is now live in the Knowledge Base!
         var afterApprove = await client.GetFromJsonAsync<KnowledgeOverviewResponse>("/api/modules/knowledge/overview");

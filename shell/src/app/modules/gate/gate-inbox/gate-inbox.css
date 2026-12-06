@@ -55,3 +55,11 @@
 .gate-inbox__open {
   @apply justify-self-start;
 }
+
+.gate-inbox__list {
+  @apply grid gap-2;
+}
+
+.gate-inbox__evidence {
+  @apply grid gap-1;
+}

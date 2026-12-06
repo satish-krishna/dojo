@@ -1,0 +1,23 @@
+{
+  "entityType": "gated-request-sample",
+  "version": 1,
+  "metadata": {
+    "displayName": "Gated request (sample)",
+    "description": "Fictional sample: a request that waits for its Gate item. It moves on once the person approves and the change is applied, and stops if the Gate item is rejected or withdrawn.",
+    "category": "Sample",
+    "tags": ["sample", "gate"]
+  },
+  "initial": "waiting_for_gate",
+  "states": {
+    "waiting_for_gate": {
+      "on": {
+        "child.changed": [
+          { "when": "(children.byType.\"dojo-gate-submission\".byState.applied || `0`) > `0`", "to": "approved" },
+          { "when": "(children.byType.\"dojo-gate-submission\".byState.rejected || `0`) > `0` || (children.byType.\"dojo-gate-submission\".byState.withdrawn || `0`) > `0`", "to": "stopped" }
+        ]
+      }
+    },
+    "approved": { "terminal": true },
+    "stopped": { "terminal": true }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dojo.local/schemas/gate-policy.schema.json",
+  "title": "Gate policy",
+  "description": "Which evidence a proposal must carry before the person may approve it. Deployment data, read from Host:Gate:PolicyPath. Every rule that matches a proposal's module, resource type and action adds its kinds.",
+  "type": "object",
+  "required": ["version", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["requireEvidence"],
+        "additionalProperties": false,
+        "properties": {
+          "module": { "type": "string", "description": "A module id, or * for any." },
+          "resourceType": { "type": "string", "description": "A resource type, or * for any." },
+          "action": { "type": "string", "description": "An action such as publish or update, or * for any." },
+          "requireEvidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64 }
+          }
+        }
+      }
+    }
+  }
+}

@@ -441,12 +441,20 @@ fn launch_local_sidecar(
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
         .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
         .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
+        // The agent catalog lives with the app data; admission writes it only after the person approves.
+        .env("Host__AgentCatalog__Path", data_dir.join("agent-catalog").to_string_lossy().to_string())
         .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })
         .env("Host__Shokunin__Persistence", "FileSystem")
         .env("Host__Shokunin__DataPath", wf_data_path.to_string_lossy().to_string())
         .env(
             "Host__Shokunin__RemoteUrl",
             if is_remote_wf { workflow_remote_url.trim() } else { "" },
+        )
+        // The Gate lives on the embedded engine. Choosing a remote engine in Settings is the explicit choice to keep
+        // the Gate in memory for this session; the host refuses a remote engine without it.
+        .env(
+            "Host__Gate__AllowInMemoryStore",
+            if is_remote_wf { "true" } else { "false" },
         );
 
     if let Some(catalog) = catalog_override {

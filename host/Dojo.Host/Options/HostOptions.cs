@@ -26,6 +26,33 @@ public sealed class DojoHostOptions
 
     /// <summary>Dual-mode Shokunin workflow and statechart engine configuration (embedded or remote).</summary>
     public ShokuninOptions Shokunin { get; set; } = new();
+
+    /// <summary>The Gate: how an approved change is retried, and whether a host without the embedded engine may keep the Gate in memory.</summary>
+    public GateOptions Gate { get; set; } = new();
+
+    /// <summary>The agent catalog: a folder of entries the host reads and changes only through the Gate.</summary>
+    public AgentCatalogOptions AgentCatalog { get; set; } = new();
+}
+
+public sealed class AgentCatalogOptions
+{
+    /// <summary>The catalog folder (usually a clone of the deployment's catalog repository), holding <c>entries/</c> and <c>retired/</c>. Unset means no catalog.</summary>
+    public string? Path { get; set; }
+}
+
+public sealed class GateOptions
+{
+    /// <summary>Time between attempts to deliver an approved change (a TimeSpan, for example 00:00:05).</summary>
+    public string EffectRetryInterval { get; set; } = "00:00:05";
+
+    /// <summary>Retries after the first attempt before the item moves to effect_failed and waits for the person.</summary>
+    public int EffectMaxRetries { get; set; } = 3;
+
+    /// <summary>Lets a host whose workflow engine is remote keep the Gate in memory (lost on restart). Off by default, so the Gate never silently loses records.</summary>
+    public bool AllowInMemoryStore { get; set; }
+
+    /// <summary>The Gate policy file (deployment data, <c>host/schemas/gate-policy.schema.json</c>): which evidence a proposal needs before it may be approved. Unset means none.</summary>
+    public string? PolicyPath { get; set; }
 }
 
 public sealed class ShokuninOptions

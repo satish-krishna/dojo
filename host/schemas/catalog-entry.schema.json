@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dojo.local/schemas/catalog-entry.schema.json",
+  "title": "Agent catalog entry",
+  "description": "One agent in the catalog: a packaged role (a Claude Code plugin), what it brings, and who answers for it. Deployment data, kept as entries/<id>.json (admitted) or retired/<id>.json in the folder Host:AgentCatalog:Path names. The host writes these files only when the person approves a change through the Gate. Evidence that the agent works (evals, the owner's sign-off) travels with each proposal, not in the entry.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "version", "summary", "owner", "plugin"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, "description": "Stable id; the file name without .json." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$", "description": "Semantic version of the agent's package." },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 400, "description": "What the agent does, in one or two sentences." },
+    "description": { "type": ["string", "null"], "description": "Longer Markdown description." },
+    "owner": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Who answers for the agent." },
+        "contact": { "type": ["string", "null"] }
+      }
+    },
+    "plugin": {
+      "type": "object",
+      "required": ["source"],
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string", "minLength": 1, "description": "Where the plugin comes from: a marketplace entry or a repository reference." },
+        "ref": { "type": ["string", "null"], "description": "The tag, branch or commit the entry pins." },
+        "hash": { "type": ["string", "null"], "description": "A content hash of the pinned plugin, for example sha256:..." }
+      }
+    },
+    "skills": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+    "tools": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } },
+    "tags": { "type": ["array", "null"], "items": { "type": "string", "minLength": 1 } }
+  }
+}

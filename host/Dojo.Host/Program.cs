@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Dojo.Host.AgentRuns;
 using Dojo.Host.Brand;
+using Dojo.Host.Catalog;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
 using Dojo.Host.Identity;
@@ -45,7 +46,12 @@ builder.Services.AddSingleton<DesktopSecret>(sp => DesktopSecret.Load(
     sp.GetRequiredService<IHostEnvironment>(),
     Console.In));
 builder.Services.AddSingleton<EventRelayHub>();
+builder.Services.AddSingleton<GateEffectExecutor>();
+builder.Services.AddSingleton(sp => GatePolicy.Load(
+    sp.GetRequiredService<IOptions<DojoHostOptions>>().Value.Gate.PolicyPath,
+    sp.GetRequiredService<IHostEnvironment>().ContentRootPath));
 builder.Services.AddSingleton<GateService>();
+builder.Services.AddSingleton<CatalogAdmissionService>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharedFolderDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, ConfluenceAttachmentDistributionProvider>();
@@ -110,6 +116,7 @@ var hostOptions = app.Services.GetRequiredService<IOptions<DojoHostOptions>>().V
 
 // Read the desktop secret (and refuse a dev identity outside Development) before serving any request.
 app.Services.GetRequiredService<DesktopSecret>();
+app.Services.GetRequiredService<GatePolicy>(); // an invalid policy stops the host at start-up, not at the first approval
 
 await app.InitializeDojoShokuninAsync();
 
@@ -212,15 +219,43 @@ app.MapGet("/api/events", async (HttpContext http, EventRelayHub relay, Cancella
     }
 });
 
-app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpContext http, GateService gate, CancellationToken ct) =>
+static GateActor GateActorOf(HttpContext http)
 {
     var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
-    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? "Anonymous";
-    var response = await gate.SubmitAsync(proposal, subject, name, ct);
-    return Results.Accepted($"/api/gate/submissions/{response.GateItemId}", response);
+    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;
+    return new GateActor(subject, name, DojoActor.IsPerson(http.User));
+}
+
+static IResult GateResult(GateOutcome outcome) =>
+    outcome.Error is not null
+        ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode)
+        : Results.Ok(outcome.Record);
+
+app.MapPost("/api/gate/submissions", async (GateProposalRequest proposal, HttpContext http, GateService gate, CancellationToken ct) =>
+{
+    var actor = GateActorOf(http);
+    var outcome = await gate.SubmitAsync(proposal, actor.Subject, actor.Name, ct);
+    if (outcome.Error is not null || outcome.Record is null)
+    {
+        return Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode);
+    }
+
+    var record = outcome.Record;
+    return Results.Accepted(
+        $"/api/gate/submissions/{record.GateItemId}",
+        new GateSubmissionResponse(record.GateItemId, record.Status, record.SubmittedAt));
 });
 
-app.MapGet("/api/gate/submissions", (GateService gate) => Results.Ok(gate.List()));
+app.MapGet("/api/gate/submissions", async (string? state, int? limit, string? after, string? parentId, HttpContext http, GateService gate, CancellationToken ct) =>
+{
+    var page = await gate.ListAsync(GateListQuery.Create(state, limit, after, parentId), ct);
+    if (page.Next is not null)
+    {
+        http.Response.Headers["X-Dojo-Next-Cursor"] = page.Next;
+    }
+
+    return Results.Ok(page.Items);
+});
 
 app.MapGet("/api/gate/submissions/{gateItemId}", (string gateItemId, GateService gate) =>
 {
@@ -233,18 +268,55 @@ app.MapPost("/api/gate/submissions/{gateItemId}/decide", async (
     GateDecisionRequest request,
     HttpContext http,
     GateService gate,
-    CancellationToken ct) =>
+    CancellationToken ct) => GateResult(await gate.DecideAsync(gateItemId, request, GateActorOf(http), ct)));
+
+app.MapPost("/api/gate/submissions/{gateItemId}/withdraw", async (
+    string gateItemId,
+    GateWithdrawRequest? request,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.WithdrawAsync(gateItemId, request?.Reason, GateActorOf(http), ct)));
+
+app.MapPost("/api/gate/submissions/{gateItemId}/revise", async (
+    string gateItemId,
+    GateRevisionRequest request,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.ReviseAsync(gateItemId, request, GateActorOf(http), ct)));
+
+app.MapPost("/api/gate/submissions/{gateItemId}/retry-effect", async (
+    string gateItemId,
+    HttpContext http,
+    GateService gate,
+    CancellationToken ct) => GateResult(await gate.RetryEffectAsync(gateItemId, GateActorOf(http), ct)));
+
+// Agent catalog: reads, and admission through the Gate (the catalog entry's statechart waits on its Gate child).
+if (!hostOptions.ModuleBackends.ContainsKey(CatalogAdmissionService.ModuleId))
 {
-    var isHuman = DojoActor.IsPerson(http.User);
+    var catalogAdmission = app.Services.GetRequiredService<CatalogAdmissionService>();
+    app.Services.GetRequiredService<GateService>().RegisterInProcessEffectHandler(
+        CatalogAdmissionService.ModuleId,
+        catalogAdmission.ApplyApprovedEffectAsync);
 
-    var subject = http.User.FindFirstValue("sub") ?? http.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
-    var name = http.User.FindFirstValue("name") ?? http.User.Identity?.Name ?? subject;
+    app.MapGet("/api/catalog/entries", async (CatalogAdmissionService catalog, CancellationToken ct) =>
+        Results.Ok(new { available = catalog.Unavailable is null, reason = catalog.Unavailable, entries = await catalog.ListAsync(ct) }));
 
-    var (record, error, statusCode) = await gate.DecideAsync(gateItemId, request, subject, name, isHuman, ct);
-    return error is not null
-        ? Results.Problem(title: error, statusCode: statusCode)
-        : Results.Ok(record);
-});
+    app.MapGet("/api/catalog/entries/{entryId}", async (string entryId, CatalogAdmissionService catalog, CancellationToken ct) =>
+        await catalog.GetAsync(entryId, ct) is { } view ? Results.Ok(view) : Results.NotFound());
+
+    app.MapPost("/api/catalog/entries/{entryId}/proposals", async (
+        string entryId,
+        CatalogProposalRequest request,
+        HttpContext http,
+        CatalogAdmissionService catalog,
+        CancellationToken ct) =>
+    {
+        var outcome = await catalog.ProposeAsync(entryId, request, GateActorOf(http), ct);
+        return outcome.Error is not null
+            ? Results.Problem(title: outcome.Error, statusCode: outcome.StatusCode)
+            : Results.Accepted($"/api/gate/submissions/{outcome.GateItem!.GateItemId}", new { entry = outcome.Entry, gateItem = outcome.GateItem });
+    });
+}
 
 // Built-in Knowledge Base module API (deferred to YARP if an external backend is configured for "knowledge").
 if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))

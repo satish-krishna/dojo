@@ -65,9 +65,12 @@ public sealed class ShokuninIntegrationTests
             builder.UseSetting("Host:Shokunin:Mode", mode);
             builder.UseSetting("Host:Shokunin:Persistence", "FileSystem");
             builder.UseSetting("Host:Shokunin:DataPath", dataPath);
+            builder.UseSetting("Host:Gate:EffectRetryInterval", "00:00:00.200");
+            builder.UseSetting("Host:Gate:EffectMaxRetries", "1");
             if (!string.IsNullOrWhiteSpace(remoteUrl))
             {
                 builder.UseSetting("Host:Shokunin:RemoteUrl", remoteUrl);
+                builder.UseSetting("Host:Gate:AllowInMemoryStore", "true");
             }
 
             builder.ConfigureAppConfiguration((_, config) =>
@@ -175,11 +178,17 @@ public sealed class ShokuninIntegrationTests
                 var approveResp = await client.SendAsync(approveReq);
                 approveResp.EnsureSuccessStatusCode();
                 var decided = await approveResp.Content.ReadFromJsonAsync<GateSubmissionRecord>();
-                Assert.Equal("approved", decided!.Status);
+                Assert.Equal("applying", decided!.Status);
+
+                // The draft does not exist in the Knowledge Base, so the module refuses the change: after its bounded
+                // retries the item waits for the person in effect_failed rather than claiming success.
+                var settled = await GateTestSupport.WaitForStatusAsync(client, gateItemId, "applied", "effect_failed");
+                Assert.Equal("effect_failed", settled.Status);
+                Assert.False(settled.EffectDispatched);
 
                 // Verify the underlying Shokunin entity recorded the durable transition.
                 var entity = await client.GetFromJsonAsync<JsonElement>($"/api/modules/workflows/v1/entities/{gateItemId}");
-                Assert.Equal("approved", entity.GetProperty("state").GetString());
+                Assert.Equal("effect_failed", entity.GetProperty("state").GetString());
             }
         }
         finally
@@ -239,8 +248,8 @@ public sealed class ShokuninIntegrationTests
             approveReq.Headers.Add("X-Test-User", "sam");
             var approveResp = await client.SendAsync(approveReq);
             approveResp.EnsureSuccessStatusCode();
-            var decided = await approveResp.Content.ReadFromJsonAsync<GateSubmissionRecord>();
-            Assert.True(decided!.EffectDispatched);
+            var decided = await GateTestSupport.WaitForStatusAsync(client, gateCreated.GateItemId, "applied", "effect_failed");
+            Assert.True(decided.EffectDispatched);
 
             // 3. Definition is now live in Shokunin.
             var afterLatest = await client.GetFromJsonAsync<JsonElement>("/api/modules/workflows/v1/definitions/ticket-sample");
@@ -308,6 +317,15 @@ public sealed class ShokuninIntegrationTests
         Assert.Contains(proxyConfig.Routes, r => r.RouteId == "route-module-workflows");
         var cluster = Assert.Single(proxyConfig.Clusters, c => c.ClusterId == "module-workflows");
         Assert.Equal("https://shokunin.example.internal", cluster.Destinations!["primary"].Address);
+    }
+
+    [Fact]
+    public void RemoteModeRefusesToKeepTheGateInMemoryUnlessAllowed()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"dojo-shokunin-remote-{Guid.NewGuid():N}");
+        using var factory = CreateFactory(dataPath, mode: "Remote");
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("Host:Gate:AllowInMemoryStore", error.ToString());
     }
 
     [Fact]

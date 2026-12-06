@@ -66,8 +66,8 @@ sequenceDiagram
     Gate->>Engine: Create durable dojo-gate-submission entity
     Gate-->>Studio: SSE gate.submission.created (Notifications flyout)
     Approver->>Gate: Approve in /gate/<id> (human-only)
-    Gate->>Engine: Transition dojo-gate-submission -> approved
-    Gate->>Host: In-process effect callback (draftRef + draftHash)
+    Gate->>Engine: Transition dojo-gate-submission -> applying
+    Engine->>Host: Effect activity (draftRef + draftHash), retried, then applied
     Host->>Engine: DefinitionPublisher.Publish(...)
     Host-->>Studio: SSE workflows.definition.updated -> refresh discovery
 ```

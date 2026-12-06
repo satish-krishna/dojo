@@ -40,6 +40,7 @@ npm test
 - [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
 - [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for a named person to approve or decline it, with its preview, audit trail and live updates.
 - [docs/agent-runs.md](docs/agent-runs.md): the agent runs module, Kata's run screen hosted as a built-in module over `Kata.Workflows`' streaming runner, with `ask_user` answers and `approve_tool` decisions.
+- [docs/catalog.md](docs/catalog.md): the agent catalog's entry format and admission: an agent enters, changes or leaves the catalog only through a Gate item the person approves.
 - [docs/workflows.md](docs/workflows.md): the dual-mode Shokunin workflow and statechart engine integration, dedicated sidebar modules (`/workflows`, `/statecharts`, `/entities`, `/runs`), durable Shokunin-backed Gate storage, gated definition publishing, and desktop persistence.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
