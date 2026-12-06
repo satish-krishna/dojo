@@ -111,7 +111,7 @@ Users land directly on the **Docs & Diagrams** view with a compact single-row he
 
 ## Screenshots
 
-Captured against the live `.NET 10` Dojo host and portable Tauri desktop app serving the production Angular `shell/` build, the bundled Dojo Platform kit, and clearly marked sample fixtures (`knowledge/samples/`).
+The two Docs & Diagrams captures come from the portable Tauri desktop app against the live `.NET 10` Dojo host and the bundled Dojo Platform kit. The rest are the production Angular `shell/` build in sample fixture mode, with the clearly marked fictional systems from `knowledge/samples/`.
 
 ### In-app Context Docs & Mermaid Architecture Flowchart (`/knowledge`)
 

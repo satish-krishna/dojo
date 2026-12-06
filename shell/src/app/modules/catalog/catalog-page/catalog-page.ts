@@ -37,8 +37,8 @@ import { CatalogPageViewModel } from './catalog-page.view-model';
 /**
  * The agent catalog: every agent the host knows with where its admission stands, and one agent's page, which shows what
  * it is made of (skills, and MCP servers with the tools this agent may call), the change it waits on, and its history
- * of Gate items. Proposing an admission, an update or a retirement files a Gate item; the catalog changes only when the person
- * approves it there.
+ * of Gate items and upstream pulls. Proposing an admission, an update or a retirement files a Gate item, which changes the
+ * catalog when the person approves it there; the upstream card pulls changes from the trusted catalog repository.
  */
 @Component({
   selector: 'app-catalog-page',

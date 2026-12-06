@@ -38,9 +38,9 @@ npm test
 - [docs/white-labelling.md](docs/white-labelling.md): the white-labelling requirement in full.
 - [docs/external-modules.md](docs/external-modules.md): how an external federated module plugs into the shell and what platform pieces are required.
 - [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
-- [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for a named person to approve or decline it, with its preview, audit trail and live updates.
+- [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for the person to approve, send back or reject it, with its preview, evidence and the evidence the Gate policy asks for, revisions, reopen and retry, audit trail and live updates; plus who may decide on the desktop and how Gate items act as child entities of a waiting parent.
 - [docs/agent-runs.md](docs/agent-runs.md): the agent runs module, Kata's run screen hosted as a built-in module over `Kata.Workflows`' streaming runner, with `ask_user` answers and `approve_tool` decisions.
-- [docs/catalog.md](docs/catalog.md): the agent catalog's entry format and admission: an agent enters, changes or leaves the catalog only through a Gate item the person approves; the `/catalog` screens list agents, show each one's skills and MCP tool allowlists, and its Gate history.
+- [docs/catalog.md](docs/catalog.md): the agent catalog: the entry format (an agent is a list of skills and MCP servers, each server with this agent's tool allowlist), admission through Gate items the person approves, pulls from a trusted upstream catalog repository, and the `/catalog` screens to browse agents, propose changes and follow their history.
 - [docs/workflows.md](docs/workflows.md): the dual-mode Shokunin workflow and statechart engine integration, dedicated sidebar modules (`/workflows`, `/statecharts`, `/entities`, `/runs`), durable Shokunin-backed Gate storage, gated definition publishing, and desktop persistence.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
@@ -68,9 +68,9 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ![Same Dojo shell build rendered with the sample Harbor Support Desk light brand bundle](docs/assets/shell-support-light.png)
 
-### Module frame and notifications flyout (`DOJO_EVENT_BUS`)
+### Notifications flyout (`DOJO_EVENT_BUS`)
 
-![Gate module frame with the right-hand notifications flyout sheet open](docs/assets/shell-notifications-flyout.png)
+![Agent catalog with the right-hand notifications flyout open, showing an upstream pull and module events](docs/assets/shell-notifications-flyout.png)
 
 ### User activity (`/activity`, in-process OpenTelemetry logger)
 
@@ -78,7 +78,13 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ### Gate inbox (`/gate`) — [full specification & walkthrough](docs/gate.md)
 
-![Gate inbox showing a waiting proposal with its preview, the Approve and Decline form, and the audit trail](docs/assets/gate-item-markdown-dark.png)
+![Gate inbox showing a waiting proposal with its preview, evidence, the Approve, Send back and Reject form, and the audit trail](docs/assets/gate-item-markdown-dark.png)
+
+### Agent catalog (`/catalog`) — [full specification & walkthrough](docs/catalog.md)
+
+![Agent catalog list with each agent's status and makeup, and the Upstream card](docs/assets/catalog-list-dark.png)
+
+![An agent waiting on an update, with its skills, MCP servers and history](docs/assets/catalog-agent-change-pending-dark.png)
 
 ### Workflows, Statecharts, Entities & Runs (`/workflows`, `/statecharts`, `/entities`, `/runs`) — [full specification & walkthrough](docs/workflows.md)
 
@@ -111,14 +117,14 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 - **Backend (`host/`):** `.NET 10` (Dojo host BFF, startup brand validator, YARP reverse proxy, SSE event relay, dual-mode Shokunin workflow/statechart engine, and durable Gate and audit API), with sign-in through Keycloak OIDC.
 - **Frontend (`shell/`):** Angular 22, a web-first shell with `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, `@satish-krishna/shokunin-studio`, SpartanNG primitives, signals, and `jig`'s HTTP/IPC contract layer.
 - **Desktop (`desktop/`):** Tauri v2 native wrapper with embedded Angular build, self-contained `.NET 10` sidecar (including embedded FileSystem Shokunin store), `/settings` runtime configuration, and zero-install portable packaging (`npm run build:portable`).
-- **Runner:** a headless service that starts a fresh, isolated agent session per unit of work.
+- **Runner:** Kata (`kata` binary) starts each headless agent run; the agent runs module hosts Kata's run screen over `Kata.Workflows`' streaming runner ([docs/agent-runs.md](docs/agent-runs.md)).
 
 ## Status
 
-- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, the `/settings` sidecar, workflow engine, and Knowledge Base configuration screen, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, the multi-system **Knowledge Base** module (`knowledge`), the **Gate inbox** (`gate`), and the four lazy **Shokunin Studio** sidebar modules (`workflows`, `statecharts`, `entities`, `runs`) with `DOJO_GATED_SAVE` definition publishing.
-- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), dual-mode Shokunin workflow/statechart engine (`Embedded` FileSystem/Postgres/Mongo or `Remote` YARP proxy) with `IEntityTransitionObserver` SSE bridge and `/api/workflows/drafts` gated authoring, durable Shokunin-backed Gate and audit API with human-only approvals and HMAC-SHA256 signed effect callbacks, and the multi-system Knowledge Base API (`/api/modules/knowledge/*`).
+- **Built (`shell/`):** the white-labelled Angular console frame, open kebab-case module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (`DOJO_AUTH`, `DOJO_NAV`, `DOJO_BRAND`, `DOJO_EVENT_BUS`, `DOJO_GATED_SAVE`, `createDojoLogger`), the topbar notifications flyout, the in-process OpenTelemetry logger (`@opentelemetry/sdk-logs`, `ACTIVITY_LOG_STORE`, `DOJO_OTEL_LOG_PROCESSORS`) and `/activity` User activity route, the `/settings` sidecar, workflow engine, and Knowledge Base configuration screen, `DOJO_NAV` sub-breadcrumbs and command bar, `RemoteModuleLoaderService`, `ShellEventRelayService`, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, the multi-system **Knowledge Base** module (`knowledge`), the **Gate inbox** (`gate`), the **Agent catalog** (`catalog`: list, agent page, proposals, upstream pulls, history), **Agent runs** (`agent-runs`: Kata's run screen from `@satish-krishna/kata-runner`, branded through its theme tokens), and the four lazy **Shokunin Studio** sidebar modules (`workflows`, `statecharts`, `entities`, `runs`) with `DOJO_GATED_SAVE` definition publishing.
+- **Built (`host/`):** the `.NET 10` Dojo host with fail-fast startup brand and WCAG AA contrast validation, Keycloak OIDC BFF `/api/auth/me`, dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), dual-mode Shokunin workflow/statechart engine (`Embedded` FileSystem/Postgres/Mongo or `Remote` YARP proxy) with `IEntityTransitionObserver` SSE bridge and `/api/workflows/drafts` gated authoring, durable Shokunin-backed Gate and audit API (statechart lifecycle with send back, reject, reopen and effect retry; evidence, revisions and a Gate policy; Gate items as child entities) with person-only decisions (per-launch desktop secret, or OIDC) and HMAC-SHA256 signed effect callbacks, the agent catalog API (`/api/catalog/*`: admission through Gate children, trusted upstream pulls with per-agent pull history), the agent runs API (`/api/modules/agent-runs/*`: start, validate, a replaying event stream, answer, decide, say and cancel, person-only steering), and the multi-system Knowledge Base API (`/api/modules/knowledge/*`).
 - **Built (`knowledge/` & `desktop/`):** portable Knowledge Base schemas, engineer extractor and consumer Claude skills, zero-dependency publisher and reader MCP servers, deterministic validator/differ/synthesizer CLI, offline HTML viewer, clearly marked fictional sample fixtures, and the Tauri v2 desktop wrapper (`desktop/`) bundled with a self-contained `.NET 10` sidecar, embedded workflow engine storage, live runtime settings, and zero-install portable packaging (`desktop/scripts/package-portable.mjs`).
-- **Next:** wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module and the headless runner service.
+- **Next:** Kata history, saved katas and run preview in the agent runs module, a `kata` binary bundled with the desktop sidecar, the Code module (still a Coming soon frame), and wiring `@angular-architects/native-federation` host/remote builds for an end-to-end external module.
 
 ## Conventions
 
