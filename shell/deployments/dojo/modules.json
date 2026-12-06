@@ -8,6 +8,7 @@
         "gate",
         "entities",
         "runs",
+        "agent-runs",
         "code"
       ]
     },

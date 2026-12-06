@@ -5,6 +5,7 @@
 
 @import '@spartan-ng/brain/hlm-tailwind-preset.css';
 @source "../node_modules/@satish-krishna/shokunin-studio";
+@source "../node_modules/@satish-krishna/kata-runner";
 
 /*
  * No brand lives here. These blocks are an unbranded grayscale fallback, shown only for the moment before the

@@ -116,6 +116,18 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `api/modules/knowledge/systems/${encodeURIComponent(req.systemId)}/pull-upstream`,
     hasBody: false,
   },
+  'agentRuns.list': { method: 'GET', path: () => 'api/modules/agent-runs/runs', hasBody: false },
+  'agentRuns.catalog': {
+    method: 'GET',
+    path: (req) => `api/modules/agent-runs/catalog?workdir=${encodeURIComponent(req.workdir)}`,
+    hasBody: false,
+  },
+  'agentRuns.validate': { method: 'POST', path: () => 'api/modules/agent-runs/validate', hasBody: true },
+  'agentRuns.start': { method: 'POST', path: () => 'api/modules/agent-runs/runs', hasBody: true },
+  'agentRuns.answer': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/answer`, hasBody: true },
+  'agentRuns.decide': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/decide`, hasBody: true },
+  'agentRuns.say': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/say`, hasBody: true },
+  'agentRuns.cancel': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/cancel`, hasBody: true },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -146,4 +158,12 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'knowledge.updateDistribution': 'knowledge_update_distribution',
   'knowledge.checkUpstream': 'knowledge_check_upstream',
   'knowledge.pullUpstream': 'knowledge_pull_upstream',
+  'agentRuns.list': 'agent_runs_list',
+  'agentRuns.catalog': 'agent_runs_catalog',
+  'agentRuns.validate': 'agent_runs_validate',
+  'agentRuns.start': 'agent_runs_start',
+  'agentRuns.answer': 'agent_runs_answer',
+  'agentRuns.decide': 'agent_runs_decide',
+  'agentRuns.say': 'agent_runs_say',
+  'agentRuns.cancel': 'agent_runs_cancel',
 };

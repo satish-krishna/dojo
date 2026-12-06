@@ -68,4 +68,9 @@ export const BUILT_IN_MODULES: Readonly<Record<string, BuiltInModule>> = {
     load: (parentInjector) =>
       import('../modules/runs/runs-module').then((m) => m.loadRunsModule(parentInjector)),
   },
+  'agent-runs': {
+    layout: 'fullbleed',
+    load: (parentInjector) =>
+      import('../modules/agent-runs/agent-runs-module').then((m) => m.loadAgentRunsModule(parentInjector)),
+  },
 };

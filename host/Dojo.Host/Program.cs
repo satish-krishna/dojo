@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Dojo.Host.AgentRuns;
 using Dojo.Host.Brand;
 using Dojo.Host.Catalog;
 using Dojo.Host.Events;
@@ -10,6 +11,7 @@ using Dojo.Host.Logging;
 using Dojo.Host.Options;
 using Dojo.Host.Proxy;
 using Dojo.Host.Shokunin;
+using Kata.Workflows;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.FileProviders;
@@ -61,6 +63,10 @@ builder.Services.AddSingleton<IKnowledgeDistributionProvider, HttpIndexDistribut
 builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");
+
+// Kata runs (the agent runs module): `Kata:BinaryPath` names the kata binary, `Kata:Workdir` an optional base folder.
+builder.Services.AddKataWorkflows();
+builder.Services.AddSingleton<AgentRunTable>();
 
 builder.AddDojoShokunin();
 
@@ -453,6 +459,8 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
         return applied ? Results.Ok(new { applied = true }) : Results.Problem(title: error ?? "Effect failed", statusCode: 400);
     });
 }
+
+app.MapAgentRuns();
 
 app.MapDojoShokunin();
 

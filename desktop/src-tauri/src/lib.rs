@@ -376,6 +376,78 @@ async fn knowledge_pull_upstream(
     forward_post(&state, &path, json!({})).await
 }
 
+// --- Agent runs (Kata's run screen): each call goes to the host's agent-runs API. A run's live events are read by
+// the shell over Server-Sent Events from the sidecar directly, so no command relays them. ---
+
+const AGENT_RUNS: &str = "/api/modules/agent-runs";
+
+#[tauri::command]
+async fn agent_runs_list(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{AGENT_RUNS}/runs")).await
+}
+
+#[tauri::command]
+async fn agent_runs_catalog(workdir: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{AGENT_RUNS}/catalog?workdir={}", encode(&workdir))).await
+}
+
+#[tauri::command]
+async fn agent_runs_validate(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, &format!("{AGENT_RUNS}/validate"), body).await
+}
+
+#[tauri::command]
+async fn agent_runs_start(request: Request<'_>, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let body = body_as_json(request)?;
+    forward_post(&state, &format!("{AGENT_RUNS}/runs"), body).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn agent_runs_answer(
+    run_id: String,
+    ask_id: String,
+    answers: Vec<Vec<String>>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{AGENT_RUNS}/runs/{}/answer", encode(&run_id));
+    forward_post(&state, &path, json!({ "askId": ask_id, "answers": answers })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn agent_runs_decide(
+    run_id: String,
+    permission_id: String,
+    allow: bool,
+    message: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{AGENT_RUNS}/runs/{}/decide", encode(&run_id));
+    forward_post(
+        &state,
+        &path,
+        json!({ "permissionId": permission_id, "allow": allow, "message": message }),
+    )
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn agent_runs_say(
+    run_id: String,
+    message_id: String,
+    text: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{AGENT_RUNS}/runs/{}/say", encode(&run_id));
+    forward_post(&state, &path, json!({ "messageId": message_id, "text": text })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn agent_runs_cancel(run_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    let path = format!("{AGENT_RUNS}/runs/{}/cancel", encode(&run_id));
+    forward_post(&state, &path, json!({})).await
+}
+
 // --- Desktop settings commands (sidecar URL & Knowledge Base folder configuration) ---
 
 #[tauri::command]
@@ -628,6 +700,14 @@ pub fn run() {
             knowledge_update_distribution,
             knowledge_check_upstream,
             knowledge_pull_upstream,
+            agent_runs_list,
+            agent_runs_catalog,
+            agent_runs_validate,
+            agent_runs_start,
+            agent_runs_answer,
+            agent_runs_decide,
+            agent_runs_say,
+            agent_runs_cancel,
             desktop_get_settings,
             desktop_save_settings,
             desktop_reset_settings,
