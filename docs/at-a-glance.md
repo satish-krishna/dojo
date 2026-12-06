@@ -6,8 +6,8 @@ The printable one-page version is [assets/dojo-at-a-glance.pdf](assets/dojo-at-a
 
 ```mermaid
 flowchart TB
-    ADM["Admission gate<br/>admits each agent and workflow version only after its evals pass and its owner signs off"]
-    CAT["Catalog (versioned data)<br/>register of admitted agents and workflow versions, with owners and security profiles"]
+    ADM["Admission gate<br/>admits each agent and workflow version once its evals pass and its owner signs off, or from a trusted catalog repository"]
+    CAT["Catalog (versioned data)<br/>register of admitted agents and workflow versions, with owners and security profiles;<br/>every change is recorded, whether approved at the gate or pulled from the trusted repository"]
     ADM -- writes --> CAT
 
     subgraph inputs[" "]

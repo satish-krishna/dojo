@@ -75,7 +75,7 @@ Work loops between the agent and the checks until the evidence passes and a pers
 
 ## The catalog: what is allowed to run
 
-The catalog is the single register of every admitted agent and workflow version. If something is not in the catalog, it does not run.
+The catalog is the single register of every admitted agent and workflow version: what the team has reviewed, who owns it and how it was let in. It records trust; it does not fence the runner, which can run any agent it is given.
 
 Each entry records:
 
@@ -108,7 +108,7 @@ Dojo separates the people who build agents, the people who own outcomes and the 
 | Role author | An agent's skills and context pointers | Propose new agent versions | Admit their own agent, or remove guards |
 | Domain team | Their context: standards, policies, code | Change what agents are told about their domain | Change the gate that judges the result |
 
-**Admission** is itself a gated workflow. A new agent or workflow version enters the catalog only when its evals pass, the gatekeeper has reviewed it, and its owner has signed off.
+**Admission** is itself a gated workflow. A new agent or workflow version enters the catalog when its evals pass, the gatekeeper has reviewed it, and its owner has signed off. A team that already reviews its agents in a catalog repository of its own can be trusted instead: the gatekeeper names that repository once, and its changes are pulled in with the file and revision each came from.
 
 ## Roadmap and open questions
 

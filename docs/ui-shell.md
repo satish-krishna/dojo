@@ -1,6 +1,6 @@
 # UI shell
 
-Status: the shell (`shell/`) and `.NET 10` host (`host/`) foundations are built: console layout, white-labelling from a brand bundle with open module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (the five shell primitives), the in-app event bus and notifications flyout, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, startup brand/WCAG validation, Keycloak OIDC BFF `/api/auth/me`, YARP module proxy, SSE event relay, and the MVP Gate and audit API. Wiring `@angular-architects/native-federation` remote builds and the headless runner service remain next. See [external-modules.md](external-modules.md), [../shell/README.md](../shell/README.md), and [../host/README.md](../host/README.md).
+Status: the shell (`shell/`) and `.NET 10` host (`host/`) foundations are built: console layout, white-labelling from a brand bundle with open module IDs and `schemaVersion: 2` remote descriptors, `@satish-krishna/dojo-shell-contract` (the five shell primitives), the in-app event bus and notifications flyout, `@satish-krishna/dojo-module-harness`, `jig`'s HTTP/IPC transport layer, startup brand/WCAG validation, Keycloak OIDC BFF `/api/auth/me`, YARP module proxy, SSE event relay, and the durable Gate and audit API. Built-in modules on top of it: the Gate inbox, the agent catalog, the Knowledge Base, and the Shokunin Studio modules (Workflows, Statecharts, Entities, Runs). Wiring `@angular-architects/native-federation` remote builds, the headless runner service and the Code module remain next. See [external-modules.md](external-modules.md), [../shell/README.md](../shell/README.md), and [../host/README.md](../host/README.md).
 
 ## Recommendation
 
@@ -34,9 +34,9 @@ flowchart LR
 
 An Azure-portal-style console: a top bar with the flavor switch, a collapsible side menu, breadcrumbs, a command bar per page, tables with a detail pane, and a notifications flyout that is the visible face of the event bus. Every save lands in the Gate, and the shell can outline the module seams for reviewers.
 
-Modules in the engineering flavor: Home, Agent catalog, Domain knowledge, Workflows, Runs, Code, Gate.
+Modules in the engineering flavor: Home, Gate, Entities, Runs, Code, Workflows, Statecharts, Agent catalog, Domain knowledge.
 
-Modules in a domain flavor, using a customer support Dojo as the example: the same shell and the same Home, Agent catalog, Domain knowledge, Workflows, Runs and Gate, with "Code" switched off and a domain module switched on in its place (for example a Requests module where a support agent drafts replies for a person to approve). Which modules a flavor shows is data, not code.
+Modules in a domain flavor, using a customer support Dojo as the example: the same shell and the same Home, Gate, Entities, Runs, Workflows, Statecharts, Agent catalog and Domain knowledge, with "Code" switched off and a domain module switched on in its place (for example a Requests module where a support agent drafts replies for a person to approve). Which modules a flavor shows is data, not code.
 
 ## Look
 
