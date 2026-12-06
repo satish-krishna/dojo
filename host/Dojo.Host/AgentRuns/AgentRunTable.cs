@@ -144,6 +144,15 @@ public sealed class AgentRun(string id, string name, JsonObject spec, DateTimeOf
         get { lock (_gate) return !_ended; }
     }
 
+    /// <summary>
+    /// True until the run's terminal event arrives: after it the engine reads no more control lines, even though its
+    /// process may take a moment longer to exit.
+    /// </summary>
+    public bool TakesControl
+    {
+        get { lock (_gate) return !_ended && _state is AgentRunStates.Running or AgentRunStates.Awaiting; }
+    }
+
     public AgentRunInfo Info()
     {
         lock (_gate)
