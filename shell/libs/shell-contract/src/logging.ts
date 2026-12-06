@@ -66,6 +66,38 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
 }
 
 /**
+ * The text of a failure for `exception.message`. An `Error`, or any object carrying a string `message`
+ * (such as the shell's normalized AppError), gives its message; a string is kept as is; any other object
+ * is written as JSON, so the activity log never shows `[object Object]`.
+ */
+export function describeErrorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  if (typeof error === 'object' && error !== null) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.length > 0) return message;
+    try {
+      const json = JSON.stringify(error);
+      if (json !== undefined) return json;
+    } catch {
+      // A circular object falls through to String().
+    }
+  }
+  return String(error);
+}
+
+/** The kind of a failure for `exception.type`: an `Error`'s name, or an object's string `name` or `kind`. */
+export function describeErrorType(error: unknown): string | undefined {
+  if (error instanceof Error) return error.name || undefined;
+  if (typeof error === 'object' && error !== null) {
+    const { name, kind } = error as { name?: unknown; kind?: unknown };
+    if (typeof name === 'string' && name.length > 0) return name;
+    if (typeof kind === 'string' && kind.length > 0) return kind;
+  }
+  return undefined;
+}
+
+/**
  * Creates a module-scoped logger that publishes OpenTelemetry-aligned `DojoLogRecord` entries onto the shared
  * `DOJO_EVENT_BUS` (`DOJO_EVENT_TOPICS.logRecord`), keeping the shell contract at five `InjectionToken`s.
  */
@@ -93,9 +125,10 @@ export function createDojoLogger(bus: DojoEventBusPort, sourceModule: string): D
   ): void => {
     const errorAttributes: Record<string, DojoLogAttributeValue> = { ...(attributes ?? {}) };
     if (error !== undefined) {
-      errorAttributes['exception.message'] = error instanceof Error ? error.message : String(error);
-      if (error instanceof Error && error.name) {
-        errorAttributes['exception.type'] = error.name;
+      errorAttributes['exception.message'] = describeErrorMessage(error);
+      const type = describeErrorType(error);
+      if (type) {
+        errorAttributes['exception.type'] = type;
       }
     }
     log(
