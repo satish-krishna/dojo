@@ -28,7 +28,7 @@ jobs:
 
       - name: Run Knowledge Base engine & kit validation tests
         run: |
-          node --test knowledge/mcp/kit-engine.test.mjs
+          node --test knowledge/mcp/kit-engine.test.mjs knowledge/mcp/context-folder.test.mjs
           node --test knowledge/scripts/build-producer-plugin.test.mjs
 
       - name: Build portable Dojo Knowledge Base ZIP & engineer producer plugin

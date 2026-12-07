@@ -89,6 +89,12 @@ public sealed class KnowledgeOptions
     /// <summary>Optional path to a local or synced Knowledge Base catalog folder (systems/ and articles/).</summary>
     public string? CatalogPath { get; set; }
 
+    /// <summary>
+    /// Optional path to an <c>intent</c> folder whose repository context folders (<c>&lt;system&gt;/context/&lt;repository&gt;/</c>,
+    /// written by the hoshin context skill) are read as Knowledge Base systems, as they are.
+    /// </summary>
+    public string? ContextPath { get; set; }
+
     /// <summary>Optional path to clearly marked sample fixtures (used when CatalogPath is unset; leave empty in production).</summary>
     public string? SampleFixturesPath { get; set; } = "../../knowledge/samples";
 

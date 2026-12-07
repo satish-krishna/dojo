@@ -129,6 +129,10 @@ try {
   if (existsSync(join(REPO_ROOT, 'knowledge', 'catalog'))) {
     cpSync(join(REPO_ROOT, 'knowledge', 'catalog'), join(RESOURCES_DIR, 'knowledge', 'catalog'), { recursive: true });
   }
+  // Dojo's own context folder is the one source of its Knowledge Base entry: stage it as it is, as catalog system dojo.
+  if (existsSync(join(REPO_ROOT, 'intent', 'dojo', 'context', 'dojo'))) {
+    cpSync(join(REPO_ROOT, 'intent', 'dojo', 'context', 'dojo'), join(RESOURCES_DIR, 'knowledge', 'catalog', 'systems', 'dojo'), { recursive: true });
+  }
 
   if (!skipSamples) {
     cpSync(join(REPO_ROOT, 'knowledge', 'samples'), join(RESOURCES_DIR, 'knowledge', 'samples'), { recursive: true });

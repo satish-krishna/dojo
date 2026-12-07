@@ -4,7 +4,13 @@ Status: implemented across portable kit tooling (`knowledge/`), `.NET 10` Dojo h
 
 ## Goals
 
-Non-technical stakeholders (product owners, business analysts, domain leads, operations teams) need to ask *"What is possible today?"* and *"What is missing for my new idea?"* across one or more applications, and then turn those findings into new intents and specifications. Because they do not have Git access, engineers extract sanitized, versioned **Knowledge Base** context packages (and future KB articles/playbooks) that pass through Dojo's Gate before publication.
+Non-technical stakeholders (product owners, business analysts, domain leads, operations teams) need to ask *"What is possible today?"* and *"What is missing for my new idea?"* across one or more applications, and then turn those findings into new intents and specifications. Because they do not have Git access, the Knowledge Base publishes each repository's business docs, through Dojo's Gate, to people who never open the repository.
+
+## One set of docs per repository: the context folder
+
+A repository keeps one set of business docs, its context folder `intent/<system>/context/<repository>/`, written once and refreshed by the hoshin plugin's `context` skill. It follows progressive disclosure: a short `overview.md` (front matter `system`, `repository`, `source_commit`, `date`, and optionally `name`, `owner`, `domain`, `tags`, `version`, `freshness_sla_days` and a `distribution` map) links down to `rules.md` (numbered rules `C<n>`, each with its provenance), `capabilities.md` (the capability table: `cap.<slug>`, status, actors, limits, related systems, screenshots), `data-and-concepts.md` (terms and the identifiers systems share), `integrations.md`, `constraints-and-gaps.md` (known gaps `gap.<slug>` and oddities), optional Mermaid `workflows.md` and optional `screenshots/`. hoshin's `tools/GRAMMAR.md`, section Context, owns the layout, and its context check holds every file to it and refuses anything that looks like a credential.
+
+The Knowledge Base reads that folder **as it is**: `knowledge/mcp/context-folder.mjs` for the kit tooling and MCP servers, and `ContextFolderReader` in `Dojo.Host`. Capability IDs become `cap.<repository>.<slug>`, the version is the `version` front matter or else the `date` as `YYYY.M.D`, and the summary is the first paragraph of `## Purpose`. Nothing is generated or committed beside the folder. Dojo's own entry is `intent/dojo/context/dojo/`, which the host loads through `Host:Knowledge:ContextPath` (an `intent` folder) and desktop builds stage as `catalog/systems/dojo/`. Earlier kits (`manifest.json` + `capabilities.json` + Markdown) still load.
 
 ## End-to-end flow
 
@@ -12,7 +18,7 @@ Non-technical stakeholders (product owners, business analysts, domain leads, ope
 flowchart LR
     subgraph Producer["Engineer / Repository Side"]
         REPO["Target App Repository"]
-        SKILLS["Producer Skills (extract, diff, sanitize)"]
+        SKILLS["hoshin context skill (context folder)"]
         PMCP["Publisher MCP (dojo-knowledge-publisher)"]
         REPO --> SKILLS --> PMCP
     end
@@ -45,8 +51,8 @@ Every downloaded single- or multi-system ZIP archive is a self-contained folder 
 
 - `CLAUDE.md`: Grounding instructions loaded automatically by Claude (check freshness first, cite `[systemId / cap.*]`, separate supported vs. missing, reference captured screenshots).
 - `workspace-manifest.json`: Exact `systemId`, `version`, `sha256`, `generatedAt`, `freshnessSlaDays`, optional SharePoint/Teams URL, and `freshnessEndpoint`.
-- `.claude/skills/`: Bundled consumer skills (`system-enquiry`, `gap-analysis`, `draft-intent`) so Claude follows consistent workflows out of the box.
-- `systems/<systemId>/`: Standardized files per system (`manifest.json`, `capabilities.json`, `overview.md`, `capabilities.md`, `workflows.md`, `data-and-concepts.md`, `integrations.md`, `constraints-and-gaps.md`, `changelog.md`, and `screenshots/*`).
+- `.claude/skills/`: Bundled consumer skills (`system-enquiry`, `gap-analysis`) so Claude follows consistent workflows out of the box.
+- `systems/<systemId>/`: Each system's docs: its context folder as it is (`overview.md` linking down to `rules.md`, `capabilities.md`, `data-and-concepts.md`, `integrations.md`, `constraints-and-gaps.md`, `workflows.md` and `screenshots/*`), plus the `manifest.json` and `capabilities.json` records the host writes when it builds the download. An earlier kit brings its own files.
 - `cross-system/`: **Auto-synthesized** whenever two or more systems are bundled (`landscape.md` with a Mermaid dependency graph derived from declared integrations, and `shared-concepts.md` highlighting shared identifiers such as `Customer ID` or `Invoice ID`).
 - `articles/`: Selected Knowledge Base articles and playbooks (extensible via `knowledge/schemas/kb-article.schema.json`).
 - `index.html`: Zero-dependency offline HTML viewer so users can visually browse capabilities, gaps, and screenshots directly from a local or OneDrive-synced folder.
@@ -55,11 +61,11 @@ Every downloaded single- or multi-system ZIP archive is a self-contained folder 
 
 All portable tooling lives under `knowledge/` with zero external runtime dependencies beyond Node 22+:
 
-- **Producer skills (`knowledge/skills/producer/`):** `knowledge-extract` (extracts structured capabilities, workflows, gaps, and redacted UI screenshots into `screenshots/`), `knowledge-diff` (generates plain-English changelogs and semantic version bumps against the published baseline), and `knowledge-sanitize` (audits for secrets, PII, raw source code, and jargon).
-- **Consumer skills (`knowledge/skills/consumer/`):** `system-enquiry`, `gap-analysis`, and `draft-intent`, copied automatically into `.claude/skills/` inside every downloaded workspace.
+- **Writing the docs:** the hoshin plugin's `context` skill writes and refreshes a repository's context folder; Dojo ships no producer skills of its own.
+- **Consumer skills (`knowledge/skills/consumer/`):** `system-enquiry` and `gap-analysis`, copied automatically into `.claude/skills/` inside every downloaded workspace. A new intent is written in the system's own repository with the hoshin `intent` skill.
 - **Publisher MCP (`knowledge/mcp/knowledge-publisher-mcp.mjs`):** Exposes `list_systems`, `get_published_kit`, `validate_kit`, `diff_kits`, `build_workspace`, and `submit_kit_draft`.
 - **Reader MCP (`knowledge/mcp/knowledge-reader-mcp.mjs`, optional):** Exposes `check_workspace_freshness`, `search_capabilities`, `get_system_section`, `list_screenshots`, and `submit_intent_draft` for local Claude Desktop or Claude Code sessions.
-- **Installable Engineer Producer Plugin (`npm run build:kb-plugin` / `knowledge/scripts/build-producer-plugin.mjs`):** Packages the producer skills, Publisher MCP, schemas, templates, standalone `scripts/package-kit.mjs` CLI, and `install.mjs` into a self-contained Claude Code plugin bundle (`dojo-knowledge-producer-plugin.zip` + `.sha256`) so engineers can load it via `claude --plugin-dir` or install it into any application repository (`node install.mjs --target <repo>`).
+- **Installable Engineer Producer Plugin (`npm run build:kb-plugin` / `knowledge/scripts/build-producer-plugin.mjs`):** Packages the Publisher MCP, schemas, templates, standalone `scripts/package-kit.mjs` CLI (which packages a context folder as it is), and `install.mjs` into a self-contained Claude Code plugin bundle (`dojo-knowledge-producer-plugin.zip` + `.sha256`) so engineers can load it via `claude --plugin-dir` or install it into any application repository (`node install.mjs --target <repo>`).
 
 ## Pluggable per-system distribution, runtime registration, and freshness detection
 

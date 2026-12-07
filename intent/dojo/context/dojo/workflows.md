@@ -1,4 +1,14 @@
-# Dojo Platform — Key Workflows
+# Workflows: dojo
+
+## Platform architecture
+
+```mermaid
+flowchart LR
+    UI["Angular 22 Shell<br/>(Web or Tauri Desktop)"] -->|"HTTP / IPC"| HOST[".NET 10 Dojo.Host<br/>(BFF + YARP + Gate)"]
+    HOST -->|"OIDC"| KC["Keycloak Identity"]
+    HOST -->|"KB Providers"| DIST["GitHub / Confluence /<br/>Shared Folder"]
+    HOST -->|"Sync ZIP"| CLAUDE["Local Claude Workspace<br/>(CLAUDE.md + Skills)"]
+```
 
 ## 1. Non-technical system enquiry and intent drafting
 

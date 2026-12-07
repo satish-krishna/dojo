@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Validates the bundled Dojo Platform Knowledge Base kit (`knowledge/catalog/systems/dojo/1.0.0`)
+ * Validates Dojo's own context folder (`intent/dojo/context/dojo/`, the one source of its Knowledge Base entry, read as it is)
  * and packages it into a portable Claude Desktop / Claude Code workspace ZIP archive with SHA-256 checksum
  * suitable for attaching to GitHub Releases (`dojo-knowledge-workspace.zip`).
  *
@@ -17,7 +17,7 @@ import { buildWorkspaceDirectory, validateKitDir } from '../mcp/kit-engine.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KNOWLEDGE_ROOT = resolve(HERE, '..');
 const CATALOG_ROOT = join(KNOWLEDGE_ROOT, 'catalog');
-const DOJO_KIT_DIR = join(CATALOG_ROOT, 'systems', 'dojo', '1.0.0');
+const DOJO_KIT_DIR = resolve(KNOWLEDGE_ROOT, '..', 'intent', 'dojo', 'context', 'dojo');
 const ARTICLES_DIR = join(CATALOG_ROOT, 'articles');
 
 function parseOutDir(argv) {
@@ -66,7 +66,7 @@ with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zf:
 const outRoot = parseOutDir(process.argv.slice(2));
 const validation = validateKitDir(DOJO_KIT_DIR);
 if (!validation.valid) {
-  console.error('Dojo Knowledge Base kit failed validation:');
+  console.error('Dojo context folder failed validation:');
   for (const err of validation.errors) console.error(`  - ${err}`);
   process.exit(1);
 }
@@ -111,7 +111,7 @@ const pointerPayload = {
 writeFileSync(pointerPath, `${JSON.stringify(pointerPayload, null, 2)}\n`, 'utf8');
 
 const sizeKb = (statSync(zipPath).size / 1024).toFixed(1);
-console.log(`Validated Dojo kit:  v${validation.manifest.version} (sha256=${validation.sha256}, ~${validation.estimatedTokens} tokens)`);
+console.log(`Validated Dojo context: v${validation.manifest.version} (sha256=${validation.sha256}, ~${validation.estimatedTokens} tokens)`);
 console.log(`Workspace folder:    ${built.outDir}`);
 console.log(`Release archive:     ${zipPath} (${sizeKb} kB)`);
 console.log(`Pointer metadata:    ${pointerPath}`);

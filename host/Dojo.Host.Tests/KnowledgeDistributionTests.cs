@@ -118,6 +118,7 @@ public sealed class KnowledgeDistributionTests
                     ["Host:DeploymentsRootPath"] = RepoPath("shell", "deployments"),
                     ["Host:ValidateBrandOnStartup"] = "true",
                     ["Host:Knowledge:CatalogPath"] = RepoPath("knowledge", "catalog"),
+                    ["Host:Knowledge:ContextPath"] = RepoPath("intent"),
                     ["Host:Knowledge:SampleFixturesPath"] = "",
                     ["Host:Knowledge:TemplatesRootPath"] = RepoPath("knowledge"),
                     ["Host:Knowledge:RegistryPath"] = registryPath,
@@ -128,7 +129,7 @@ public sealed class KnowledgeDistributionTests
             using (var factory1 = MakeFactory())
             using (var client = factory1.CreateClient())
             {
-                // 1. Default bundled Dojo Platform kit is loaded from knowledge/catalog.
+                // 1. Dojo's own context folder (intent/dojo/context/dojo/) is loaded as it is.
                 var initial = await client.GetFromJsonAsync<KnowledgeOverviewResponse>("/api/modules/knowledge/overview");
                 Assert.Contains(initial!.Systems, s => s.SystemId == "dojo" && s.Distribution?.Type == "github-release");
 

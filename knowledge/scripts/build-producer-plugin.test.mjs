@@ -10,9 +10,10 @@ import { buildProducerPlugin } from './build-producer-plugin.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KNOWLEDGE_ROOT = resolve(HERE, '..');
 const SAMPLE_KIT_DIR = join(KNOWLEDGE_ROOT, 'samples', 'systems', 'acme-billing', '1.1.0');
+const SAMPLE_CONTEXT_DIR = join(KNOWLEDGE_ROOT, 'samples', 'intent', 'acme', 'context', 'acme-cart');
 
 describe('build-producer-plugin', () => {
-  it('bundles a valid Claude Code plugin, installs into a target repo, and packages a system kit', () => {
+  it('bundles a valid Claude Code plugin, installs into a target repo, and packages a system kit and a context folder', () => {
     const tmpRoot = mkdtempSync(join(tmpdir(), 'dojo-kb-plugin-test-'));
     try {
       const distDir = join(tmpRoot, 'dist');
@@ -22,20 +23,19 @@ describe('build-producer-plugin', () => {
       const pluginJson = JSON.parse(readFileSync(join(result.pluginDir, '.claude-plugin', 'plugin.json'), 'utf8'));
       assert.equal(pluginJson.name, 'dojo-knowledge-producer');
       assert.equal(pluginJson.version, '1.2.3');
-      assert.equal(pluginJson.skills, './skills/');
+      assert.equal(pluginJson.skills, undefined, 'the docs are written by the hoshin context skill');
+      assert.ok(!existsSync(join(result.pluginDir, 'skills')));
 
       const mcpJson = JSON.parse(readFileSync(join(result.pluginDir, '.mcp.json'), 'utf8'));
       assert.ok(mcpJson.mcpServers['dojo-knowledge-publisher']);
 
       for (const rel of [
-        'skills/knowledge-extract/SKILL.md',
-        'skills/knowledge-diff/SKILL.md',
-        'skills/knowledge-sanitize/SKILL.md',
         'consumer-skills/system-enquiry/SKILL.md',
         'schemas/system-manifest.schema.json',
         'schemas/capabilities.schema.json',
         'templates/CLAUDE.md',
         'mcp/kit-engine.mjs',
+        'mcp/context-folder.mjs',
         'mcp/knowledge-publisher-mcp.mjs',
         'scripts/package-kit.mjs',
         'install.mjs',
@@ -56,7 +56,7 @@ describe('build-producer-plugin', () => {
         { stdio: 'pipe' },
       );
 
-      assert.ok(existsSync(join(fakeRepo, '.claude', 'skills', 'knowledge-extract', 'SKILL.md')));
+      assert.ok(!existsSync(join(fakeRepo, '.claude', 'skills')));
       assert.ok(existsSync(join(fakeRepo, '.dojo-knowledge-plugin', 'mcp', 'knowledge-publisher-mcp.mjs')));
       const repoMcp = JSON.parse(readFileSync(join(fakeRepo, '.mcp.json'), 'utf8'));
       assert.equal(
@@ -79,6 +79,18 @@ describe('build-producer-plugin', () => {
       assert.equal(pointer.version, '1.1.0');
       assert.equal(pointer.assetFile, 'acme-billing-knowledge-workspace.zip');
       assert.match(pointer.sha256, /^[0-9a-f]{64}$/);
+
+      // 4. A repository's context folder is packaged as it is.
+      const ctxOut = join(tmpRoot, 'context-release');
+      execFileSync(
+        process.execPath,
+        [join(fakeRepo, '.dojo-knowledge-plugin', 'scripts', 'package-kit.mjs'), SAMPLE_CONTEXT_DIR, '--out', ctxOut],
+        { stdio: 'pipe' },
+      );
+      const ctxPointer = JSON.parse(readFileSync(join(ctxOut, 'acme-cart-latest.json'), 'utf8'));
+      assert.equal(ctxPointer.version, '2026.12.6');
+      assert.ok(existsSync(join(ctxOut, 'acme-cart-knowledge-workspace', 'systems', 'acme-cart', 'rules.md')));
+      assert.ok(!existsSync(join(ctxOut, 'acme-cart-knowledge-workspace', 'systems', 'acme-cart', 'manifest.json')));
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });
     }
