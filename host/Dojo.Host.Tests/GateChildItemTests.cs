@@ -5,6 +5,7 @@ using Dojo.Host.Gate;
 using Dojo.Host.Identity;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Dojo.Host.Tests;
@@ -21,6 +22,7 @@ public sealed class GateChildItemTests : IDisposable
 
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         if (Directory.Exists(_dataPath))
         {
             Directory.Delete(_dataPath, recursive: true);
@@ -45,7 +47,6 @@ public sealed class GateChildItemTests : IDisposable
             builder.UseSetting("Host:DeploymentPath", deployment);
             builder.UseSetting("Host:DeploymentsRootPath", Path.GetDirectoryName(deployment));
             builder.UseSetting("Host:Shokunin:Mode", "Embedded");
-            builder.UseSetting("Host:Shokunin:Persistence", "FileSystem");
             builder.UseSetting("Host:Shokunin:DataPath", _dataPath);
             builder.UseSetting("Host:Auth:DesktopSecret", Secret);
         });

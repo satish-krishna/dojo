@@ -60,13 +60,13 @@ public sealed class ShokuninOptions
     /// <summary>Hosting mode: "Embedded" (in-process inside Dojo.Host, default) or "Remote" (proxied via YARP).</summary>
     public string Mode { get; set; } = "Embedded";
 
-    /// <summary>Embedded persistence store: "FileSystem" (default), "Postgres", or "Mongo".</summary>
-    public string Persistence { get; set; } = "FileSystem";
+    /// <summary>Embedded persistence store: "Sqlite" (default), "FileSystem", "Postgres", or "Mongo".</summary>
+    public string Persistence { get; set; } = "Sqlite";
 
-    /// <summary>Directory for FileSystem persistence. When empty, defaults to a writable per-user data directory.</summary>
+    /// <summary>Directory for local Sqlite (<c>shokunin.db</c>) or FileSystem persistence. When empty, defaults to a writable per-user data directory.</summary>
     public string? DataPath { get; set; }
 
-    /// <summary>Connection string used when Persistence is "Postgres" or "Mongo".</summary>
+    /// <summary>Connection string required when Persistence is "Postgres" or "Mongo", and optionally overrides DataPath when Persistence is "Sqlite".</summary>
     public string? ConnectionString { get; set; }
 
     /// <summary>Database name used when Persistence is "Mongo".</summary>
