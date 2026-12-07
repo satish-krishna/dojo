@@ -4,12 +4,14 @@ using Dojo.Host.Identity;
 using Dojo.Host.Options;
 using Flurl.Http;
 using Kata.Workflows;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
 using Shokunin.Hosting;
 using Shokunin.Hosting.AspNetCore;
 using Shokunin.Hosting.Persistence.FileSystem;
 using Shokunin.Hosting.Persistence.Mongo;
 using Shokunin.Hosting.Persistence.Postgres;
+using Shokunin.Hosting.Persistence.Sqlite;
 using Shokunin.Statecharts.Durable;
 using Shokunin.Workflows.Http;
 
@@ -17,12 +19,14 @@ namespace Dojo.Host.Shokunin;
 
 /// <summary>
 /// Dual-mode composition helper for Shokunin inside <c>Dojo.Host</c>:
-/// embeds Shokunin in-process (FileSystem default, or Postgres/Mongo) under <c>/api/modules/workflows/v1/*</c>,
+/// embeds Shokunin in-process (SQLite default, or FileSystem/Postgres/Mongo) under <c>/api/modules/workflows/v1/*</c>,
 /// or configures remote YARP proxying when <c>Host:Shokunin:Mode</c> is <c>Remote</c>.
 /// </summary>
 public static class ShokuninHostSetup
 {
     public const string EmbeddedRoutePrefix = "api/modules/workflows";
+    public const string DefaultPersistence = "Sqlite";
+    public const string DefaultSqliteFileName = "shokunin.db";
 
     public static void AddDojoShokunin(this WebApplicationBuilder builder)
     {
@@ -49,12 +53,30 @@ public static class ShokuninHostSetup
             return;
         }
 
-        var dataPath = ResolveFileSystemDataPath(shokuninConfig.DataPath, builder.Environment);
-
         builder.AddShokuninWeb(shokunin =>
         {
-            var persistence = (shokuninConfig.Persistence ?? "FileSystem").Trim();
-            if (string.Equals(persistence, "Postgres", StringComparison.OrdinalIgnoreCase))
+            var persistence = string.IsNullOrWhiteSpace(shokuninConfig.Persistence)
+                ? DefaultPersistence
+                : shokuninConfig.Persistence.Trim();
+
+            if (string.Equals(persistence, "Sqlite", StringComparison.OrdinalIgnoreCase))
+            {
+                var connectionString = !string.IsNullOrWhiteSpace(shokuninConfig.ConnectionString)
+                    ? shokuninConfig.ConnectionString
+                    : new SqliteConnectionStringBuilder
+                    {
+                        DataSource = ResolveSqliteDatabasePath(shokuninConfig.DataPath, builder.Environment),
+                    }.ConnectionString;
+
+                shokunin.UseSqlitePersistence(connectionString);
+            }
+            else if (string.Equals(persistence, "FileSystem", StringComparison.OrdinalIgnoreCase))
+            {
+                var dataPath = ResolveDataPath(shokuninConfig.DataPath, builder.Environment);
+                Directory.CreateDirectory(dataPath);
+                shokunin.UseFileSystemPersistence(dataPath);
+            }
+            else if (string.Equals(persistence, "Postgres", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.IsNullOrWhiteSpace(shokuninConfig.ConnectionString))
                 {
@@ -79,8 +101,8 @@ public static class ShokuninHostSetup
             }
             else
             {
-                Directory.CreateDirectory(dataPath);
-                shokunin.UseFileSystemPersistence(dataPath);
+                throw new InvalidOperationException(
+                    $"Unsupported Host:Shokunin:Persistence '{persistence}'. Expected 'Sqlite', 'FileSystem', 'Postgres', or 'Mongo'.");
             }
 
             shokunin.Services.AddSingleton<IFlurlClient>(_ => new FlurlClient());
@@ -167,15 +189,28 @@ public static class ShokuninHostSetup
             app.MapShokuninEndpoints();
         }
 
-        var resolvedDataPath = shokunin.IsEmbedded && string.Equals(shokunin.Persistence, "FileSystem", StringComparison.OrdinalIgnoreCase)
-            ? ResolveFileSystemDataPath(shokunin.DataPath, app.Environment)
+        var effectivePersistence = string.IsNullOrWhiteSpace(shokunin.Persistence)
+            ? DefaultPersistence
+            : shokunin.Persistence.Trim();
+        var isSqliteUsingDataPath = shokunin.IsEmbedded
+            && string.Equals(effectivePersistence, "Sqlite", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(shokunin.ConnectionString);
+        var isFileSystem = shokunin.IsEmbedded
+            && string.Equals(effectivePersistence, "FileSystem", StringComparison.OrdinalIgnoreCase);
+
+        var resolvedDataPath = isSqliteUsingDataPath || isFileSystem
+            ? ResolveDataPath(shokunin.DataPath, app.Environment)
+            : null;
+        var resolvedDatabasePath = isSqliteUsingDataPath
+            ? ResolveSqliteDatabasePath(shokunin.DataPath, app.Environment)
             : null;
 
         app.MapGet("/api/workflows/status", () => Results.Ok(new
         {
             mode = shokunin.IsEmbedded ? "embedded" : "remote",
-            persistence = shokunin.IsEmbedded ? (shokunin.Persistence ?? "FileSystem").ToLowerInvariant() : "remote",
+            persistence = shokunin.IsEmbedded ? effectivePersistence.ToLowerInvariant() : "remote",
             dataPath = resolvedDataPath,
+            databasePath = resolvedDatabasePath,
             remoteUrl = shokunin.IsEmbedded ? null : shokunin.RemoteUrl,
             apiBaseUrl = $"/{EmbeddedRoutePrefix}",
             ready = shokunin.IsEmbedded || !string.IsNullOrWhiteSpace(shokunin.RemoteUrl),
@@ -195,7 +230,7 @@ public static class ShokuninHostSetup
         });
     }
 
-    public static string ResolveFileSystemDataPath(string? configuredPath, IHostEnvironment environment)
+    public static string ResolveDataPath(string? configuredPath, IHostEnvironment environment)
     {
         if (!string.IsNullOrWhiteSpace(configuredPath))
         {
@@ -211,5 +246,19 @@ public static class ShokuninHostSetup
         }
 
         return Path.Combine(Path.GetTempPath(), "dojo-workflows");
+    }
+
+    public static string ResolveSqliteDatabasePath(string? configuredDataPath, IHostEnvironment environment)
+    {
+        var resolved = ResolveDataPath(configuredDataPath, environment);
+        var ext = Path.GetExtension(resolved);
+        if (string.Equals(ext, ".db", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".sqlite", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(ext, ".sqlite3", StringComparison.OrdinalIgnoreCase))
+        {
+            return resolved;
+        }
+
+        return Path.Combine(resolved, DefaultSqliteFileName);
     }
 }

@@ -22,7 +22,7 @@ pub struct DesktopSettings {
     pub assistant_name: String,
     /// Configurable launch command template (supports `{folder}` placeholder; also sets working directory to the KB folder).
     pub assistant_launch_command: String,
-    /// Workflow engine hosting mode: empty or "embedded" (in-process FileSystem store) or "remote" (external service URL).
+    /// Workflow engine hosting mode: empty or "embedded" (in-process SQLite store) or "remote" (external service URL).
     pub workflow_engine_mode: String,
     /// Optional local directory for embedded workflow engine persistence. Empty uses `<data_dir>/workflows`.
     pub workflow_data_dir: String,
@@ -444,7 +444,7 @@ fn launch_local_sidecar(
         // The agent catalog lives with the app data; it changes only when the person approves or on a pull from its trusted upstream.
         .env("Host__AgentCatalog__Path", data_dir.join("agent-catalog").to_string_lossy().to_string())
         .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })
-        .env("Host__Shokunin__Persistence", "FileSystem")
+        .env("Host__Shokunin__Persistence", "Sqlite")
         .env("Host__Shokunin__DataPath", wf_data_path.to_string_lossy().to_string())
         .env(
             "Host__Shokunin__RemoteUrl",

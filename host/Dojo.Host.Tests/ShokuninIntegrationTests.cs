@@ -9,6 +9,7 @@ using Dojo.Host.Shokunin;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -57,13 +58,22 @@ public sealed class ShokuninIntegrationTests
     private static WebApplicationFactory<Program> CreateFactory(
         string dataPath,
         string mode = "Embedded",
-        string? remoteUrl = null)
+        string? remoteUrl = null,
+        string? persistence = null,
+        string? connectionString = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
             builder.UseSetting("Host:Shokunin:Mode", mode);
-            builder.UseSetting("Host:Shokunin:Persistence", "FileSystem");
+            if (persistence is not null)
+            {
+                builder.UseSetting("Host:Shokunin:Persistence", persistence);
+            }
+            if (connectionString is not null)
+            {
+                builder.UseSetting("Host:Shokunin:ConnectionString", connectionString);
+            }
             builder.UseSetting("Host:Shokunin:DataPath", dataPath);
             builder.UseSetting("Host:Gate:EffectRetryInterval", "00:00:00.200");
             builder.UseSetting("Host:Gate:EffectMaxRetries", "1");
@@ -103,8 +113,12 @@ public sealed class ShokuninIntegrationTests
 
             var status = await client.GetFromJsonAsync<JsonElement>("/api/workflows/status");
             Assert.Equal("embedded", status.GetProperty("mode").GetString());
-            Assert.Equal("filesystem", status.GetProperty("persistence").GetString());
+            Assert.Equal("sqlite", status.GetProperty("persistence").GetString());
+            Assert.Equal(dataPath, status.GetProperty("dataPath").GetString());
+            var expectedDbPath = Path.Combine(dataPath, ShokuninHostSetup.DefaultSqliteFileName);
+            Assert.Equal(expectedDbPath, status.GetProperty("databasePath").GetString());
             Assert.True(status.GetProperty("ready").GetBoolean());
+            Assert.True(File.Exists(expectedDbPath));
 
             var caps = await client.GetFromJsonAsync<JsonElement>("/api/modules/workflows/v1/discovery/capabilities");
             Assert.Equal("jmespath", caps.GetProperty("statechart").GetProperty("guardLanguage").GetString());
@@ -117,11 +131,79 @@ public sealed class ShokuninIntegrationTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dataPath))
             {
                 Directory.Delete(dataPath, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public async Task SqliteConnectionStringOverridesDataPathAndPersistsDurably()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"dojo-shokunin-cs-{Guid.NewGuid():N}");
+        var customDbPath = Path.Combine(dataPath, "custom", "workflows.db");
+        try
+        {
+            await using var factory = CreateFactory(
+                dataPath,
+                connectionString: $"Data Source={customDbPath}");
+            var client = factory.CreateClient();
+
+            var status = await client.GetFromJsonAsync<JsonElement>("/api/workflows/status");
+            Assert.Equal("embedded", status.GetProperty("mode").GetString());
+            Assert.Equal("sqlite", status.GetProperty("persistence").GetString());
+            Assert.Equal(JsonValueKind.Null, status.GetProperty("dataPath").ValueKind);
+            Assert.Equal(JsonValueKind.Null, status.GetProperty("databasePath").ValueKind);
+            Assert.True(File.Exists(customDbPath));
+            Assert.False(File.Exists(Path.Combine(dataPath, ShokuninHostSetup.DefaultSqliteFileName)));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(dataPath))
+            {
+                Directory.Delete(dataPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task FileSystemPersistenceRemainsSelectableWhenExplicitlyConfigured()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"dojo-shokunin-fs-{Guid.NewGuid():N}");
+        try
+        {
+            await using var factory = CreateFactory(dataPath, persistence: "FileSystem");
+            var client = factory.CreateClient();
+
+            var status = await client.GetFromJsonAsync<JsonElement>("/api/workflows/status");
+            Assert.Equal("embedded", status.GetProperty("mode").GetString());
+            Assert.Equal("filesystem", status.GetProperty("persistence").GetString());
+            Assert.Equal(dataPath, status.GetProperty("dataPath").GetString());
+            Assert.Equal(JsonValueKind.Null, status.GetProperty("databasePath").ValueKind);
+            Assert.False(File.Exists(Path.Combine(dataPath, ShokuninHostSetup.DefaultSqliteFileName)));
+
+            var caps = await client.GetFromJsonAsync<JsonElement>("/api/modules/workflows/v1/discovery/capabilities");
+            Assert.Equal("jmespath", caps.GetProperty("statechart").GetProperty("guardLanguage").GetString());
+        }
+        finally
+        {
+            if (Directory.Exists(dataPath))
+            {
+                Directory.Delete(dataPath, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void UnsupportedPersistenceProviderFailsFastOnStartup()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), $"dojo-shokunin-invalid-{Guid.NewGuid():N}");
+        using var factory = CreateFactory(dataPath, persistence: "UnknownStore");
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("Unsupported Host:Shokunin:Persistence", error.ToString());
     }
 
     [Fact]
@@ -155,7 +237,7 @@ public sealed class ShokuninIntegrationTests
                 gateItemId = created!.GateItemId;
             }
 
-            // Start a brand-new host pointing at the same FileSystem data directory.
+            // Start a brand-new host pointing at the same SQLite database directory.
             await using (var secondHost = CreateFactory(dataPath))
             {
                 var client = secondHost.CreateClient();
@@ -193,6 +275,7 @@ public sealed class ShokuninIntegrationTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dataPath))
             {
                 Directory.Delete(dataPath, recursive: true);
@@ -294,6 +377,7 @@ public sealed class ShokuninIntegrationTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dataPath))
             {
                 Directory.Delete(dataPath, recursive: true);
@@ -342,7 +426,6 @@ public sealed class ShokuninIntegrationTests
             {
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("Host:Shokunin:Mode", "Embedded");
-                builder.UseSetting("Host:Shokunin:Persistence", "FileSystem");
                 builder.UseSetting("Host:Shokunin:DataPath", dataPath);
                 builder.UseSetting("Host:ShellDistPath", shellDist);
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -368,6 +451,7 @@ public sealed class ShokuninIntegrationTests
         }
         finally
         {
+            SqliteConnection.ClearAllPools();
             if (Directory.Exists(dataPath)) Directory.Delete(dataPath, recursive: true);
             if (Directory.Exists(shellDist)) Directory.Delete(shellDist, recursive: true);
         }
