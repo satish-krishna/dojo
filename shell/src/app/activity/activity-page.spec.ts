@@ -70,4 +70,40 @@ describe('ActivityPage', () => {
 
     expect(page.textContent).toContain('No activity recorded yet');
   });
+
+  it('promotes duration_ms into the duration column and toggles extra attributes inline', async () => {
+    const fixture = TestBed.createComponent(ActivityPage);
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+
+    const logger = createDojoLogger(TestBed.inject(DOJO_EVENT_BUS), 'catalog');
+    logger.result('Pull completed', { duration_ms: 14 });
+    logger.action('Inspected agent', { agent_id: 'reply-drafter', duration_ms: 5 });
+    logger.failure('Sync failed', new Error('Upstream 502'), { http_status: 502 });
+    await TestBed.inject(OtelActivityLoggerService).whenReady();
+    await fixture.whenStable();
+
+    // Duration is promoted to the main row, and duration-only entries do not show an expand toggle.
+    expect(page.textContent).toContain('14 ms');
+    expect(page.textContent).toContain('5 ms');
+    expect(page.querySelector('button[aria-label*="Pull completed"]')).toBeNull();
+
+    // Error entries auto-expand so exception details are immediately readable.
+    const errorToggle = page.querySelector<HTMLButtonElement>('button[aria-label*="Sync failed"]');
+    expect(errorToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(page.textContent).toContain('Upstream 502');
+    expect(page.textContent).toContain('http_status');
+
+    // Non-error entries with extra attributes start collapsed with a +1 badge and expand on click.
+    const actionToggle = page.querySelector<HTMLButtonElement>('button[aria-label*="Inspected agent"]');
+    expect(actionToggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(page.textContent).not.toContain('reply-drafter');
+
+    actionToggle?.click();
+    await fixture.whenStable();
+
+    expect(actionToggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(page.textContent).toContain('agent_id');
+    expect(page.textContent).toContain('reply-drafter');
+  });
 });

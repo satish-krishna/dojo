@@ -92,7 +92,7 @@
   </div>
 
   @if (vm.entries().length === 0) {
-    <hlm-card>
+    <hlm-card size="sm">
       <hlm-card-header>
         <h2 hlmCardTitle>No activity recorded yet</h2>
         <p hlmCardDescription>
@@ -102,29 +102,87 @@
       </hlm-card-header>
     </hlm-card>
   } @else {
-    <div class="activity-page__list" role="log" aria-live="polite" aria-label="Session user activity">
-      @for (entry of vm.entries(); track entry.id) {
-        <hlm-card>
-          <hlm-card-header>
-            <div class="activity-page__entry-meta">
-              <div class="activity-page__entry-badges">
-                <span hlmBadge [variant]="vm.severityVariant(entry.severity)">{{ entry.severityText }}</span>
-                <span hlmBadge variant="outline">{{ entry.category }}</span>
-                <code hlmCode>{{ entry.sourceModule }}</code>
-              </div>
-              <span hlmMuted>{{ vm.formatTimestamp(entry.timestamp) }}</span>
-            </div>
-            <p hlmSmall>{{ entry.body }}</p>
-            @if (vm.attributePairs(entry).length > 0) {
-              <div class="activity-page__attributes">
-                @for (attr of vm.attributePairs(entry); track attr.key) {
-                  <span hlmBadge variant="ghost">{{ attr.key }}={{ attr.value }}</span>
+    <hlm-card size="sm">
+      <div hlmCardContent>
+        <div hlmTableContainer role="log" aria-live="polite" aria-label="Session user activity">
+          <table hlmTable aria-label="Session user activity entries">
+            <thead hlmTHead>
+              <tr hlmTr>
+                <th hlmTh class="activity-page__col-toggle">
+                  <span class="activity-page__sr-label">Details</span>
+                </th>
+                <th hlmTh class="activity-page__col-time">Time</th>
+                <th hlmTh class="activity-page__col-level">Level</th>
+                <th hlmTh class="activity-page__col-source">Source</th>
+                <th hlmTh class="activity-page__col-message">Message</th>
+                <th hlmTh class="activity-page__col-duration">Duration</th>
+              </tr>
+            </thead>
+            <tbody hlmTBody>
+              @for (entry of vm.entries(); track entry.id) {
+                <tr hlmTr>
+                  <td hlmTd class="activity-page__col-toggle">
+                    @if (vm.extraAttributePairs(entry).length > 0) {
+                      <button
+                        hlmBtn
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        [attr.aria-expanded]="vm.isExpanded(entry)"
+                        [attr.aria-label]="(vm.isExpanded(entry) ? 'Hide' : 'Show') + ' attributes for ' + entry.body"
+                        (click)="vm.toggleExpanded(entry.id)"
+                      >
+                        <ng-icon
+                          hlmIcon
+                          tone="muted"
+                          [name]="vm.isExpanded(entry) ? 'lucideChevronDown' : 'lucideChevronRight'"
+                        />
+                      </button>
+                    }
+                  </td>
+                  <td hlmTd class="activity-page__col-time">
+                    <span hlmMuted>{{ vm.formatTimestamp(entry.timestamp) }}</span>
+                  </td>
+                  <td hlmTd class="activity-page__col-level">
+                    <span hlmBadge [variant]="vm.severityVariant(entry.severity)">{{ entry.severityText }}</span>
+                  </td>
+                  <td hlmTd class="activity-page__col-source">
+                    <div class="activity-page__source">
+                      <code hlmCode>{{ entry.sourceModule }}</code>
+                      <span hlmMuted>{{ entry.category }}</span>
+                    </div>
+                  </td>
+                  <td hlmTd class="activity-page__col-message">
+                    <div class="activity-page__message">
+                      <span hlmSmall>{{ entry.body }}</span>
+                      @if (vm.extraAttributePairs(entry).length > 0 && !vm.isExpanded(entry)) {
+                        <span hlmBadge variant="outline">+{{ vm.extraAttributePairs(entry).length }}</span>
+                      }
+                    </div>
+                  </td>
+                  <td hlmTd class="activity-page__col-duration">
+                    <span hlmMuted>{{ vm.durationLabel(entry) }}</span>
+                  </td>
+                </tr>
+                @if (vm.isExpanded(entry)) {
+                  <tr hlmTr>
+                    <td hlmTd colspan="6">
+                      <dl class="activity-page__attributes">
+                        @for (attr of vm.extraAttributePairs(entry); track attr.key) {
+                          <div class="activity-page__attribute">
+                            <dt hlmMuted>{{ attr.key }}</dt>
+                            <dd><code hlmCode>{{ attr.value }}</code></dd>
+                          </div>
+                        }
+                      </dl>
+                    </td>
+                  </tr>
                 }
-              </div>
-            }
-          </hlm-card-header>
-        </hlm-card>
-      }
-    </div>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </hlm-card>
   }
 </section>

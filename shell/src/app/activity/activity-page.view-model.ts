@@ -23,6 +23,7 @@ export class ActivityPageViewModel {
   readonly sourceModule = signal<string>('all');
   readonly severity = signal<DojoLogSeverity | 'all'>('all');
   readonly category = signal<DojoLogCategory | 'all'>('all');
+  private readonly toggledIds = signal<ReadonlySet<string>>(new Set());
 
   readonly totalCount = computed(() => this.store.entries().length);
   readonly availableModules = computed<readonly string[]>(() => {
@@ -66,6 +67,7 @@ export class ActivityPageViewModel {
   clear(): void {
     this.store.clear();
     this.sourceModule.set('all');
+    this.toggledIds.set(new Set());
   }
 
   readonly moduleLabel = (value: string): string => (value === 'all' ? 'All modules' : value);
@@ -123,7 +125,33 @@ export class ActivityPageViewModel {
     return parsed.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
-  attributePairs(entry: DojoActivityLogEntry): readonly ActivityAttributePair[] {
-    return Object.entries(entry.attributes).map(([key, value]) => ({ key, value }));
+  durationLabel(entry: DojoActivityLogEntry): string {
+    const raw = entry.attributes['duration_ms']?.trim();
+    if (!raw) return '—';
+    return raw.endsWith('ms') ? raw : `${raw} ms`;
+  }
+
+  extraAttributePairs(entry: DojoActivityLogEntry): readonly ActivityAttributePair[] {
+    return Object.entries(entry.attributes)
+      .filter(([key, value]) => !(key === 'duration_ms' && value.trim().length > 0))
+      .map(([key, value]) => ({ key, value }));
+  }
+
+  isExpanded(entry: DojoActivityLogEntry): boolean {
+    if (this.extraAttributePairs(entry).length === 0) return false;
+    const defaultExpanded = entry.severity === 'error';
+    return this.toggledIds().has(entry.id) ? !defaultExpanded : defaultExpanded;
+  }
+
+  toggleExpanded(id: string): void {
+    this.toggledIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   }
 }
