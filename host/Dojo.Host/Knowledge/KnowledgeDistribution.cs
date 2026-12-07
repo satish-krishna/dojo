@@ -46,6 +46,7 @@ public sealed partial class KnowledgeDistributionRegistry
         "confluence-attachment",
         "sharepoint-link",
         "http-index",
+        RepositorySource.Type,
     ];
 
     private readonly Dictionary<string, IKnowledgeDistributionProvider> _providers;
@@ -86,6 +87,26 @@ public sealed partial class KnowledgeDistributionRegistry
         if (authRef is not null && !AuthRefRegex().IsMatch(authRef))
         {
             return (null, "authProfileRef may contain only letters, digits, dots, underscores, and hyphens.");
+        }
+
+        if (type == RepositorySource.Type)
+        {
+            // The channel of a repository source is the branch it follows; none means the repository's default branch.
+            var branch = string.IsNullOrWhiteSpace(config.Channel) ? null : config.Channel.Trim();
+            var repoLocation = location.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                            location.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+                ? location.TrimEnd('/')
+                : location;
+            var repoError = RepositorySource.ValidateConfig(repoLocation, branch);
+            if (repoError is not null) return (null, repoError);
+            return (
+                new KnowledgeDistributionConfig(
+                    Type: type,
+                    BaseLocation: repoLocation,
+                    Channel: branch,
+                    BrowseUrl: string.IsNullOrWhiteSpace(config.BrowseUrl) ? null : config.BrowseUrl.Trim(),
+                    AuthProfileRef: authRef),
+                null);
         }
 
         return (

@@ -46,7 +46,7 @@ import {
   HlmDialogTitle,
   HlmDialogTrigger,
 } from '@spartan-ng/helm/dialog';
-import { HlmField, HlmFieldError, HlmFieldLabel } from '@spartan-ng/helm/field';
+import { HlmField, HlmFieldDescription, HlmFieldError, HlmFieldLabel } from '@spartan-ng/helm/field';
 import { HlmIcon } from '@spartan-ng/helm/icon';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -98,6 +98,7 @@ import { KnowledgeWorkspaceViewModel } from './knowledge-workspace.view-model';
     HlmDialogTitle,
     HlmDialogTrigger,
     HlmField,
+    HlmFieldDescription,
     HlmFieldError,
     HlmFieldLabel,
     HlmIcon,

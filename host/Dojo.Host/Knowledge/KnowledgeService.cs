@@ -53,6 +53,7 @@ public sealed partial class KnowledgeService
 
     private readonly EventRelayHub _eventRelay;
     private readonly KnowledgeDistributionRegistry _distributions;
+    private readonly RepositorySource _repositories;
     private readonly string _templatesRoot;
     private readonly string? _registryPath;
     private readonly string? _cachePath;
@@ -70,10 +71,12 @@ public sealed partial class KnowledgeService
         IHostEnvironment env,
         IOptions<DojoHostOptions> hostOptions,
         EventRelayHub eventRelay,
-        KnowledgeDistributionRegistry distributions)
+        KnowledgeDistributionRegistry distributions,
+        RepositorySource repositories)
     {
         _eventRelay = eventRelay;
         _distributions = distributions;
+        _repositories = repositories;
         var kbOpts = hostOptions.Value.Knowledge;
         _templatesRoot = ResolvePath(env.ContentRootPath, kbOpts.TemplatesRootPath ?? "../../knowledge");
         _registryPath = string.IsNullOrWhiteSpace(kbOpts.RegistryPath)
@@ -234,6 +237,8 @@ public sealed partial class KnowledgeService
         var (normalizedDist, distError) = KnowledgeDistributionRegistry.Validate(request.Distribution);
         if (distError is not null || normalizedDist is null)
             return (null, distError ?? "Invalid distribution configuration.");
+        if (normalizedDist.Type == RepositorySource.Type && _repositories.Refusal(normalizedDist) is { } refusal)
+            return (null, refusal);
 
         var version = string.IsNullOrWhiteSpace(request.Version) ? "0.0.0" : request.Version.Trim();
         var summaryText = string.IsNullOrWhiteSpace(request.Summary)
@@ -301,6 +306,7 @@ public sealed partial class KnowledgeService
         }
 
         PersistRuntimeRegistry();
+        if (normalizedDist.Type == RepositorySource.Type) LoadRepositoryCheckout(systemId, normalizedDist);
 
         var summary = GetOverview("anonymous").Systems.FirstOrDefault(s => s.SystemId == systemId);
         return (summary, null);
@@ -316,6 +322,8 @@ public sealed partial class KnowledgeService
         var (normalized, error) = KnowledgeDistributionRegistry.Validate(config);
         if (error is not null || normalized is null)
             return (null, error ?? "Invalid distribution configuration.");
+        if (normalized.Type == RepositorySource.Type && _repositories.Refusal(normalized) is { } refusal)
+            return (null, refusal);
 
         _distributionOverrides[systemId] = normalized;
         PersistRuntimeRegistry();
@@ -379,6 +387,8 @@ public sealed partial class KnowledgeService
         var dist = EffectiveDistribution(latest);
         if (dist is null)
             return (null, $"No upstream distribution source is configured for '{systemId}'.");
+        if (dist.Type == RepositorySource.Type)
+            return await PullRepositoryAsync(systemId, dist, ct);
 
         var provider = _distributions.Resolve(dist.Type);
         if (provider is null)
@@ -447,6 +457,73 @@ public sealed partial class KnowledgeService
         {
             try { if (Directory.Exists(tempExtract)) Directory.Delete(tempExtract, recursive: true); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Pulls a <c>repository</c> source: syncs its working tree (clone or fetch, or a local folder as it is) and reads
+    /// the repository's context folder, <c>intent/&lt;system&gt;/context/&lt;systemId&gt;/</c>, as it is.
+    /// </summary>
+    private async Task<(KnowledgePullResult? Result, string? Error)> PullRepositoryAsync(
+        string systemId, KnowledgeDistributionConfig dist, CancellationToken ct)
+    {
+        var (checkout, syncError) = await _repositories.SyncAsync(systemId, dist, ct);
+        if (checkout is null) return (null, syncError ?? "The repository could not be synced.");
+
+        var (loaded, loadError) = LoadRepositoryCheckout(systemId, dist, checkout);
+        if (loaded is null) return (null, loadError);
+
+        var at = checkout.Head is { Length: > 12 } head ? head[..12] : checkout.Head ?? "its working tree";
+        _eventRelay.Publish(new ServerEventEnvelope(
+            Type: "knowledge.version.pulled",
+            SourceModule: "knowledge",
+            Payload: new { systemId = loaded.SystemId, version = loaded.Version, provider = dist.Type },
+            Notification: new ServerEventNotification(
+                Title: $"{loaded.Name} updated to v{loaded.Version}",
+                Detail: $"Read the context folder of the repository at {at}.",
+                Severity: "success",
+                ActionIntent: new ServerNavIntent("module", ModuleId: "knowledge"))));
+
+        return (
+            new KnowledgePullResult(loaded.SystemId, dist.Type, true, loaded.Version, loaded.Sha256,
+                $"Read {loaded.Name} v{loaded.Version} from the repository at {at}."),
+            null);
+    }
+
+    /// <summary>
+    /// Loads the context folder of a repository source's working tree as the system's version, replacing the placeholder
+    /// a registration adds. Without a checkout, it reads the one an earlier pull left, so a restart shows the docs again.
+    /// </summary>
+    private (KnowledgeSystemVersion? Loaded, string? Error) LoadRepositoryCheckout(
+        string systemId, KnowledgeDistributionConfig dist, RepositoryCheckout? checkout = null)
+    {
+        checkout ??= _repositories.Existing(systemId, dist);
+        if (checkout is null) return (null, "The repository has not been pulled yet.");
+
+        var folder = RepositorySource.FindContextFolder(checkout.Root, systemId);
+        if (folder is null)
+        {
+            return (null,
+                $"The repository has no context folder for '{systemId}' yet (intent/<system>/context/{systemId}/). Build it with the hoshin context skill, then pull again.");
+        }
+
+        var context = ContextFolderReader.Read(folder, out var errors);
+        if (context is null)
+            return (null, $"The context folder {Path.GetRelativePath(checkout.Root, folder)} cannot be read: {string.Join("; ", errors)}");
+
+        var loaded = LoadSystemVersionFromContextFolder(folder);
+        if (loaded is null) return (null, "The context folder could not be read.");
+        if (!string.Equals(loaded.SystemId, systemId, StringComparison.Ordinal))
+            return (null, $"The context folder names repository '{loaded.SystemId}' in its front matter, not '{systemId}'.");
+        loaded = loaded with { Distribution = dist };
+
+        var list = _systems.GetOrAdd(systemId, _ => []);
+        lock (_mutationLock)
+        {
+            list.RemoveAll(v => string.Equals(v.Version, loaded.Version, StringComparison.Ordinal) ||
+                                string.Equals(v.Version, "0.0.0", StringComparison.Ordinal));
+            list.Add(loaded);
+        }
+        return (loaded, null);
     }
 
     public (byte[] Bytes, string ContentType)? GetScreenshot(string systemId, string fileName, string? version)

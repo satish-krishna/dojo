@@ -441,6 +441,9 @@ fn launch_local_sidecar(
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
         .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
         .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
+        // Repository sources: the host keeps its clones with the app data, and on this machine a folder may be a source too.
+        .env("Host__Knowledge__RepositoriesPath", data_dir.join("repositories").to_string_lossy().to_string())
+        .env("Host__Knowledge__AllowLocalRepositories", "true")
         // The agent catalog lives with the app data; it changes only when the person approves or on a pull from its trusted upstream.
         .env("Host__AgentCatalog__Path", data_dir.join("agent-catalog").to_string_lossy().to_string())
         .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })

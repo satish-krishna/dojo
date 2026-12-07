@@ -51,7 +51,8 @@ export type KnowledgeDistributionType =
   | 'github-release'
   | 'confluence-attachment'
   | 'sharepoint-link'
-  | 'http-index';
+  | 'http-index'
+  | 'repository';
 
 export interface KnowledgeDistributionConfig {
   readonly type: KnowledgeDistributionType | string;
@@ -110,6 +111,7 @@ export const DISTRIBUTION_TYPE_OPTIONS: readonly { readonly value: KnowledgeDist
   { value: 'shared-folder', label: 'Shared / Synced Folder' },
   { value: 'sharepoint-link', label: 'SharePoint / Teams Link' },
   { value: 'http-index', label: 'HTTP / Static Index' },
+  { value: 'repository', label: 'Git repository' },
 ];
 
 export interface KnowledgeSystemVersion {
@@ -357,6 +359,8 @@ export const runtimeSourceSchema = z.object({
   summary: z.string(),
   distributionType: z.string().check(z.minLength(2, 'Choose a distribution type.')),
   baseLocation: z.string().check(z.minLength(2, 'Enter a repo URL, Confluence page URL, folder path, or HTTP index URL.')),
+  /** The branch a `repository` source follows; empty follows the repository's default branch. */
+  channel: z.string(),
   assetName: z.string(),
   pointerAsset: z.string(),
   pageId: z.string(),
