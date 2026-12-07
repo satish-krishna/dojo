@@ -37,7 +37,10 @@ import type {
   CatalogUpstreamPullResult,
 } from '../modules/catalog/catalog.models';
 import type { CatalogProposalRequest } from '../modules/catalog/catalog-proposal';
-import type { CatalogEntry, KataRunInfo, RunSpec } from '@satish-krishna/kata-runner';
+import type { CatalogEntry, KataRunInfo, KataRunnerBackend, RunSpec } from '@satish-krishna/kata-runner';
+
+/** What a run of a spec would start with (`kata preview`), as the run screen's preview reads it. */
+export type KataRunPreview = Awaited<ReturnType<KataRunnerBackend['preview']>>;
 
 export interface Operations {
   'deployment.brand': { req: { deployment: string | null }; res: unknown };
@@ -72,6 +75,7 @@ export interface Operations {
   'agentRuns.list': { req: undefined; res: readonly KataRunInfo[] };
   'agentRuns.catalog': { req: { workdir: string }; res: readonly CatalogEntry[] };
   'agentRuns.validate': { req: RunSpec; res: readonly string[] };
+  'agentRuns.preview': { req: RunSpec; res: KataRunPreview };
   'agentRuns.start': { req: RunSpec; res: KataRunInfo };
   'agentRuns.answer': { req: { runId: string; askId: string; answers: readonly (readonly string[])[] }; res: null };
   'agentRuns.decide': { req: { runId: string; permissionId: string; allow: boolean; message: string | null }; res: null };

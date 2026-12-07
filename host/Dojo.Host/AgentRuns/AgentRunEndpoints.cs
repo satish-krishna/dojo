@@ -55,6 +55,16 @@ public static class AgentRunEndpoints
                 : Results.Ok(result.Errors.Select(e => e.StartsWith("error: ", StringComparison.Ordinal) ? e["error: ".Length..] : e).ToArray());
         });
 
+        runs.MapPost("/preview", async (JsonObject spec, HttpContext http, IKataPreviewer previewer, IOptions<DojoHostOptions> options, CancellationToken ct) =>
+        {
+            if (Refusal(http, options.Value) is { } refused) return refused;
+            if (ParseSpec(spec) is not { } parsed) return Results.Problem(title: "The run-spec is not in Kata's run-spec shape.", statusCode: 400);
+            var result = await previewer.PreviewAsync(parsed, ct);
+            return result.Ok
+                ? Results.Ok(result.Preview)
+                : Results.Problem(title: "The run could not be previewed.", detail: string.Join(Environment.NewLine, result.Errors), statusCode: 503);
+        });
+
         runs.MapPost("/runs", async (JsonObject spec, HttpContext http, AgentRunTable table, IOptions<DojoHostOptions> options, CancellationToken ct) =>
         {
             if (Refusal(http, options.Value) is { } refused) return refused;
@@ -195,13 +205,13 @@ public static class AgentRunEndpoints
     /// <summary><c>kata catalog</c> run in the workdir: the skills and plugins a run there can be given.</summary>
     private static async Task<IResult> CatalogAsync(KataOptions kata, string workdir, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(kata.BinaryPath))
-            return Results.Problem(title: "Kata:BinaryPath is not configured.", statusCode: 503);
+        if (KataBinary.Resolve(kata) is not { } binary)
+            return Results.Problem(title: KataBinary.NotFoundMessage, statusCode: 503);
         var folder = Path.IsPathRooted(workdir) || string.IsNullOrWhiteSpace(kata.Workdir) ? workdir : Path.Combine(kata.Workdir, workdir);
         if (!Directory.Exists(folder))
             return Results.Ok(Array.Empty<object>());
 
-        var start = new ProcessStartInfo(kata.BinaryPath, "catalog")
+        var start = new ProcessStartInfo(binary, "catalog")
         {
             WorkingDirectory = folder,
             RedirectStandardOutput = true,

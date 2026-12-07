@@ -3,6 +3,7 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/binaries/dojo-host*
+src-tauri/binaries/kata*
 !src-tauri/binaries/.gitkeep
 src-tauri/resources/
 !src-tauri/resources/.gitkeep

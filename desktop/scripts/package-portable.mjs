@@ -140,6 +140,7 @@ run(process.execPath, tauriArgs, DESKTOP_ROOT);
 
 const desktopBin = join(TAURI_ROOT, 'target', profile, `dojo-desktop${target.ext}`);
 const sidecarBin = join(TAURI_ROOT, 'binaries', `dojo-host-${target.triple}${target.ext}`);
+const kataBin = join(TAURI_ROOT, 'binaries', `kata-${target.triple}${target.ext}`);
 const resourcesDir = join(TAURI_ROOT, 'resources');
 
 if (!existsSync(desktopBin)) {
@@ -148,6 +149,10 @@ if (!existsSync(desktopBin)) {
 }
 if (!existsSync(sidecarBin)) {
   console.error(`Expected staged .NET 10 sidecar at ${sidecarBin}`);
+  process.exit(1);
+}
+if (!existsSync(kataBin)) {
+  console.error(`Expected the staged kata binary at ${kataBin}`);
   process.exit(1);
 }
 if (!existsSync(join(resourcesDir, 'deployment', 'brand.json'))) {
@@ -166,9 +171,13 @@ const destDesktop = join(portableDir, `dojo-desktop${target.ext}`);
 const destSidecar = join(portableDir, `dojo-host${target.ext}`);
 copyFileSync(desktopBin, destDesktop);
 copyFileSync(sidecarBin, destSidecar);
+// The sidecar finds kata beside itself (Kata.Workflows' KataBinary).
+const destKata = join(portableDir, `kata${target.ext}`);
+copyFileSync(kataBin, destKata);
 if (target.ext === '') {
   chmodSync(destDesktop, 0o755);
   chmodSync(destSidecar, 0o755);
+  chmodSync(destKata, 0o755);
 }
 
 cpSync(resourcesDir, join(portableDir, 'resources'), { recursive: true });
@@ -191,7 +200,7 @@ writeFileSync(
     'Knowledge Base templates) lives inside this folder.',
     '',
     'How to launch:',
-    `  1. Keep ${launcherName}, dojo-host${target.ext}, resources/, and portable.marker together.`,
+    `  1. Keep ${launcherName}, dojo-host${target.ext}, kata${target.ext}, resources/, and portable.marker together.`,
     `  2. Run ./${launcherName} (or double-click ${launcherName} on Windows).`,
     '',
     'Settings & folders:',

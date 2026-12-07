@@ -14,6 +14,11 @@ fi
 
 task=$(sed -n 's/.*"task"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$2" | head -n 1)
 
+if [ "$cmd" = "preview" ]; then
+  echo '{"items":[{"id":"project:skill:sample-skill","kind":"skill","source":"project","name":"sample-skill","detail":"Clearly marked sample","path":null,"brought_by":null,"lock":null,"off":false,"goes_off_with":[]}],"settings":{},"env":[],"missing":[],"problems":[],"empty_room":true}'
+  exit 0
+fi
+
 if [ "$cmd" = "validate" ]; then
   if [ -z "$task" ]; then echo "error: task is required" >&2; exit 1; fi
   echo "ok: $2 valid"
