@@ -10,7 +10,7 @@ Domain data stays out of this repository. Context and domain knowledge (standard
 
 ## Quick start (one command from repo root)
 
-The root [package.json](package.json) and [scripts/build.mjs](scripts/build.mjs) automatically install missing npm dependencies in `shell/` and `desktop/` so a fresh clone builds with a single command on Windows, macOS, and Linux:
+The root [package.json](package.json) and [scripts/build.mjs](scripts/build.mjs) automatically install missing npm dependencies in `shell/` and `desktop/` so a fresh clone builds with a single command on Windows, macOS, and Linux. Export a GitHub Personal Access Token with `read:packages` in `SHOKUNIN_NUGET_TOKEN` so both NuGet (`host/NuGet.config`, for `Shokunin.*` and `Kata.*`) and npm (`@satish-krishna/*`) authenticate against GitHub Packages automatically:
 
 ```bash
 # Build a zero-install portable desktop package (.zip on Windows, .tar.gz on Linux/macOS + .sha256)
