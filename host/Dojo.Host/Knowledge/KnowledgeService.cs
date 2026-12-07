@@ -100,6 +100,15 @@ public sealed partial class KnowledgeService
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(kbOpts.ContextPath))
+        {
+            var contextPath = ResolvePath(env.ContentRootPath, kbOpts.ContextPath);
+            if (Directory.Exists(contextPath))
+            {
+                LoadContextFolders(contextPath);
+            }
+        }
+
         if (!string.IsNullOrWhiteSpace(_cachePath) && Directory.Exists(_cachePath))
         {
             LoadFixtures(_cachePath);
@@ -392,7 +401,7 @@ public sealed partial class KnowledgeService
             ExtractZipSafely(download.ZipBytes, tempExtract);
             var kitDir = LocateKitDirectory(tempExtract, systemId);
             if (kitDir is null)
-                return (null, $"Downloaded archive for '{systemId}' did not contain manifest.json and capabilities.json.");
+                return (null, $"Downloaded archive for '{systemId}' did not contain a context folder (overview.md) or a kit (manifest.json and capabilities.json).");
 
             var loaded = LoadSystemVersionFromFolder(kitDir);
             if (loaded is null)
@@ -858,6 +867,16 @@ public sealed partial class KnowledgeService
 
                 var parsedCaps = TryParseCapabilitiesJson(request.Files?.GetValueOrDefault("capabilities.json"));
                 var parsedScreenshots = TryParseScreenshotsFromManifest(request.Files?.GetValueOrDefault("manifest.json"));
+
+                // A draft that carries a repository's context folder as it is: read its tables, keep its own files.
+                var contextDraft = ReadContextDraft(request.Files);
+                if (contextDraft is not null)
+                {
+                    parsedCaps = (contextDraft.Capabilities.ToList(), contextDraft.KnownGaps.ToList(), contextDraft.Integrations.ToList(), contextDraft.Concepts.ToList());
+                    parsedScreenshots = contextDraft.Screenshots.ToList();
+                    mdFiles = new Dictionary<string, string>(contextDraft.MarkdownFiles, StringComparer.Ordinal);
+                    if (string.IsNullOrWhiteSpace(request.Summary)) sysSummary = contextDraft.Summary;
+                }
                 var sha = ComputeContentHash(request.SystemId, version, sysSummary, mdFiles);
 
                 preparedVersion = new KnowledgeSystemVersion(
@@ -1039,6 +1058,13 @@ public sealed partial class KnowledgeService
         {
             foreach (var systemDir in Directory.EnumerateDirectories(systemsRoot))
             {
+                // A repository's context folder sits at systems/<id>/ itself, with no version folder.
+                if (ContextFolderReader.IsContextFolder(systemDir))
+                {
+                    AddLoaded(LoadSystemVersionFromFolder(systemDir));
+                    continue;
+                }
+
                 foreach (var versionDir in Directory.EnumerateDirectories(systemDir))
                 {
                     var loaded = LoadSystemVersionFromFolder(versionDir);
@@ -1103,8 +1129,76 @@ public sealed partial class KnowledgeService
         }
     }
 
+    /// <summary>Loads every repository context folder, <c>&lt;system&gt;/context/&lt;repository&gt;/</c>, of an <c>intent</c> folder.</summary>
+    private void LoadContextFolders(string intentRoot)
+    {
+        foreach (var systemDir in Directory.EnumerateDirectories(intentRoot).Order(StringComparer.Ordinal))
+        {
+            var contextDir = Path.Combine(systemDir, "context");
+            if (!Directory.Exists(contextDir)) continue;
+            foreach (var repoDir in Directory.EnumerateDirectories(contextDir).Order(StringComparer.Ordinal))
+            {
+                if (ContextFolderReader.IsContextFolder(repoDir)) AddLoaded(LoadSystemVersionFromFolder(repoDir));
+            }
+        }
+    }
+
+    private void AddLoaded(KnowledgeSystemVersion? loaded)
+    {
+        if (loaded is null) return;
+        var list = _systems.GetOrAdd(loaded.SystemId, _ => []);
+        lock (_mutationLock)
+        {
+            if (!list.Any(v => v.Version == loaded.Version)) list.Add(loaded);
+        }
+    }
+
+    /// <summary>Reads a repository's context folder as it is, into a system version.</summary>
+    private static KnowledgeSystemVersion? LoadSystemVersionFromContextFolder(string dir)
+    {
+        var context = ContextFolderReader.Read(dir, out _);
+        if (context is null) return null;
+        return new KnowledgeSystemVersion(
+            context.SystemId,
+            context.Name,
+            context.Version,
+            context.Owner,
+            context.Domain,
+            context.Summary,
+            context.Tags,
+            context.SourceCommit,
+            context.GeneratedAt,
+            context.FreshnessSlaDays,
+            null,
+            ComputeDirectoryHash(dir),
+            context.Screenshots,
+            context.Capabilities,
+            context.KnownGaps,
+            context.Integrations,
+            context.Concepts,
+            new Dictionary<string, string>(context.MarkdownFiles, StringComparer.Ordinal),
+            ReadScreenshotAssets(dir),
+            context.Distribution);
+    }
+
+    private static Dictionary<string, byte[]> ReadScreenshotAssets(string dir)
+    {
+        var binaryAssets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var shotsDir = Path.Combine(dir, "screenshots");
+        if (Directory.Exists(shotsDir))
+        {
+            foreach (var file in Directory.EnumerateFiles(shotsDir))
+            {
+                binaryAssets[$"screenshots/{Path.GetFileName(file)}"] = File.ReadAllBytes(file);
+            }
+        }
+        return binaryAssets;
+    }
+
     private static KnowledgeSystemVersion? LoadSystemVersionFromFolder(string versionDir)
     {
+        if (ContextFolderReader.IsContextFolder(versionDir)) return LoadSystemVersionFromContextFolder(versionDir);
+
         var manifestPath = Path.Combine(versionDir, "manifest.json");
         var capsPath = Path.Combine(versionDir, "capabilities.json");
         if (!File.Exists(manifestPath) || !File.Exists(capsPath)) return null;
@@ -1287,6 +1381,16 @@ public sealed partial class KnowledgeService
         foreach (var dir in direct)
         {
             if (File.Exists(Path.Combine(dir, "manifest.json")) && File.Exists(Path.Combine(dir, "capabilities.json")))
+                return dir;
+            if (ContextFolderReader.IsContextFolder(dir))
+                return dir;
+        }
+
+        // A package that holds a repository's context folder as it is.
+        foreach (var overview in Directory.EnumerateFiles(extractRoot, "overview.md", SearchOption.AllDirectories))
+        {
+            var dir = Path.GetDirectoryName(overview);
+            if (dir is not null && ContextFolderReader.IsContextFolder(dir) && File.Exists(Path.Combine(dir, "rules.md")))
                 return dir;
         }
 
@@ -1649,6 +1753,29 @@ public sealed partial class KnowledgeService
             if (va != vb) return va.CompareTo(vb);
         }
         return string.CompareOrdinal(a, b);
+    }
+
+    /// <summary>Reads draft files that form a repository's context folder (overview.md with front matter, no kit JSON).</summary>
+    private static ContextFolderReader.ContextFolder? ReadContextDraft(IReadOnlyDictionary<string, string>? files)
+    {
+        if (files is null || !files.ContainsKey("overview.md") || files.ContainsKey("manifest.json") || files.ContainsKey("capabilities.json"))
+            return null;
+        var temp = Path.Combine(Path.GetTempPath(), $"dojo-kb-context-draft-{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(temp);
+            foreach (var (name, text) in files)
+            {
+                var safe = Path.GetFileName(name);
+                if (!safe.EndsWith(".md", StringComparison.OrdinalIgnoreCase) || safe != name) continue;
+                File.WriteAllText(Path.Combine(temp, safe), text);
+            }
+            return ContextFolderReader.Read(temp, out _);
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
     }
 
     private static string ComputeDirectoryHash(string dir)

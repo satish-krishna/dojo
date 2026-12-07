@@ -10,16 +10,15 @@ import { createReaderServer } from './knowledge-reader-mcp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SAMPLES = resolve(HERE, '..', 'samples');
-const CATALOG = resolve(HERE, '..', 'catalog');
-const DOJO_V1 = join(CATALOG, 'systems', 'dojo', '1.0.0');
+const DOJO_CONTEXT = resolve(HERE, '..', '..', 'intent', 'dojo', 'context', 'dojo');
 const BILLING_V1 = join(SAMPLES, 'systems', 'acme-billing', '1.0.0');
 const BILLING_V11 = join(SAMPLES, 'systems', 'acme-billing', '1.1.0');
 const CLAIMS_V1 = join(SAMPLES, 'systems', 'acme-claims', '1.0.0');
 const SAMPLE_ARTICLE = join(SAMPLES, 'articles', 'intent-writing-guide.json');
 
 describe('kit-engine', () => {
-  it('validates the bundled Dojo Platform kit and all sample system kits cleanly with deterministic sha256 hashes', () => {
-    for (const dir of [DOJO_V1, BILLING_V1, BILLING_V11, CLAIMS_V1]) {
+  it('validates Dojo\'s own context folder and all sample system kits cleanly with deterministic sha256 hashes', () => {
+    for (const dir of [DOJO_CONTEXT, BILLING_V1, BILLING_V11, CLAIMS_V1]) {
       const result = validateKitDir(dir);
       assert.equal(result.valid, true, `Expected ${dir} to be valid, got: ${result.errors.join(', ')}`);
       assert.match(result.sha256, /^[a-f0-9]{64}$/);
@@ -88,7 +87,7 @@ describe('kit-engine', () => {
       assert.ok(existsSync(join(outDir, 'index.html')));
       assert.ok(existsSync(join(outDir, '.claude/skills/system-enquiry/SKILL.md')));
       assert.ok(existsSync(join(outDir, '.claude/skills/gap-analysis/SKILL.md')));
-      assert.ok(existsSync(join(outDir, '.claude/skills/draft-intent/SKILL.md')));
+      assert.ok(!existsSync(join(outDir, '.claude/skills/draft-intent/SKILL.md')), 'intents are drafted with the hoshin intent skill');
       assert.ok(existsSync(join(outDir, 'cross-system/landscape.md')));
       assert.ok(existsSync(join(outDir, 'cross-system/shared-concepts.md')));
       assert.ok(existsSync(join(outDir, 'systems/acme-billing/screenshots/partial-refund-modal.svg')));

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildWorkspaceDirectory, collectFilesRecursive, diffCapabilities, validateKitDir } from './kit-engine.mjs';
+import { buildWorkspaceDirectory, collectFilesRecursive, diffCapabilities, loadCapabilities, validateKitDir } from './kit-engine.mjs';
 import { createMcpRouter, serveMcpStdio } from './mcp-stdio.mjs';
 
 export function createPublisherServer({ baseUrl = process.env.DOJO_BASE_URL ?? 'http://localhost:5000', fetchImpl = fetch } = {}) {
@@ -41,7 +41,7 @@ export function createPublisherServer({ baseUrl = process.env.DOJO_BASE_URL ?? '
     },
     {
       name: 'validate_kit',
-      description: 'Run deterministic schema, secret/PII, screenshot, and token-budget checks on a local Knowledge Base kit directory.',
+      description: 'Run deterministic schema, secret/PII, screenshot, and token-budget checks on a repository\'s context folder (intent/<system>/context/<repository>/, read as it is) or a local Knowledge Base kit directory.',
       inputSchema: {
         type: 'object',
         required: ['localDir'],
@@ -51,16 +51,14 @@ export function createPublisherServer({ baseUrl = process.env.DOJO_BASE_URL ?? '
     },
     {
       name: 'diff_kits',
-      description: 'Compute a structured capability and known-gap diff between two local kit directories.',
+      description: 'Compute a structured capability and known-gap diff between two context folders or kit directories (for example two checkouts of a repository).',
       inputSchema: {
         type: 'object',
         required: ['oldDir', 'newDir'],
         properties: { oldDir: { type: 'string' }, newDir: { type: 'string' } },
       },
       handler: async ({ oldDir, newDir }) => {
-        const oldCaps = JSON.parse(readFileSync(join(oldDir, 'capabilities.json'), 'utf8'));
-        const newCaps = JSON.parse(readFileSync(join(newDir, 'capabilities.json'), 'utf8'));
-        return diffCapabilities(oldCaps, newCaps);
+        return diffCapabilities(loadCapabilities(oldDir), loadCapabilities(newDir));
       },
     },
     {
@@ -81,7 +79,7 @@ export function createPublisherServer({ baseUrl = process.env.DOJO_BASE_URL ?? '
     },
     {
       name: 'submit_kit_draft',
-      description: 'Validate a local system kit directory and submit it as a draft to the Knowledge Base API for Gate review.',
+      description: 'Validate a repository\'s context folder (or a kit directory) and submit it as it is as a draft to the Knowledge Base API for Gate review.',
       inputSchema: {
         type: 'object',
         required: ['localDir'],

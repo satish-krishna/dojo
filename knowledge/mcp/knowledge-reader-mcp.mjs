@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isContextFolder, readContextFolder } from './context-folder.mjs';
 import { createMcpRouter, serveMcpStdio } from './mcp-stdio.mjs';
 
 export function createReaderServer({ baseUrl = process.env.DOJO_BASE_URL ?? 'http://localhost:5000', fetchImpl = fetch } = {}) {
@@ -78,9 +79,10 @@ export function createReaderServer({ baseUrl = process.env.DOJO_BASE_URL ?? 'htt
         properties: { workspaceDir: { type: 'string' }, systemId: { type: 'string' } },
       },
       handler: async ({ workspaceDir, systemId }) => {
-        const manifestPath = join(resolve(workspaceDir), 'systems', systemId, 'manifest.json');
-        if (!existsSync(manifestPath)) throw new Error(`System manifest not found at ${manifestPath}`);
-        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        const systemDir = join(resolve(workspaceDir), 'systems', systemId);
+        const manifestPath = join(systemDir, 'manifest.json');
+        if (!existsSync(manifestPath) && !isContextFolder(systemDir)) throw new Error(`System manifest or context folder not found at ${systemDir}`);
+        const manifest = isContextFolder(systemDir) ? readContextFolder(systemDir).manifest : JSON.parse(readFileSync(manifestPath, 'utf8'));
         return { systemId, version: manifest.version, screenshots: manifest.screenshots ?? [] };
       },
     },

@@ -80,7 +80,7 @@ switch (command) {
     run(process.execPath, ['--test', join(REPO_ROOT, 'scripts', 'build.test.mjs')], REPO_ROOT);
     run('npm', ['test', '--', '--watch=false'], SHELL_DIR);
     run('dotnet', ['test', 'Dojo.Host.slnx', '--configuration', 'Release'], HOST_DIR);
-    run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'mcp', 'kit-engine.test.mjs')], REPO_ROOT);
+    run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'mcp', 'kit-engine.test.mjs'), join(REPO_ROOT, 'knowledge', 'mcp', 'context-folder.test.mjs')], REPO_ROOT);
     run(process.execPath, ['--test', join(REPO_ROOT, 'knowledge', 'scripts', 'build-producer-plugin.test.mjs')], REPO_ROOT);
     run('cargo', ['test', '--manifest-path', join(DESKTOP_DIR, 'src-tauri', 'Cargo.toml')], REPO_ROOT);
     run(process.execPath, ['--test', join(REPO_ROOT, '.github', 'scripts', 'check-conventions.test.mjs')], REPO_ROOT);

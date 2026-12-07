@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
- * Deterministic Knowledge Base kit validator, hasher, differ, cross-system auto-synthesizer,
+ * Deterministic Knowledge Base kit validator (for kit folders and for repositories' context folders, read as they
+ * are through context-folder.mjs), hasher, differ, cross-system auto-synthesizer,
  * and portable Claude workspace builder. Uses only Node.js built-in modules so it runs anywhere.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isContextFolder, readContextFolder } from './context-folder.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KNOWLEDGE_ROOT = resolve(HERE, '..');
@@ -89,84 +91,99 @@ export function validateKitDir(kitDir) {
     return { valid: false, errors: [`Directory not found: ${absDir}`], warnings, sha256: null, estimatedTokens: 0 };
   }
 
-  for (const file of REQUIRED_KIT_FILES) {
-    if (!existsSync(join(absDir, file))) {
-      errors.push(`Missing required file: ${file}`);
-    }
-  }
-
   let manifest = null;
   let capabilities = null;
+  const context = isContextFolder(absDir);
 
-  if (existsSync(join(absDir, 'manifest.json'))) {
-    try {
-      manifest = JSON.parse(readFileSync(join(absDir, 'manifest.json'), 'utf8'));
-      if (manifest.schemaVersion !== 1) errors.push('manifest.json: schemaVersion must be 1');
-      if (typeof manifest.systemId !== 'string' || !SLUG_RE.test(manifest.systemId)) {
-        errors.push('manifest.json: systemId must be a valid kebab-case slug');
+  if (context) {
+    const read = readContextFolder(absDir);
+    errors.push(...read.errors);
+    manifest = read.manifest;
+    capabilities = read.capabilities;
+  } else {
+    for (const file of REQUIRED_KIT_FILES) {
+      if (!existsSync(join(absDir, file))) {
+        errors.push(`Missing required file: ${file}`);
       }
-      if (typeof manifest.version !== 'string' || !SEMVER_RE.test(manifest.version)) {
-        errors.push('manifest.json: version must be valid semver');
+    }
+
+    if (existsSync(join(absDir, 'manifest.json'))) {
+      try {
+        manifest = JSON.parse(readFileSync(join(absDir, 'manifest.json'), 'utf8'));
+      } catch (err) {
+        errors.push(`manifest.json: invalid JSON (${err.message})`);
       }
-      if (typeof manifest.name !== 'string' || !manifest.name.trim()) {
-        errors.push('manifest.json: name is required');
+    }
+    if (existsSync(join(absDir, 'capabilities.json'))) {
+      try {
+        capabilities = JSON.parse(readFileSync(join(absDir, 'capabilities.json'), 'utf8'));
+      } catch (err) {
+        errors.push(`capabilities.json: invalid JSON (${err.message})`);
       }
-      if (typeof manifest.owner !== 'string' || !manifest.owner.trim()) {
-        errors.push('manifest.json: owner is required');
-      }
-      if (typeof manifest.summary !== 'string' || !manifest.summary.trim()) {
-        errors.push('manifest.json: summary is required');
-      }
-      if (Array.isArray(manifest.screenshots)) {
-        for (const shot of manifest.screenshots) {
-          if (!shot?.id || !shot?.file || !shot?.title) {
-            errors.push('manifest.json: every screenshot entry requires id, file, and title');
-            continue;
-          }
-          const shotPath = join(absDir, shot.file);
-          if (!existsSync(shotPath)) {
-            errors.push(`manifest.json: referenced screenshot file missing: ${shot.file}`);
-          }
-        }
-      }
-    } catch (err) {
-      errors.push(`manifest.json: invalid JSON (${err.message})`);
     }
   }
 
-  if (existsSync(join(absDir, 'capabilities.json'))) {
-    try {
-      capabilities = JSON.parse(readFileSync(join(absDir, 'capabilities.json'), 'utf8'));
-      if (capabilities.schemaVersion !== 1) errors.push('capabilities.json: schemaVersion must be 1');
-      if (manifest && capabilities.systemId !== manifest.systemId) {
-        errors.push(`capabilities.json: systemId '${capabilities.systemId}' does not match manifest '${manifest.systemId}'`);
-      }
-      if (manifest && capabilities.version !== manifest.version) {
-        errors.push(`capabilities.json: version '${capabilities.version}' does not match manifest '${manifest.version}'`);
-      }
-      if (!Array.isArray(capabilities.capabilities)) {
-        errors.push('capabilities.json: capabilities must be an array');
-      } else {
-        for (const cap of capabilities.capabilities) {
-          if (!CAP_ID_RE.test(cap.id ?? '')) {
-            errors.push(`capabilities.json: invalid capability id '${cap.id}' (expected cap.<system>.<slug>)`);
-          }
-          if (!['supported', 'beta', 'partial', 'deprecated'].includes(cap.status)) {
-            errors.push(`capabilities.json: invalid status '${cap.status}' on '${cap.id}'`);
-          }
+  const mLabel = context ? 'overview.md' : 'manifest.json';
+  const cLabel = context ? 'capabilities.md' : 'capabilities.json';
+  if (manifest) {
+    if (manifest.schemaVersion !== 1) errors.push(`${mLabel}: schemaVersion must be 1`);
+    if (typeof manifest.systemId !== 'string' || !SLUG_RE.test(manifest.systemId)) {
+      errors.push(`${mLabel}: systemId must be a valid kebab-case slug`);
+    }
+    if (typeof manifest.version !== 'string' || !SEMVER_RE.test(manifest.version)) {
+      errors.push(`${mLabel}: version must be valid semver`);
+    }
+    if (typeof manifest.name !== 'string' || !manifest.name.trim()) {
+      errors.push(`${mLabel}: name is required`);
+    }
+    if (typeof manifest.owner !== 'string' || !manifest.owner.trim()) {
+      errors.push(`${mLabel}: owner is required`);
+    }
+    if (typeof manifest.summary !== 'string' || !manifest.summary.trim()) {
+      errors.push(`${mLabel}: summary is required`);
+    }
+    if (Array.isArray(manifest.screenshots)) {
+      for (const shot of manifest.screenshots) {
+        if (!shot?.id || !shot?.file || !shot?.title) {
+          errors.push(`${mLabel}: every screenshot entry requires id, file, and title`);
+          continue;
+        }
+        const shotPath = join(absDir, shot.file);
+        if (!existsSync(shotPath)) {
+          errors.push(`${mLabel}: referenced screenshot file missing: ${shot.file}`);
         }
       }
-      if (!Array.isArray(capabilities.knownGaps)) {
-        errors.push('capabilities.json: knownGaps must be an array');
-      } else {
-        for (const gap of capabilities.knownGaps) {
-          if (!GAP_ID_RE.test(gap.id ?? '')) {
-            errors.push(`capabilities.json: invalid gap id '${gap.id}' (expected gap.<system>.<slug>)`);
-          }
+    }
+  }
+
+  if (capabilities) {
+    if (capabilities.schemaVersion !== 1) errors.push(`${cLabel}: schemaVersion must be 1`);
+    if (manifest && capabilities.systemId !== manifest.systemId) {
+      errors.push(`${cLabel}: systemId '${capabilities.systemId}' does not match manifest '${manifest.systemId}'`);
+    }
+    if (manifest && capabilities.version !== manifest.version) {
+      errors.push(`${cLabel}: version '${capabilities.version}' does not match manifest '${manifest.version}'`);
+    }
+    if (!Array.isArray(capabilities.capabilities)) {
+      errors.push(`${cLabel}: capabilities must be an array`);
+    } else {
+      for (const cap of capabilities.capabilities) {
+        if (!CAP_ID_RE.test(cap.id ?? '')) {
+          errors.push(`${cLabel}: invalid capability id '${cap.id}' (expected cap.<system>.<slug>)`);
+        }
+        if (!['supported', 'beta', 'partial', 'deprecated'].includes(cap.status)) {
+          errors.push(`${cLabel}: invalid status '${cap.status}' on '${cap.id}'`);
         }
       }
-    } catch (err) {
-      errors.push(`capabilities.json: invalid JSON (${err.message})`);
+    }
+    if (!Array.isArray(capabilities.knownGaps)) {
+      errors.push(`${cLabel}: knownGaps must be an array`);
+    } else {
+      for (const gap of capabilities.knownGaps) {
+        if (!GAP_ID_RE.test(gap.id ?? '')) {
+          errors.push(`${cLabel}: invalid gap id '${gap.id}' (expected gap.<system>.<slug>)`);
+        }
+      }
     }
   }
 
@@ -194,6 +211,11 @@ export function validateKitDir(kitDir) {
     manifest,
     capabilities,
   };
+}
+
+/** The capabilities record of a kit folder or a context folder. */
+export function loadCapabilities(dir) {
+  return isContextFolder(dir) ? readContextFolder(dir).capabilities : JSON.parse(readFileSync(join(dir, 'capabilities.json'), 'utf8'));
 }
 
 export function diffCapabilities(oldCaps, newCaps) {
@@ -541,8 +563,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(JSON.stringify(result, null, 2));
     process.exit(result.valid ? 0 : 1);
   } else if (cmd === 'diff' && args[0] && args[1]) {
-    const oldCaps = JSON.parse(readFileSync(join(args[0], 'capabilities.json'), 'utf8'));
-    const newCaps = JSON.parse(readFileSync(join(args[1], 'capabilities.json'), 'utf8'));
+    const oldCaps = loadCapabilities(args[0]);
+    const newCaps = loadCapabilities(args[1]);
     console.log(JSON.stringify(diffCapabilities(oldCaps, newCaps), null, 2));
   } else if (cmd === 'build-workspace' && args.length >= 3) {
     const [workspaceName, outDir, ...systemDirs] = args;

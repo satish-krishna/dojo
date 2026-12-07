@@ -108,7 +108,7 @@ public sealed class KnowledgeBaseTests
         Assert.Contains("index.html", entries);
         Assert.Contains(".claude/skills/system-enquiry/SKILL.md", entries);
         Assert.Contains(".claude/skills/gap-analysis/SKILL.md", entries);
-        Assert.Contains(".claude/skills/draft-intent/SKILL.md", entries);
+        Assert.DoesNotContain(".claude/skills/draft-intent/SKILL.md", entries);
         Assert.Contains("cross-system/landscape.md", entries);
         Assert.Contains("cross-system/shared-concepts.md", entries);
         Assert.Contains("systems/acme-billing/capabilities.json", entries);

@@ -95,12 +95,12 @@ with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zf:
 function packageKitScriptSource() {
   return `#!/usr/bin/env node
 /**
- * Validates an extracted system Knowledge Base directory (for example \`.knowledge-out/<systemId>\`)
- * and builds a release-ready workspace ZIP, SHA-256 checksum, and \`<systemId>-latest.json\` pointer
+ * Validates a repository's context folder (\`intent/<system>/context/<repository>/\`, written by the hoshin
+ * context skill and packaged as it is) or a Knowledge Base kit directory, and builds a release-ready workspace ZIP, SHA-256 checksum, and \`<systemId>-latest.json\` pointer
  * suitable for GitHub Releases, Confluence attachments, shared/OneDrive folders, or HTTP indexes.
  *
  * Usage:
- *   node scripts/package-kit.mjs <kit-dir> [--out ./kb-dist] [--portal-url <url>]
+ *   node scripts/package-kit.mjs <context-folder-or-kit-dir> [--out ./kb-dist] [--portal-url <url>]
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -113,7 +113,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const kitArg = argv[0];
 if (!kitArg || kitArg.startsWith('-')) {
-  console.error('Usage: node scripts/package-kit.mjs <kit-dir> [--out ./kb-dist] [--portal-url <url>]');
+  console.error('Usage: node scripts/package-kit.mjs <context-folder-or-kit-dir> [--out ./kb-dist] [--portal-url <url>]');
   process.exit(2);
 }
 
@@ -202,7 +202,7 @@ console.log('Archive SHA-256: ' + sha256);
 function installerScriptSource() {
   return `#!/usr/bin/env node
 /**
- * Installs the Knowledge Base Producer Plugin skills and Publisher MCP server into either:
+ * Installs the Knowledge Base Producer Plugin's Publisher MCP server and packager into either:
  *   - A specific repository (\`--target /path/to/repo\` -> \`.claude/skills/\`, \`.mcp.json\`, \`.dojo-kb-plugin/\`)
  *   - Your global Claude Code profile (\`--global\` -> \`~/.claude/skills/\` and \`~/.dojo-kb-plugin/\`)
  *
@@ -269,14 +269,10 @@ function mergeMcpJson(mcpPath, serverCommandArgs, baseUrl) {
 
 if (installGlobal) {
   const home = homedir();
-  const skillsDest = join(home, '.claude', 'skills');
   const runtimeDest = join(home, '.dojo-knowledge-plugin');
-  mkdirSync(skillsDest, { recursive: true });
-  cpSync(join(PLUGIN_ROOT, 'skills'), skillsDest, { recursive: true, force: true });
   copyRuntimeFiles(runtimeDest);
 
   const publisherPath = join(runtimeDest, 'mcp', 'knowledge-publisher-mcp.mjs');
-  console.log('Installed producer skills into: ' + skillsDest);
   console.log('Installed MCP & CLI runtime into: ' + runtimeDest);
   console.log('');
   console.log('Add this MCP server to Claude Code (claude mcp add) or Claude Desktop config:');
@@ -296,23 +292,18 @@ if (installGlobal) {
     ),
   );
 } else {
-  const skillsDest = join(targetRepo, '.claude', 'skills');
   const runtimeDest = join(targetRepo, '.dojo-knowledge-plugin');
-  mkdirSync(skillsDest, { recursive: true });
-  cpSync(join(PLUGIN_ROOT, 'skills'), skillsDest, { recursive: true, force: true });
   copyRuntimeFiles(runtimeDest);
 
   const mcpPath = join(targetRepo, '.mcp.json');
   mergeMcpJson(mcpPath, ['./.dojo-knowledge-plugin/mcp/knowledge-publisher-mcp.mjs'], dojoUrl);
 
-  console.log('Installed Knowledge Base producer skills into: ' + skillsDest);
-  console.log('Installed MCP & CLI runtime into:              ' + runtimeDest);
-  console.log('Updated MCP configuration:                     ' + mcpPath);
+  console.log('Installed MCP & CLI runtime into: ' + runtimeDest);
+  console.log('Updated MCP configuration:        ' + mcpPath);
   console.log('');
   console.log('Next steps inside ' + targetRepo + ':');
-  console.log('  1. Open Claude Code and invoke /knowledge-extract to build .knowledge-out/<systemId>/');
-  console.log('  2. Run /knowledge-sanitize to verify zero secrets, PII, or raw source leaks');
-  console.log('  3. Package for release: node .dojo-knowledge-plugin/scripts/package-kit.mjs .knowledge-out/<systemId>');
+  console.log('  1. Write or refresh the repository context folder with the hoshin context skill (/hoshin:context)');
+  console.log('  2. Package it as it is: node .dojo-knowledge-plugin/scripts/package-kit.mjs intent/<system>/context/<repository>');
 }
 `;
 }
@@ -320,12 +311,14 @@ if (installGlobal) {
 function pluginReadmeSource(version) {
   return `# Knowledge Base Producer Plugin (v${version})
 
-Self-contained, zero-dependency plugin bundle for engineers to extract, sanitize, diff, validate, and package plain-language **Knowledge Base** context kits (including Mermaid diagrams and UI screenshots) from any application repository.
+Self-contained, zero-dependency tools for engineers to validate, package and publish a repository's business docs to the **Knowledge Base**.
+
+A repository keeps one set of business docs: its context folder, \`intent/<system>/context/<repository>/\`, written and refreshed by the hoshin plugin's \`context\` skill. It holds a short \`overview.md\` linking down to \`rules.md\`, \`capabilities.md\`, \`data-and-concepts.md\`, \`integrations.md\`, \`constraints-and-gaps.md\`, optional Mermaid \`workflows.md\` and optional \`screenshots/\`. Dojo reads that folder as it is; nothing is generated beside it.
 
 ## Prerequisites
 
 - Node.js 22+ (zero external npm packages required)
-- Claude Code (or any agent runtime that supports \`SKILL.md\` and stdio MCP servers)
+- Claude Code with the hoshin plugin, to write the context folder
 
 ## Option 1 — Load directly as a Claude Code plugin (zero install)
 
@@ -333,34 +326,30 @@ Self-contained, zero-dependency plugin bundle for engineers to extract, sanitize
 claude --plugin-dir /path/to/dojo-knowledge-producer-plugin
 \`\`\`
 
-This automatically registers:
-
-- Producer skills: \`knowledge-extract\`, \`knowledge-diff\`, and \`knowledge-sanitize\`
-- Publisher MCP server: \`dojo-knowledge-publisher\` (\`list_systems\`, \`get_published_kit\`, \`validate_kit\`, \`diff_kits\`, \`build_workspace\`, \`submit_kit_draft\`)
+This registers the Publisher MCP server \`dojo-knowledge-publisher\` (\`list_systems\`, \`get_published_kit\`, \`validate_kit\`, \`diff_kits\`, \`build_workspace\`, \`submit_kit_draft\`).
 
 ## Option 2 — Install into a repository or your user profile
 
 \`\`\`bash
-# Project install (copies .claude/skills/knowledge-*, .dojo-knowledge-plugin/, and merges .mcp.json)
+# Project install (copies .dojo-knowledge-plugin/ and merges .mcp.json)
 node install.mjs --target /path/to/your-app-repo --dojo-url http://localhost:5000
 
-# Global user install (copies skills into ~/.claude/skills/ and tools into ~/.dojo-knowledge-plugin/)
+# Global user install (copies the tools into ~/.dojo-knowledge-plugin/)
 node install.mjs --global --dojo-url http://localhost:5000
 \`\`\`
 
 ## Engineer workflow
 
-1. **Extract:** Open Claude Code in your application repository and run \`knowledge-extract\` to produce \`.knowledge-out/<systemId>/\` (\`manifest.json\`, \`capabilities.json\`, 7 Markdown docs with Mermaid diagrams, and optional redacted screenshots).
-2. **Diff (on updates):** Run \`knowledge-diff\` against the previously published version to generate plain-English release notes and choose the semantic version bump.
-3. **Sanitize & validate:** Run \`knowledge-sanitize\` and validate deterministically:
+1. **Write the context folder:** run the hoshin \`context\` skill in your repository. Its check holds every file to its tables and refuses anything that looks like a credential.
+2. **Validate for the Knowledge Base:**
    \`\`\`bash
-   node mcp/kit-engine.mjs validate .knowledge-out/<systemId>
+   node mcp/kit-engine.mjs validate intent/<system>/context/<repository>
    \`\`\`
-4. **Package for distribution (GitHub Release, Confluence attachment, shared folder, or HTTP index):**
+3. **Package for distribution (GitHub Release, Confluence attachment, shared folder, or HTTP index):**
    \`\`\`bash
-   node scripts/package-kit.mjs .knowledge-out/<systemId> --out ./kb-dist
+   node scripts/package-kit.mjs intent/<system>/context/<repository> --out ./kb-dist
    \`\`\`
-   This emits \`<systemId>-knowledge-workspace.zip\`, \`.sha256\`, and \`<systemId>-latest.json\` ready to publish or submit through Dojo's Gate via \`submit_kit_draft\`.
+   This emits \`<repository>-knowledge-workspace.zip\`, \`.sha256\`, and \`<repository>-latest.json\`, ready to publish or to submit through Dojo's Gate via \`submit_kit_draft\`. The version is the folder's \`version\` front matter, else its \`date\` as \`YYYY.M.D\`.
 `;
 }
 
@@ -377,8 +366,7 @@ export function buildProducerPlugin({ outDir, version }) {
     name: 'dojo-knowledge-producer',
     version,
     description:
-      'Engineer-side Knowledge Base skills (knowledge-extract, knowledge-diff, knowledge-sanitize), schemas, validator/packager CLI, and Publisher MCP server.',
-    skills: './skills/',
+      "Validates, packages and publishes a repository's context folder (written by the hoshin context skill) to the Knowledge Base: validator/packager CLI and Publisher MCP server.",
     mcpServers: './.mcp.json',
   };
   writeFileSync(
@@ -400,14 +388,14 @@ export function buildProducerPlugin({ outDir, version }) {
   };
   writeFileSync(join(pluginDir, '.mcp.json'), `${JSON.stringify(mcpConfig, null, 2)}\n`, 'utf8');
 
-  // 2. Producer skills (discovered by Claude Code), consumer skills (bundled into built workspaces), schemas, templates
-  cpSync(join(KNOWLEDGE_ROOT, 'skills', 'producer'), join(pluginDir, 'skills'), { recursive: true });
+  // 2. Consumer skills (bundled into built workspaces), schemas, templates. The docs themselves are written by the
+  //    hoshin context skill, so the plugin ships no producer skills.
   cpSync(join(KNOWLEDGE_ROOT, 'skills', 'consumer'), join(pluginDir, 'consumer-skills'), { recursive: true });
   cpSync(join(KNOWLEDGE_ROOT, 'schemas'), join(pluginDir, 'schemas'), { recursive: true });
   cpSync(join(KNOWLEDGE_ROOT, 'templates'), join(pluginDir, 'templates'), { recursive: true });
 
   // 3. Zero-dependency MCP server and deterministic kit engine
-  for (const file of ['kit-engine.mjs', 'knowledge-publisher-mcp.mjs', 'mcp-stdio.mjs']) {
+  for (const file of ['kit-engine.mjs', 'context-folder.mjs', 'knowledge-publisher-mcp.mjs', 'mcp-stdio.mjs']) {
     const dest = join(pluginDir, 'mcp', file);
     copyFileSync(join(KNOWLEDGE_ROOT, 'mcp', file), dest);
     if (process.platform !== 'win32') chmodSync(dest, 0o755);
