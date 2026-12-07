@@ -1,7 +1,7 @@
 @reference "../../styles.css";
 
 .activity-page {
-  @apply grid content-start gap-6 p-6;
+  @apply grid content-start gap-4 p-6;
 }
 
 .activity-page__crumbs {
@@ -40,18 +40,42 @@
   @apply sr-only;
 }
 
-.activity-page__list {
-  @apply grid gap-3;
+.activity-page__col-toggle {
+  @apply w-8;
 }
 
-.activity-page__entry-meta {
-  @apply flex flex-wrap items-center justify-between gap-2;
+.activity-page__col-time {
+  @apply w-24;
 }
 
-.activity-page__entry-badges {
-  @apply flex flex-wrap items-center gap-2;
+.activity-page__col-level {
+  @apply w-20;
+}
+
+.activity-page__col-source {
+  @apply w-40;
+}
+
+.activity-page__col-message {
+  @apply min-w-56;
+}
+
+.activity-page__col-duration {
+  @apply w-20;
+}
+
+.activity-page__source {
+  @apply flex items-center gap-2;
+}
+
+.activity-page__message {
+  @apply flex items-center gap-2;
 }
 
 .activity-page__attributes {
-  @apply flex flex-wrap items-center gap-1;
+  @apply flex flex-wrap items-baseline gap-x-4 gap-y-1;
+}
+
+.activity-page__attribute {
+  @apply flex items-baseline gap-1.5;
 }
