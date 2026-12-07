@@ -8,11 +8,11 @@
  * Usage:
  *   node scripts/prepare-sidecar.mjs [--rid win-x64|osx-arm64|osx-x64|linux-x64] [--brand dojo] [--skip-samples]
  */
-import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runCommand as run } from '../../scripts/exec-utils.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = resolve(HERE, '..');
@@ -70,7 +70,7 @@ console.log(`Publishing .NET 10 sidecar (RID=${rid}, triple=${target.triple}, br
 
 const publishTmp = mkdtempSync(join(tmpdir(), 'dojo-host-sidecar-'));
 try {
-  execFileSync(
+  run(
     'dotnet',
     [
       'publish',
@@ -88,7 +88,7 @@ try {
       '-o',
       publishTmp,
     ],
-    { cwd: REPO_ROOT, stdio: 'inherit' },
+    REPO_ROOT,
   );
 
   const builtExe = join(publishTmp, `Dojo.Host${target.ext}`);

@@ -94,9 +94,9 @@ In desktop mode (`desktop/src-tauri/src/sidecar.rs`), `/settings` exposes white-
 
 Shokunin `v0.4.1` is published under the MIT license to GitHub Packages:
 
-- **NuGet (`host/NuGet.config`):** `Shokunin.*` resolves from `https://nuget.pkg.github.com/satish-krishna/index.json`; all other packages resolve from `nuget.org`.
+- **NuGet (`host/NuGet.config`):** `Shokunin.*` and `Kata.*` resolve from `https://nuget.pkg.github.com/satish-krishna/index.json` using `%SHOKUNIN_NUGET_TOKEN%`; all other packages resolve from `nuget.org`.
 - **npm (`shell/.npmrc`):** `@satish-krishna/*` resolves from `https://npm.pkg.github.com`.
-- **Authentication:** GitHub Packages requires a token with `read:packages` even for public packages. In GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/desktop.yml`), the built-in `GITHUB_TOKEN` with `packages: read` authenticates automatically (with optional `SHOKUNIN_PACKAGES_TOKEN` override).
+- **Authentication:** GitHub Packages requires a token with `read:packages` even for public packages. Locally, export `SHOKUNIN_NUGET_TOKEN` (used directly by `host/NuGet.config` and automatically wired into `npm` and `dotnet` by `scripts/build.mjs`). In GitHub Actions (`.github/workflows/ci.yml` and `.github/workflows/desktop.yml`), the built-in `GITHUB_TOKEN` with `packages: read` authenticates automatically (with optional `SHOKUNIN_PACKAGES_TOKEN` override).
 
 ## Screenshots
 
