@@ -141,6 +141,12 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}`,
     hasBody: false,
   },
+  'repoChanges.context': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/context`, hasBody: false },
+  'repoChanges.diff': {
+    method: 'GET',
+    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/diff`,
+    hasBody: false,
+  },
   'repoChanges.set': {
     method: 'POST',
     path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/set`,
@@ -194,6 +200,8 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'repoChanges.ready': 'repo_changes_ready',
   'repoChanges.repo': 'repo_changes_repo',
   'repoChanges.show': 'repo_changes_show',
+  'repoChanges.context': 'repo_changes_context',
+  'repoChanges.diff': 'repo_changes_diff',
   'repoChanges.set': 'repo_changes_set',
   'repoChanges.check': 'repo_changes_check',
   'repoChanges.runSpec': 'repo_changes_run_spec',

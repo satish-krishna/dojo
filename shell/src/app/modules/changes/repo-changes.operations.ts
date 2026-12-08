@@ -3,6 +3,8 @@ import type {
   HoshinAction,
   HoshinChangeView,
   HoshinCheck,
+  HoshinDiff,
+  HoshinKnowledge,
   HoshinReadiness,
   HoshinRepoView,
   HoshinRunRequest,
@@ -30,6 +32,14 @@ export class RepoChangesOperations {
 
   show(systemId: string, system: string, change: string): Promise<HoshinChangeView> {
     return firstValueFrom(this.transport.request('repoChanges.show', { systemId, system, change }));
+  }
+
+  context(systemId: string): Promise<readonly HoshinKnowledge[]> {
+    return firstValueFrom(this.transport.request('repoChanges.context', { systemId }));
+  }
+
+  diff(systemId: string, system: string, change: string): Promise<HoshinDiff> {
+    return firstValueFrom(this.transport.request('repoChanges.diff', { systemId, system, change }));
   }
 
   set(systemId: string, system: string, change: string, action: HoshinAction): Promise<HoshinChangeView> {

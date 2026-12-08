@@ -2,6 +2,8 @@ import type {
   HoshinAction,
   HoshinChangeView,
   HoshinCheck,
+  HoshinDiff,
+  HoshinKnowledge,
   HoshinReadiness,
   HoshinRepoView,
   HoshinRunRequest,
@@ -51,6 +53,14 @@ export class DojoKataChangesBackend implements KataChangesBackend {
 
   show(_root: string, system: string, change: string): Promise<HoshinChangeView> {
     return call(() => this.operations.show(this.source(), system, change));
+  }
+
+  context(_root: string): Promise<readonly HoshinKnowledge[]> {
+    return call(() => this.operations.context(this.source()));
+  }
+
+  diff(_root: string, system: string, change: string): Promise<HoshinDiff> {
+    return call(() => this.operations.diff(this.source(), system, change));
   }
 
   set(_root: string, system: string, change: string, action: HoshinAction): Promise<HoshinChangeView> {

@@ -42,6 +42,8 @@ import type {
   HoshinAction,
   HoshinChangeView,
   HoshinCheck,
+  HoshinDiff,
+  HoshinKnowledge,
   HoshinReadiness,
   HoshinRepoView,
   HoshinRunRequest,
@@ -96,6 +98,8 @@ export interface Operations {
   'repoChanges.ready': { req: { systemId: string }; res: HoshinReadiness };
   'repoChanges.repo': { req: { systemId: string }; res: HoshinRepoView };
   'repoChanges.show': { req: { systemId: string; system: string; change: string }; res: HoshinChangeView };
+  'repoChanges.context': { req: { systemId: string }; res: readonly HoshinKnowledge[] };
+  'repoChanges.diff': { req: { systemId: string; system: string; change: string }; res: HoshinDiff };
   'repoChanges.set': {
     req: { systemId: string; system: string; change: string; action: HoshinAction };
     res: HoshinChangeView;

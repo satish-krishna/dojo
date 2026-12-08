@@ -10,6 +10,8 @@ function operations(): RepoChangesOperations {
     show: vi.fn(async () => ({})),
     set: vi.fn(async () => ({})),
     check: vi.fn(async () => []),
+    context: vi.fn(async () => []),
+    diff: vi.fn(async () => ({})),
     runSpec: vi.fn(async () => ({})),
   } as unknown as RepoChangesOperations;
 }
@@ -22,6 +24,10 @@ describe('DojoKataChangesBackend', () => {
     await backend.show('/somewhere/else', 'demo', 'greet-by-name');
     await backend.set('/somewhere/else', 'demo', 'greet-by-name', 'acceptPlan');
     await backend.runSpec('/somewhere/else', { kind: 'context', system: 'demo' });
+    await backend.context('/somewhere/else');
+    await backend.diff('/somewhere/else', 'demo', 'greet-by-name');
+    expect(ops.context).toHaveBeenCalledWith('greeter');
+    expect(ops.diff).toHaveBeenCalledWith('greeter', 'demo', 'greet-by-name');
     expect(ops.show).toHaveBeenCalledWith('greeter', 'demo', 'greet-by-name');
     expect(ops.set).toHaveBeenCalledWith('greeter', 'demo', 'greet-by-name', 'acceptPlan');
     expect(ops.runSpec).toHaveBeenCalledWith('greeter', { kind: 'context', system: 'demo' });
