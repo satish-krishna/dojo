@@ -483,6 +483,22 @@ async fn repo_changes_show(
 }
 
 #[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_context(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/context", repo_changes_path(&system_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_diff(
+    system_id: String,
+    system: String,
+    change: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/{}/{}/diff", repo_changes_path(&system_id), encode(&system), encode(&change));
+    forward_get(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
 async fn repo_changes_set(
     system_id: String,
     system: String,
@@ -779,6 +795,8 @@ pub fn run() {
             repo_changes_ready,
             repo_changes_repo,
             repo_changes_show,
+            repo_changes_context,
+            repo_changes_diff,
             repo_changes_set,
             repo_changes_check,
             repo_changes_run_spec,

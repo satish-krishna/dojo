@@ -47,6 +47,12 @@ public static class RepositoryChangesEndpoints
         changes.MapGet("/repo", async (string systemId, KnowledgeService svc, IKataChanges kata, CancellationToken ct) =>
             await InWorkTree(systemId, svc, ct, root => kata.RepoAsync(root, ct)));
 
+        changes.MapGet("/context", async (string systemId, KnowledgeService svc, IKataChanges kata, CancellationToken ct) =>
+            await InWorkTree(systemId, svc, ct, root => kata.ContextAsync(root, ct)));
+
+        changes.MapGet("/{system}/{change}/diff", async (string systemId, string system, string change, KnowledgeService svc, IKataChanges kata, CancellationToken ct) =>
+            await InWorkTree(systemId, svc, ct, root => kata.DiffAsync(root, system, change, ct)));
+
         changes.MapGet("/{system}/{change}", async (string systemId, string system, string change, KnowledgeService svc, IKataChanges kata, CancellationToken ct) =>
             await InWorkTree(systemId, svc, ct, root => kata.ShowAsync(root, system, change, ct)));
 

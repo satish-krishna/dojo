@@ -133,6 +133,13 @@ public sealed class RepositoryChangesTests : IDisposable
         var shown = await client.GetFromJsonAsync<JsonObject>("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name");
         Assert.Equal("greet-by-name", shown!["change"]!.GetValue<string>());
 
+        var context = await client.GetFromJsonAsync<JsonArray>("/api/modules/knowledge/systems/greeter/changes/context");
+        Assert.Equal(work, context![0]!["root"]!.GetValue<string>());
+
+        var diff = await client.GetFromJsonAsync<JsonObject>("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/diff");
+        Assert.Equal(work, diff!["root"]!.GetValue<string>());
+        Assert.Equal("greet-by-name", diff["change"]!.GetValue<string>());
+
         var set = await client.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/set", new { action = "acceptPlan" });
         set.EnsureSuccessStatusCode();
         Assert.Equal("accept-plan", (await set.Content.ReadFromJsonAsync<JsonObject>())!["edit"]!.GetValue<string>());
