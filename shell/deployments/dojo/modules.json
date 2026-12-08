@@ -9,7 +9,6 @@
         "entities",
         "runs",
         "agent-runs",
-        "changes",
         "code"
       ]
     },
@@ -19,7 +18,8 @@
         "workflows",
         "statecharts",
         "catalog",
-        "knowledge"
+        "knowledge",
+        "changes"
       ]
     }
   ]
