@@ -135,6 +135,11 @@
       "description": "Start one coding-agent run, answer its questions and approve its tools while it works.",
       "icon": "seal:稽"
     },
+    "changes": {
+      "label": "Changes",
+      "description": "Take a repository's change from intent to pull request: documents, checks and the hoshin runs.",
+      "icon": "seal:改"
+    },
     "code": {
       "label": "Code",
       "description": "Explore the code a change touches.",

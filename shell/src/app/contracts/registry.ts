@@ -14,6 +14,11 @@ export function deploymentFolder(deployment: string | null): string {
   return deployment ? `deployments/${deployment}/` : 'deployment/';
 }
 
+/** The changes API of one repository Knowledge Base source. */
+function repoChanges(systemId: string): string {
+  return `api/modules/knowledge/systems/${encodeURIComponent(systemId)}/changes`;
+}
+
 /**
  * HTTP and IPC descriptors for every operation, carried over from jig. The mapped types force every OperationName to
  * appear in both maps, so an operation added to the registry cannot be forgotten on either wire. HTTP paths are
@@ -129,6 +134,24 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
   'agentRuns.decide': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/decide`, hasBody: true },
   'agentRuns.say': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/say`, hasBody: true },
   'agentRuns.cancel': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/cancel`, hasBody: true },
+  'repoChanges.ready': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/ready`, hasBody: false },
+  'repoChanges.repo': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/repo`, hasBody: false },
+  'repoChanges.show': {
+    method: 'GET',
+    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}`,
+    hasBody: false,
+  },
+  'repoChanges.set': {
+    method: 'POST',
+    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/set`,
+    hasBody: true,
+  },
+  'repoChanges.check': {
+    method: 'POST',
+    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/check`,
+    hasBody: false,
+  },
+  'repoChanges.runSpec': { method: 'POST', path: (req) => `${repoChanges(req.systemId)}/runspec`, hasBody: true },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -168,4 +191,10 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'agentRuns.decide': 'agent_runs_decide',
   'agentRuns.say': 'agent_runs_say',
   'agentRuns.cancel': 'agent_runs_cancel',
+  'repoChanges.ready': 'repo_changes_ready',
+  'repoChanges.repo': 'repo_changes_repo',
+  'repoChanges.show': 'repo_changes_show',
+  'repoChanges.set': 'repo_changes_set',
+  'repoChanges.check': 'repo_changes_check',
+  'repoChanges.runSpec': 'repo_changes_run_spec',
 };

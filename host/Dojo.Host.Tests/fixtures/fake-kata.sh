@@ -7,6 +7,23 @@
 #   cancel     : waits for `cancel`, emits run.cancelled, exits 130
 #   anything else completes at once
 cmd="$1"
+# `kata changes <verb> <folder> ...` (the repository changes API) answers with the folder and words it was given, so a
+# test sees which work tree the host chose; `set ... reject-plan` is refused the way Kata refuses an edit not offered.
+if [ "$cmd" = "changes" ]; then
+  verb="$2"
+  case "$verb" in
+    ready) echo '{"kind":"ready","pluginDir":"/tmp/hoshin","version":"3.0.0","runtime":"node","git":true,"gh":true}' ;;
+    repo) printf '{"root":"%s","branch":"main","systems":[]}\n' "$3" ;;
+    show) printf '{"root":"%s","system":"%s","change":"%s"}\n' "$3" "$4" "$5" ;;
+    set)
+      if [ "$6" = "reject-plan" ]; then echo "error: the change does not offer reject-plan" >&2; exit 1; fi
+      printf '{"root":"%s","edit":"%s"}\n' "$3" "$6" ;;
+    check) echo '[]' ;;
+    runspec) printf '{"workdir":"%s","task":"/hoshin:intent"}\n' "$3" ;;
+    *) echo "error: unknown verb $verb" >&2; exit 2 ;;
+  esac
+  exit 0
+fi
 if [ "$cmd" = "catalog" ]; then
   echo '[{"kind":"skill","name":"sample-skill","source":"project","description":"Clearly marked sample","path":"/tmp/sample"}]'
   exit 0

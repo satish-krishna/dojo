@@ -64,6 +64,7 @@ const EXPECTED_LAZY_CHUNKS = [
   { label: 'entities module', inputHint: 'src/app/modules/entities/entities-module.ts' },
   { label: 'runs module', inputHint: 'src/app/modules/runs/runs-module.ts' },
   { label: 'agent-runs module', inputHint: 'src/app/modules/agent-runs/agent-runs-module.ts' },
+  { label: 'changes module', inputHint: 'src/app/modules/changes/changes-module.ts' },
 ];
 
 let statsPath = findStatsPath();

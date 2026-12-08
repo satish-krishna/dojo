@@ -454,6 +454,67 @@ async fn agent_runs_cancel(run_id: String, state: State<'_, SidecarState>) -> Re
     forward_post(&state, &path, json!({})).await
 }
 
+// --- Repository changes (Kata's change screens): the hoshin changes of a repository Knowledge Base source, picked by
+// system id, so the window never names a folder on the host. ---
+
+fn repo_changes_path(system_id: &str) -> String {
+    format!("/api/modules/knowledge/systems/{}/changes", encode(system_id))
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_ready(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/ready", repo_changes_path(&system_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_repo(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/repo", repo_changes_path(&system_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_show(
+    system_id: String,
+    system: String,
+    change: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/{}/{}", repo_changes_path(&system_id), encode(&system), encode(&change));
+    forward_get(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_set(
+    system_id: String,
+    system: String,
+    change: String,
+    action: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/{}/{}/set", repo_changes_path(&system_id), encode(&system), encode(&change));
+    forward_post(&state, &path, json!({ "action": action })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_check(
+    system_id: String,
+    system: String,
+    change: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/{}/{}/check", repo_changes_path(&system_id), encode(&system), encode(&change));
+    forward_post(&state, &path, json!({})).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_run_spec(
+    system_id: String,
+    request: Value,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/runspec", repo_changes_path(&system_id));
+    forward_post(&state, &path, json!({ "request": request })).await
+}
+
 // --- Desktop settings commands (sidecar URL & Knowledge Base folder configuration) ---
 
 #[tauri::command]
@@ -715,6 +776,12 @@ pub fn run() {
             agent_runs_decide,
             agent_runs_say,
             agent_runs_cancel,
+            repo_changes_ready,
+            repo_changes_repo,
+            repo_changes_show,
+            repo_changes_set,
+            repo_changes_check,
+            repo_changes_run_spec,
             desktop_get_settings,
             desktop_save_settings,
             desktop_reset_settings,

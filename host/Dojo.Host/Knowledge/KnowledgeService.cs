@@ -460,6 +460,25 @@ public sealed partial class KnowledgeService
     }
 
     /// <summary>
+    /// The working tree where a <c>repository</c> source's changes are made (see <see cref="RepositorySource.WorkTreeAsync"/>),
+    /// or why there is none: the system is unknown or its source is not a repository.
+    /// </summary>
+    public async Task<(string? Root, string? Error)> RepositoryWorkTreeAsync(string systemId, CancellationToken ct)
+    {
+        if (!_systems.TryGetValue(systemId, out var versions) || versions.Count == 0)
+            return (null, $"System '{systemId}' is not registered.");
+        KnowledgeSystemVersion latest;
+        lock (_mutationLock)
+        {
+            latest = versions.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last();
+        }
+        var dist = EffectiveDistribution(latest);
+        if (dist is null || dist.Type != RepositorySource.Type)
+            return (null, $"System '{systemId}' does not come from a repository source.");
+        return await _repositories.WorkTreeAsync(systemId, dist, ct);
+    }
+
+    /// <summary>
     /// Pulls a <c>repository</c> source: syncs its working tree (clone or fetch, or a local folder as it is) and reads
     /// the repository's context folder, <c>intent/&lt;system&gt;/context/&lt;systemId&gt;/</c>, as it is.
     /// </summary>

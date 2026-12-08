@@ -18,7 +18,8 @@
         "workflows",
         "statecharts",
         "catalog",
-        "knowledge"
+        "knowledge",
+        "changes"
       ]
     }
   ]
