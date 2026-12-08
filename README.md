@@ -40,6 +40,7 @@ npm test
 - [docs/knowledge-base.md](docs/knowledge-base.md): the multi-system Knowledge Base module, portable Claude-ready kit format, Skills + MCP workflow, freshness detection, screenshots, and packaging alternatives (including .NET MAUI, Electron, and Tauri).
 - [docs/gate.md](docs/gate.md): the Gate inbox, where every proposed save waits for the person to approve, send back or reject it, with its preview, evidence and the evidence the Gate policy asks for, revisions, reopen and retry, audit trail and live updates; plus who may decide on the desktop and how Gate items act as child entities of a waiting parent.
 - [docs/agent-runs.md](docs/agent-runs.md): the agent runs module, Kata's run screen hosted as a built-in module over `Kata.Workflows`' streaming runner, with `ask_user` answers and `approve_tool` decisions.
+- [docs/changes.md](docs/changes.md): the changes module, Kata's change screen over a repository Knowledge Base source, taking a change from intent to pull request with the hoshin skills.
 - [docs/catalog.md](docs/catalog.md): the agent catalog: the entry format (an agent is a list of skills and MCP servers, each server with this agent's tool allowlist), admission through Gate items the person approves, pulls from a trusted upstream catalog repository, and the `/catalog` screens to browse agents, propose changes and follow their history.
 - [docs/workflows.md](docs/workflows.md): the dual-mode Shokunin workflow and statechart engine integration, dedicated sidebar modules (`/workflows`, `/statecharts`, `/entities`, `/runs`), durable Shokunin-backed Gate storage, gated definition publishing, and desktop persistence.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen, zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
@@ -93,6 +94,10 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 ### Agent runs (`/agent-runs`) — [full specification & walkthrough](docs/agent-runs.md)
 
 ![A Kata run paused on an approve_tool permission check inside the Dojo shell](docs/assets/agent-runs-permission-dojo-dark.png)
+
+### Changes (`/changes`) — [full specification & walkthrough](docs/changes.md)
+
+A repository source of the Knowledge Base opens here: its hoshin changes, their documents and checks, and the runs that take each one from intent through spec, plan, build and review to a pull request.
 
 ### Knowledge Base (`/knowledge`) — [full specification & walkthrough](docs/knowledge-base.md)
 

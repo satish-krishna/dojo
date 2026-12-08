@@ -37,7 +37,18 @@ import type {
   CatalogUpstreamPullResult,
 } from '../modules/catalog/catalog.models';
 import type { CatalogProposalRequest } from '../modules/catalog/catalog-proposal';
-import type { CatalogEntry, KataRunInfo, KataRunnerBackend, RunSpec } from '@satish-krishna/kata-runner';
+import type {
+  CatalogEntry,
+  HoshinAction,
+  HoshinChangeView,
+  HoshinCheck,
+  HoshinReadiness,
+  HoshinRepoView,
+  HoshinRunRequest,
+  KataRunInfo,
+  KataRunnerBackend,
+  RunSpec,
+} from '@satish-krishna/kata-runner';
 
 /** What a run of a spec would start with (`kata preview`), as the run screen's preview reads it. */
 export type KataRunPreview = Awaited<ReturnType<KataRunnerBackend['preview']>>;
@@ -81,6 +92,16 @@ export interface Operations {
   'agentRuns.decide': { req: { runId: string; permissionId: string; allow: boolean; message: string | null }; res: null };
   'agentRuns.say': { req: { runId: string; messageId: string; text: string }; res: null };
   'agentRuns.cancel': { req: { runId: string }; res: null };
+  /** The hoshin changes of a repository Knowledge Base source, in its work clone, picked by system id. */
+  'repoChanges.ready': { req: { systemId: string }; res: HoshinReadiness };
+  'repoChanges.repo': { req: { systemId: string }; res: HoshinRepoView };
+  'repoChanges.show': { req: { systemId: string; system: string; change: string }; res: HoshinChangeView };
+  'repoChanges.set': {
+    req: { systemId: string; system: string; change: string; action: HoshinAction };
+    res: HoshinChangeView;
+  };
+  'repoChanges.check': { req: { systemId: string; system: string; change: string }; res: readonly HoshinCheck[] };
+  'repoChanges.runSpec': { req: { systemId: string; request: HoshinRunRequest }; res: RunSpec };
 }
 
 export type OperationName = keyof Operations;

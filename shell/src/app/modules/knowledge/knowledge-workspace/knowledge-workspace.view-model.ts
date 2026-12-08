@@ -130,6 +130,8 @@ export class KnowledgeWorkspaceViewModel {
   });
 
   private readonly moduleMeta = this.brand.moduleMeta('knowledge');
+  /** The changes module, where a repository source's hoshin changes are worked; null where a deployment has none. */
+  readonly changesModule = this.brand.moduleMeta('changes');
   readonly moduleLabel = computed(() => this.moduleMeta()?.label ?? 'Knowledge base');
   readonly moduleIcon = computed(() => this.moduleMeta()?.icon ?? 'icon:book-open');
   readonly systems = computed(() => this.overview()?.systems ?? []);
@@ -489,6 +491,11 @@ export class KnowledgeWorkspaceViewModel {
         this.busy.set(false);
       }
     });
+  }
+
+  /** Opens the changes module on a repository source: its hoshin changes, worked in the host's work clone. */
+  openChanges(systemId: string): void {
+    void this.nav.navigate({ target: 'module', moduleId: 'changes', path: systemId });
   }
 
   distributionLabel(type: string | null | undefined): string {

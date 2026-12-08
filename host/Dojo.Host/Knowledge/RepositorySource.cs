@@ -125,6 +125,44 @@ public sealed partial class RepositorySource
         return (new RepositoryCheckout(readDir, rev.Ok ? rev.Output.Trim() : null, "clone"), null);
     }
 
+    /// <summary>
+    /// The working tree hoshin and Kata work in for a source: a full clone the host keeps beside the read clone
+    /// (<c>&lt;systemId&gt;/work</c>), so a change's branches and uncommitted documents never reach what the Knowledge Base
+    /// reads; a local folder is its own working tree. An existing work clone is fetched, never reset: it holds work in
+    /// progress.
+    /// </summary>
+    public async Task<(string? Root, string? Error)> WorkTreeAsync(
+        string systemId, KnowledgeDistributionConfig config, CancellationToken ct)
+    {
+        var refusal = Refusal(config);
+        if (refusal is not null) return (null, refusal);
+        if (!IsUrl(config.BaseLocation))
+        {
+            return Directory.Exists(config.BaseLocation)
+                ? (config.BaseLocation, null)
+                : (null, $"Folder '{config.BaseLocation}' does not exist.");
+        }
+
+        var auth = AuthEnvironment(config);
+        var workDir = Path.Combine(SourceFolder(systemId), "work");
+        if (!Directory.Exists(Path.Combine(workDir, ".git")))
+        {
+            Directory.CreateDirectory(SourceFolder(systemId));
+            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+            var args = new List<string> { "clone", "--quiet" };
+            if (config.Channel is not null) args.AddRange(["--branch", config.Channel]);
+            args.AddRange(["--", config.BaseLocation, workDir]);
+            var clone = await RunGitAsync(SourceFolder(systemId), auth, ct, [.. args]);
+            if (!clone.Ok) return (null, $"Could not clone the repository: {clone.Error}");
+        }
+        else
+        {
+            // Best effort: a stale work clone still opens, and the hoshin skills fetch what they need.
+            await RunGitAsync(workDir, auth, ct, "fetch", "--quiet", "origin");
+        }
+        return (workDir, null);
+    }
+
     /// <summary>The working tree a source was last synced to, without touching the network; null before the first sync.</summary>
     public RepositoryCheckout? Existing(string systemId, KnowledgeDistributionConfig config)
     {

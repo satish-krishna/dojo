@@ -9,6 +9,7 @@
         "entities",
         "runs",
         "agent-runs",
+        "changes",
         "code"
       ]
     },

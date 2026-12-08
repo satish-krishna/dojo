@@ -360,6 +360,7 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
         ?? "anonymous";
 
     var kb = app.MapGroup("/api/modules/knowledge");
+    kb.MapRepositoryChanges();
 
     kb.MapGet("/overview", (HttpContext http, KnowledgeService svc) =>
         Results.Ok(svc.GetOverview(ResolveUserSubject(http))));

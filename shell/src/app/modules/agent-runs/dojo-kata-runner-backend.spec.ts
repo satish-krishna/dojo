@@ -2,8 +2,8 @@ import type { KataEvent } from '@satish-krishna/kata-runner';
 import { Subject } from 'rxjs';
 import type { MinimalEventSource } from '../../shell-contract';
 import { runIdFromUrl } from './agent-runs-module';
-import type { AgentRunsOperations } from './agent-runs.operations';
-import { DojoKataRunnerBackend } from './dojo-kata-runner-backend';
+import type { AgentRunsOperations } from '../../shared/kata/agent-runs.operations';
+import { DojoKataRunnerBackend } from '../../shared/kata/dojo-kata-runner-backend';
 
 class FakeSource implements MinimalEventSource {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
