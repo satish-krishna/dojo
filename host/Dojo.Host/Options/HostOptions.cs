@@ -107,6 +107,18 @@ public sealed class KnowledgeOptions
     /// <summary>Optional writable directory where pulled upstream KB packages are extracted and cached.</summary>
     public string? CachePath { get; set; }
 
+    /// <summary>
+    /// Optional writable directory where the host keeps the clones of <c>repository</c> sources (one folder per system).
+    /// Defaults to <c>repositories/</c> under <see cref="CachePath"/>, else a folder under the system temp directory.
+    /// </summary>
+    public string? RepositoriesPath { get; set; }
+
+    /// <summary>
+    /// Whether a <c>repository</c> source may be a folder on this machine (read in place) or a <c>file://</c> URL. Off on
+    /// a shared host, where only <c>https://</c> repositories are cloned; the desktop app turns it on.
+    /// </summary>
+    public bool AllowLocalRepositories { get; set; }
+
     /// <summary>Optional base URL override for GitHub API calls (defaults to https://api.github.com; useful for GHES or tests).</summary>
     public string? GitHubApiBaseUrl { get; set; }
 

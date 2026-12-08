@@ -60,6 +60,8 @@ builder.Services.AddSingleton<IKnowledgeDistributionProvider, GitHubReleaseDistr
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, ConfluenceAttachmentDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, SharePointLinkDistributionProvider>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, HttpIndexDistributionProvider>();
+builder.Services.AddSingleton<RepositorySource>();
+builder.Services.AddSingleton<IKnowledgeDistributionProvider, RepositoryDistributionProvider>();
 builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddHttpClient("GateEffectCallback");

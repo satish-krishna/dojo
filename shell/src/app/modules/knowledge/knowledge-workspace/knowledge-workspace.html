@@ -891,6 +891,21 @@
             <hlm-field-error>{{ err.message }}</hlm-field-error>
           }
         </hlm-field>
+        @if (vm.runtimeSourceForm.distributionType().value() === 'repository') {
+          <hlm-field>
+            <label hlmFieldLabel for="kb-src-branch">Branch (optional)</label>
+            <input
+              hlmInput
+              id="kb-src-branch"
+              placeholder="Default branch"
+              [formField]="vm.runtimeSourceForm.channel"
+            />
+            <p hlmFieldDescription>
+              The host clones an https:// repository and reads its context folder from this branch. The desktop app
+              also takes a folder on this computer, read as it is.
+            </p>
+          </hlm-field>
+        }
         <div class="knowledge-workspace__grid">
           <hlm-field>
             <label hlmFieldLabel for="kb-src-asset">Asset filename (optional)</label>
