@@ -1,0 +1,20 @@
+{
+  "name": "dojo-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Full-stack Playwright end-to-end tests and doc screenshot capture for Dojo.",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "typecheck": "tsc --noEmit",
+    "capture:docs": "node --experimental-transform-types scripts/capture-docs.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  }
+}

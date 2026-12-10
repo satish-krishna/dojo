@@ -9,7 +9,8 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 - `host/` is the `.NET 10` Dojo host (`Dojo.Host` and `Dojo.Host.Tests`): startup brand and module validator (with WCAG AA contrast math), unified `Host:DataPath` storage (`workflows/shokunin.db`, `catalog/`, `context/`, `repos/`), Keycloak OIDC BFF seam (`/api/auth/me`), dynamic YARP reverse proxy (`/api/modules/{id}/*`), SSE realtime event relay (`/api/events`), the durable Gate and audit API (`/api/gate/submissions`), the embedded or remote Shokunin workflow engine, the agent catalog API (`/api/catalog/*`), the Hoshin SDLC changes API (`/api/modules/changes/repos/*`), the internal Kata execution backend (`/api/modules/agent-runs/*`, driving the `kata` binary), and the Knowledge Base API. Its `dotnet` commands run from `host/`.
 - `knowledge/` holds the portable Knowledge Base kit standard: JSON schemas (`schemas/`), engineer extractor and consumer Claude skills (`skills/`), zero-dependency publisher and reader MCP servers plus deterministic validator/synthesizer (`mcp/`), and clearly marked fictional sample fixtures (`samples/`).
 - `desktop/` holds the Tauri v2 desktop wrapper (`src-tauri/`) over `shell/` with a self-contained `.NET 10` `Dojo.Host` sidecar (`scripts/prepare-sidecar.mjs`), forwarding all `jig` `COMMANDS` over loopback HTTP and adding native local Claude workspace folder sync.
-- `docs/` holds the concept, UI shell, white-labelling, external module, Knowledge Base, Gate, agent catalog, agent runs, workflows, and desktop/settings specifications (plus captured screenshots under `docs/assets/`).
+- `e2e/` holds the full-stack Playwright end-to-end test suite (`@playwright/test`), brand-aware `DojoApp` Page Objects (`pages/`), isolated `Dojo.Host` and `fake-kata-e2e.mjs` fixtures (`fixtures/`), and `scripts/capture-docs.ts` (`npm run test:e2e`, `npm run capture:docs`).
+- `docs/` holds the concept, UI shell, white-labelling, external module, Knowledge Base, Gate, agent catalog, agent runs, workflows, desktop/settings, and E2E testing specifications (plus captured screenshots under `docs/assets/`).
 - `.github/` holds CI workflows (`ci.yml`, `desktop.yml`, `pr-conventions.yml`) and the Conventional Commits / branch naming checker (`.github/scripts/check-conventions.mjs`).
 
 ## Rules
@@ -26,9 +27,10 @@ This repository builds the Dojo system: a gated agent network. Read `README.md`,
 
 ## Verification
 
-- Root (repo root): `npm run build`, `npm test`, `npm run build:portable`, `npm run smoke:desktop`.
+- Root (repo root): `npm run build`, `npm test`, `npm run test:e2e`, `npm run capture:docs`, `npm run build:portable`, `npm run smoke:desktop`.
 - Shell (`cd shell`): `npm run lint`, `npm test -- --watch=false`, `npm run check:brand`, `npm run check:responsive`, `npm run check:contrast`, `npm run check:wiring`, `npm run typecheck:harness`, `npm run test:harness`, `npm run test:schematics`, `npm run check:packages`, `npm run build`, `npm run check:bundles`, `npm run check:csp`, `npm run check:boot`, `npm run check:interaction`.
 - Host (`cd host`): `dotnet test Dojo.Host.slnx`.
 - Desktop (`cd desktop`): `npm run test:rust`, `npm run build`, `npm run smoke:desktop`.
+- E2E (`cd e2e`): `npm run typecheck`, `npm test`, `npm run capture:docs`.
 - Knowledge Base kit tooling (repo root): `node --test knowledge/mcp/kit-engine.test.mjs knowledge/mcp/context-folder.test.mjs`.
 - Conventions (repo root): `node --test .github/scripts/check-conventions.test.mjs`.

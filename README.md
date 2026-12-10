@@ -25,9 +25,13 @@ npm run build
 # Bundle just the installable Knowledge Base Producer Plugin for engineers (.zip + .sha256)
 npm run build:kb-plugin
 
-# Install/restore all dependencies upfront, or run all test suites
+# Install/restore all dependencies upfront, or run unit and full-stack E2E suites
 npm run setup
 npm test
+npm run test:e2e
+
+# Refresh documentation screenshots via the Playwright DojoApp Page Objects
+npm run capture:docs
 ```
 
 ## Read first
@@ -44,6 +48,7 @@ npm test
 - [docs/catalog.md](docs/catalog.md): the agent catalog (`<data>/catalog/`, one subfolder per agent: `<id>/agent.json` and `retired/<id>/agent.json`), admission through Gate items the person approves, pulls from a trusted upstream catalog repository, and the `/catalog` screens to browse agents, propose changes and follow their history.
 - [docs/workflows.md](docs/workflows.md): the dual-mode Shokunin workflow and statechart engine integration, dedicated sidebar modules (`/workflows`, `/statecharts`, `/entities`, `/runs`), durable SQLite-backed Gate storage (`<data>/workflows/shokunin.db`), gated definition publishing, and desktop persistence.
 - [docs/desktop-and-settings.md](docs/desktop-and-settings.md): the `/settings` runtime configuration screen (including the user-chosen Dojo data folder deriving `workflows/`, `catalog/`, `context/`, and `repos/`), zero-install portable desktop packaging, shared `DOJO_STATUS_MESSAGES` / `<app-status-ticker>` service and component, and Coming Soon module frames.
+- [docs/e2e-testing.md](docs/e2e-testing.md): full-stack Playwright E2E test suite (`e2e/`) with the brand-aware `DojoApp` Page Objects abstraction, isolated `Dojo.Host` harness, deterministic Kata 4.8.0 double, and `npm run capture:docs` screenshot sync.
 - [knowledge/README.md](knowledge/README.md): portable Knowledge Base schemas, producer/consumer skills, zero-dependency MCP servers, CLI validator/synthesizer, and clearly marked sample fixtures.
 - [shell/README.md](shell/README.md): the Angular shell, `@satish-krishna/dojo-shell-contract`, `@satish-krishna/dojo-module-harness`, how a deployment is branded, and how it reaches its backends.
 - [host/README.md](host/README.md): the `.NET 10` Dojo host (startup brand/WCAG validator, Keycloak OIDC BFF seam, YARP module proxy, SSE event relay, durable Shokunin-backed Gate/audit API, unified `Host:DataPath` layout, and embedded/remote workflow engine).

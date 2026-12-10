@@ -23,13 +23,18 @@ export class ShellAuthService implements DojoAuthPort {
     return Promise.resolve(null);
   }
 
-  /** Hydrates session identity from the host BFF endpoint; falls back quietly to anonymous when standalone. */
-  async hydrate(): Promise<void> {
+  /**
+   * Hydrates session identity from the host BFF endpoint; falls back quietly to anonymous when standalone.
+   * Returns `true` when the live host responded and `false` in host-offline previews.
+   */
+  async hydrate(): Promise<boolean> {
     try {
       const identity = await firstValueFrom(this.authOps.me());
       this.currentUser.set(identity ?? null);
+      return true;
     } catch {
       this.currentUser.set(null);
+      return false;
     }
   }
 
