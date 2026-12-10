@@ -4,10 +4,8 @@ import {
   type Type,
   computed,
   createEnvironmentInjector,
-  effect,
   runInInjectionContext,
   signal,
-  untracked,
 } from '@angular/core';
 import {
   DOJO_AUTH,
@@ -112,6 +110,8 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
     return matched.length > 0 ? new Set<ShokuninScope>(matched) : ALL_SHOKUNIN_SCOPES;
   });
 
+  const isDarkSignal = computed(() => brand.theme() === 'dark');
+
   const childInjector = createEnvironmentInjector(
     [
       provideShokuninStudio({
@@ -119,6 +119,7 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
         basePath: '',
         backend: backendSignal,
         scopes: scopesSignal,
+        isDark: isDarkSignal,
         host: {
           navigate: (path) => {
             const clean = path.split('?')[0].replace(/\/+$/, '') || '/workflows';
@@ -172,16 +173,9 @@ function getOrCreateStudioInjector(parentInjector: EnvironmentInjector): Environ
     parentInjector,
   );
 
-  // Sync Dojo's active light/dark brand theme into Studio's PreferencesService (so Monaco toggles vs / vs-dark)
-  // and refresh Studio discovery whenever an approved workflow definition or Gate decision arrives over SSE.
+  // Refresh Studio discovery whenever an approved workflow definition or Gate decision arrives over SSE.
   runInInjectionContext(childInjector, () => {
-    const studioPrefs = childInjector.get(StudioPreferencesService);
     const destroyRef = childInjector.get(DestroyRef);
-
-    effect(() => {
-      const theme = brand.theme();
-      untracked(() => studioPrefs.setTheme(theme));
-    });
 
     bus.on(
       'workflows.definition.updated',

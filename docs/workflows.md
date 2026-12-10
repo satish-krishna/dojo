@@ -5,6 +5,7 @@ Status: implemented across `host/` (`.NET 10`), `shell/` (Angular 22), and `desk
 ## Progressive summary
 
 - **Sidebar modules (`modules.json` + `brand.json`):** Runtime operations live under the `daily` group as **Entities** (`/entities`) and **Runs** (`/runs`), while authoring screens live under the `setup` group as **Workflows** (`/workflows`) and **Statecharts** (`/statecharts`). Every label, description, and seal/icon comes strictly from the active brand bundle (for example **Workflows / Statecharts / Entities / Runs** in `dojo` vs. **Playbooks / Lifecycles / Records / Jobs** in `support-example`).
+- **Guided & visual authoring (`@satish-krishna/shokunin-studio` `v0.6.0`):** `/statecharts` and `/workflows` open in **Guided Mode** by default (5-step Statechart Lifecycle wizard with live schema-driven **Dry-Run** simulator; 4-step Workflow wizard with Discovery step picker and plain-English retry/failure policies), keep unpublished **Local Drafts** in browser storage until submitted through the Gate, and switch losslessly between Guided, Visual Canvas, Split, Raw Monaco JSON, and Diff views. `/entities` renders schema-driven creation and command forms, and `dojo-shokunin-host.ts` wires Dojo's reactive `isDark` brand signal straight into `provideShokuninStudio(...)`.
 - **Strict lazy loading:** All four modules mount via `BUILT_IN_MODULES` (`shell/src/app/module-page/built-in-modules.ts`) and `SHOKUNIN_STUDIO_CHILD_ROUTES` inside a shared lazy `EnvironmentInjector` (`shell/src/app/shared/shokunin/dojo-shokunin-host.ts`). Zero bytes of `@satish-krishna/shokunin-studio`, `@satish-krishna/shokunin-client`, `@foblex/flow`, or `monaco-editor` enter the initial bundle, and Studio's CSS bundle (`shokunin-studio.css`) loads lazily on first screen open.
 - **Dual-mode backend (`Host:Shokunin`):** Defaults to **Embedded** mode (`Shokunin.Hosting.AspNetCore` with single-file `Sqlite` persistence, `HttpCallStep` registered as `http-call`, and Kata's `kata-validate` and `kata-launch` steps from `Kata.Workflows`) under `/api/modules/workflows/v1/*`, keeping local development and zero-install Tauri desktop portable builds completely self-contained with ACID durability. Deployments can switch `Host:Shokunin:Persistence` to `FileSystem`, `Postgres`, or `Mongo`, or set `Host:Shokunin:Mode` to `Remote` with `RemoteUrl` so `Dojo.Host` proxies `/api/modules/workflows/*` through YARP.
 - **Platform statecharts:** the host registers its own definitions at start-up, `dojo-gate-submission` (the Gate lifecycle, [gate.md](gate.md)) and `dojo-catalog-entry` (agent catalog admission, [catalog.md](catalog.md)). The `dojo-` prefix is reserved: `PlatformEntityGuard` refuses, whoever calls, to create or command such entities or publish such definitions through the engine's own API, so they change only through the Gate and catalog APIs.
@@ -102,11 +103,11 @@ Shokunin (`v0.6.0` NuGet hosting packages; `@satish-krishna/shokunin-studio` / `
 
 ### Workflow Studio (`/workflows`, default dark Dojo brand)
 
-![Workflow Studio rendered inside the Dojo shell dark brand with visual canvas, Monaco editor, and sidebar modules](assets/workflows-studio-dojo-dark.png)
+![Workflow Studio rendered inside the Dojo shell dark brand in Guided Mode with Discovery step picker, live flow preview, and sidebar modules](assets/workflows-studio-dojo-dark.png)
 
 ### Statechart Studio (`/statecharts`, default dark Dojo brand)
 
-![Statechart Studio rendered inside the Dojo shell dark brand as its own authoring sidebar module](assets/statecharts-studio-dojo-dark.png)
+![Statechart Studio rendered inside the Dojo shell dark brand in Guided Mode with live preview and Dry-Run simulator](assets/statecharts-studio-dojo-dark.png)
 
 ### Entity Inspector (`/entities`, default dark Dojo brand)
 

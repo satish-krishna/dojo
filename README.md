@@ -89,7 +89,7 @@ This section highlights the key screens of the same compiled `shell/` bundle acr
 
 ### Workflows, Statecharts, Entities & Runs (`/workflows`, `/statecharts`, `/entities`, `/runs`) — [full specification & walkthrough](docs/workflows.md)
 
-![Workflow Studio rendered inside the Dojo shell dark brand with visual canvas, Monaco editor, and dedicated authoring and runtime sidebar modules](docs/assets/workflows-studio-dojo-dark.png)
+![Workflow Studio rendered inside the Dojo shell dark brand in Guided Mode with Discovery step picker, live flow preview, and dedicated authoring and runtime sidebar modules](docs/assets/workflows-studio-dojo-dark.png)
 
 ### Agent runs (`/agent-runs`) — [full specification & walkthrough](docs/agent-runs.md)
 
