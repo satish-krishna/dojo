@@ -220,6 +220,89 @@ public sealed class RepositoryChangesTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
 
+    [UnixFact]
+    public async Task Optional_jira_settings_tickets_and_moves_persist_outside_repos_and_enforce_person_only_writes()
+    {
+        using var factory = Host(allowLocalUrls: true);
+        using var person = Person(factory);
+        using var agent = factory.CreateClient();
+        agent.DefaultRequestHeaders.Add("X-Test-User", "agent-bot");
+
+        var upstreamUrl = new Uri(Upstream("greeter")).AbsoluteUri;
+        (await person.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl))).EnsureSuccessStatusCode();
+
+        // Off by default; settings live under <Host:DataPath>/repos/jira-settings.json once saved.
+        var initial = await person.GetFromJsonAsync<JiraSettingsDto>("/api/modules/changes/jira/settings");
+        Assert.False(initial!.Enabled);
+        Assert.Null(initial.Email);
+
+        // Agent identities cannot mutate Jira settings, tokens, sites, or move tickets.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await agent.PutAsJsonAsync("/api/modules/changes/jira/settings", new JiraSettingsDto(true, "bot@example.com"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await agent.PostAsJsonAsync("/api/modules/changes/jira/token", new SaveJiraTokenRequest("https://acme.atlassian.net", "tok"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await agent.PutAsJsonAsync("/api/modules/changes/repos/greeter/jira/demo/site", new SaveJiraSiteRequest("https://acme.atlassian.net", "SHOP"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await agent.PostAsJsonAsync("/api/modules/changes/repos/greeter/jira/demo/tickets/SHOP-7/move", new MoveJiraTicketRequest("21"))).StatusCode);
+
+        // Enable Jira with an Atlassian Cloud email (never stores any token).
+        var savedResp = await person.PutAsJsonAsync("/api/modules/changes/jira/settings", new JiraSettingsDto(true, "  alex@example.com  "));
+        savedResp.EnsureSuccessStatusCode();
+        var saved = (await savedResp.Content.ReadFromJsonAsync<JiraSettingsDto>())!;
+        Assert.True(saved.Enabled);
+        Assert.Equal("alex@example.com", saved.Email);
+
+        var settingsFile = Path.Combine(_temp, "dojo-data", "repos", JiraSettingsService.FileName);
+        Assert.True(File.Exists(settingsFile));
+        Assert.DoesNotContain("secret-jira-token", await File.ReadAllTextAsync(settingsFile));
+
+        // Token goes over stdin to `kata changes ticket login`.
+        var loginResp = await person.PostAsJsonAsync("/api/modules/changes/jira/token",
+            new SaveJiraTokenRequest("https://acme.atlassian.net", "secret-jira-token"));
+        loginResp.EnsureSuccessStatusCode();
+        var loginJson = (await loginResp.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("https://acme.atlassian.net", loginJson["host"]!.GetValue<string>());
+        Assert.True(loginJson["saved"]!.GetValue<bool>());
+        Assert.Equal("secret-jira-token".Length, loginJson["tokenLength"]!.GetValue<int>());
+        Assert.DoesNotContain("secret-jira-token", await File.ReadAllTextAsync(settingsFile));
+
+        // Status, site, whoami, ticket lookup, transitions, move, and runspec all receive KATA_JIRA_ENABLED/EMAIL.
+        var status = await person.GetFromJsonAsync<JsonObject>("/api/modules/changes/repos/greeter/jira/status");
+        Assert.True(status!["enabled"]!.GetValue<bool>());
+
+        var siteResp = await person.PutAsJsonAsync("/api/modules/changes/repos/greeter/jira/demo/site",
+            new SaveJiraSiteRequest("https://acme.atlassian.net", "SHOP"));
+        siteResp.EnsureSuccessStatusCode();
+        var siteStatus = (await siteResp.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("SHOP", siteStatus["systems"]![0]!["project"]!.GetValue<string>());
+
+        var whoami = await person.GetFromJsonAsync<string>("/api/modules/changes/repos/greeter/jira/demo/whoami");
+        Assert.Equal("Alex Rivera (alex@example.com)", whoami);
+
+        var ticket = await person.GetFromJsonAsync<JsonObject>("/api/modules/changes/repos/greeter/jira/demo/tickets/SHOP-7");
+        Assert.Equal("SHOP-7", ticket!["key"]!.GetValue<string>());
+        Assert.Equal("1", ticket["jiraEnabled"]!.GetValue<string>());
+        Assert.Equal("alex@example.com", ticket["jiraEmail"]!.GetValue<string>());
+
+        var transitions = await person.GetFromJsonAsync<JsonArray>("/api/modules/changes/repos/greeter/jira/demo/tickets/SHOP-7/transitions");
+        Assert.Equal(2, transitions!.Count);
+
+        var moveResp = await person.PostAsJsonAsync("/api/modules/changes/repos/greeter/jira/demo/tickets/SHOP-7/move",
+            new MoveJiraTicketRequest("21"));
+        moveResp.EnsureSuccessStatusCode();
+        var moved = (await moveResp.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("In Progress", moved["status"]!.GetValue<string>());
+        Assert.Equal("21", moved["movedBy"]!.GetValue<string>());
+
+        var specResp = await person.PostAsJsonAsync("/api/modules/changes/repos/greeter/runspec",
+            new { request = new { kind = "newChange", system = "demo", description = "Implement ticket", ticket = "SHOP-7" } });
+        specResp.EnsureSuccessStatusCode();
+        var spec = (await specResp.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("1", spec["jiraEnabled"]!.GetValue<string>());
+        Assert.Equal("alex@example.com", spec["jiraEmail"]!.GetValue<string>());
+    }
+
     private sealed class ChangesTestAuthHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,

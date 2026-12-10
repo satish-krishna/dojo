@@ -119,6 +119,7 @@ public static class ChangesEndpoints
             JsonObject body,
             HttpContext http,
             ChangesRepositoryService repos,
+            JiraSettingsService jira,
             IKataChanges kata,
             IOptions<DojoHostOptions> options,
             CancellationToken ct) =>
@@ -126,8 +127,115 @@ public static class ChangesEndpoints
             if (AgentRunEndpoints.Refusal(http, options.Value) is { } refused) return refused;
             if (body["request"] is not JsonObject request)
                 return Results.Problem(title: "The body names no run request.", statusCode: 400);
-            return await InWorkTree(repoId, repos, root => kata.RunSpecAsync(root, (JsonObject)request.DeepClone(), ct));
+            return await InWorkTree(repoId, repos, root => kata.RunSpecAsync(root, (JsonObject)request.DeepClone(), jira.Access(), ct));
         });
+
+        // Optional Jira integration (Kata 4.9.0): off until the person switches it on. Settings live in
+        // <dataDir>/repos/jira-settings.json (never holding a token); tokens go directly to kata stdin / OS keychain.
+        var jiraGlobal = changes.MapGroup("/jira");
+
+        jiraGlobal.MapGet("/settings", (JiraSettingsService jira) => Results.Ok(jira.Get()));
+
+        jiraGlobal.MapPut("/settings", (
+            JiraSettingsDto request,
+            HttpContext http,
+            JiraSettingsService jira,
+            IOptions<DojoHostOptions> options) =>
+        {
+            if (AgentRunEndpoints.Refusal(http, options.Value) is { } refused) return refused;
+            return Results.Ok(jira.Save(request));
+        });
+
+        jiraGlobal.MapPost("/token", async (
+            SaveJiraTokenRequest request,
+            HttpContext http,
+            IKataChanges kata,
+            IOptions<DojoHostOptions> options,
+            CancellationToken ct) =>
+        {
+            if (AgentRunEndpoints.Refusal(http, options.Value) is { } refused) return refused;
+            var host = (request.Host ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(host))
+                return Results.Problem(title: "A Jira site address is required.", statusCode: 400);
+            return Answer(await kata.TicketLoginAsync(host, request.Token ?? string.Empty, ct));
+        });
+
+        var repoJira = repo.MapGroup("/jira");
+
+        repoJira.MapGet("/status", async (
+            string repoId,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            CancellationToken ct) =>
+            await InWorkTree(repoId, repos, root => kata.TicketStatusAsync(root, jira.Access(), ct)));
+
+        repoJira.MapGet("/{system}/tickets/{key}", async (
+            string repoId,
+            string system,
+            string key,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            CancellationToken ct) =>
+            await InWorkTree(repoId, repos, root => kata.TicketShowAsync(root, system, key, jira.Access(), ct)));
+
+        repoJira.MapGet("/{system}/tickets/{key}/transitions", async (
+            string repoId,
+            string system,
+            string key,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            CancellationToken ct) =>
+            await InWorkTree(repoId, repos, root => kata.TicketTransitionsAsync(root, system, key, jira.Access(), ct)));
+
+        repoJira.MapPost("/{system}/tickets/{key}/move", async (
+            string repoId,
+            string system,
+            string key,
+            MoveJiraTicketRequest request,
+            HttpContext http,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            IOptions<DojoHostOptions> options,
+            CancellationToken ct) =>
+        {
+            if (AgentRunEndpoints.Refusal(http, options.Value) is { } refused) return refused;
+            var transition = (request.Transition ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(transition))
+                return Results.Problem(title: "A Jira transition name or id is required.", statusCode: 400);
+            return await InWorkTree(repoId, repos, root => kata.TicketMoveAsync(root, system, key, transition, jira.Access(), ct));
+        });
+
+        repoJira.MapPut("/{system}/site", async (
+            string repoId,
+            string system,
+            SaveJiraSiteRequest request,
+            HttpContext http,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            IOptions<DojoHostOptions> options,
+            CancellationToken ct) =>
+        {
+            if (AgentRunEndpoints.Refusal(http, options.Value) is { } refused) return refused;
+            var host = (request.Host ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(host))
+                return Results.Problem(title: "A Jira site address is required.", statusCode: 400);
+            var project = string.IsNullOrWhiteSpace(request.Project) ? null : request.Project.Trim();
+            return await InWorkTree(repoId, repos, root => kata.TicketSiteAsync(root, system, host, project, jira.Access(), ct));
+        });
+
+        repoJira.MapGet("/{system}/whoami", async (
+            string repoId,
+            string system,
+            ChangesRepositoryService repos,
+            JiraSettingsService jira,
+            IKataChanges kata,
+            CancellationToken ct) =>
+            await InWorkTree(repoId, repos, root => kata.TicketWhoamiAsync(root, system, jira.Access(), ct)));
     }
 
     private static async Task<IResult> InWorkTree(

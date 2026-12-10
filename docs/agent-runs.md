@@ -1,15 +1,15 @@
 # Agent runs backend (Kata execution seam)
 
-Dojo exposes Kata exclusively in **Hoshin SDLC mode** through the Changes module ([docs/changes.md](changes.md)) — there is no standalone ad-hoc `/agent-runs` UI route in the shell. Under the hood, every Hoshin skill run (`context`, `intent`, `spec`, `plan`, `build`, `review`, `Done`) and every workflow `kata-launch` / `kata-validate` step runs through Dojo's internal agent-runs execution backend (`/api/modules/agent-runs/*`), powered by `Kata.Workflows` 4.8.0's streaming runner (`IKataRunner`) and `kata` binary.
+Dojo exposes Kata exclusively in **Hoshin SDLC mode** through the Changes module ([docs/changes.md](changes.md)) — there is no standalone ad-hoc `/agent-runs` UI route in the shell. Under the hood, every Hoshin skill run (`context`, `intent`, `spec`, `plan`, `build`, `review`, `Done`) and every workflow `kata-launch` / `kata-validate` step runs through Dojo's internal agent-runs execution backend (`/api/modules/agent-runs/*`), powered by `Kata.Workflows` 4.9.0's streaming runner (`IKataRunner`) and `kata` binary.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-  changes["Changes screen (KataChangesScreen, @satish-krishna/kata-runner 4.8.0)"] -- "jig operations agentRuns.*" --> api["Dojo.Host /api/modules/agent-runs"]
+  changes["Changes screen (KataChangesScreen, @satish-krishna/kata-runner 4.9.0)"] -- "jig operations agentRuns.*" --> api["Dojo.Host /api/modules/agent-runs"]
   changes -- "SSE runs/{id}/events" --> api
   api --> table["AgentRunTable"]
-  table --> runner["IKataRunner (Kata.Workflows 4.8.0)"]
+  table --> runner["IKataRunner (Kata.Workflows 4.9.0)"]
   runner -- "kata run, stdin control lines" --> kata["kata binary"]
   table -- "agent-runs.run.updated (navigates to /changes)" --> relay["EventRelayHub /api/events"]
 ```
@@ -22,7 +22,7 @@ flowchart LR
 
 ## Configuration
 
-- `Kata.Workflows` 4.8.0 ships the `kata` binary for `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`, used automatically when `Kata:BinaryPath` is empty. Set `Kata:BinaryPath` to use another build, and `Kata:Workdir` for an optional base folder. A real run also needs an authenticated `claude` on the host's `PATH`.
+- `Kata.Workflows` 4.9.0 ships the `kata` binary for `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, and `win-x64`, used automatically when `Kata:BinaryPath` is empty. Set `Kata:BinaryPath` to use another build, and `Kata:Workdir` for an optional base folder. A real run also needs an authenticated `claude` on the host's `PATH`.
 - A run's temporary spec file (`<workdir>/.kata-run-spec.<id>.json`) is removed when the run ends.
 - Who may steer: a signed-in person when sign-in is configured; without sign-in, only the desktop window carrying its per-launch secret (or local dev identity). An agent identity is refused because answers and tool approvals are a person's decisions.
 

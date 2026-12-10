@@ -31,6 +31,15 @@ function operations(): RepoChangesOperations {
     context: vi.fn(async () => []),
     diff: vi.fn(async () => ({})),
     runSpec: vi.fn(async () => ({})),
+    jiraSettings: vi.fn(async () => ({ enabled: false, email: null })),
+    jiraSaveSettings: vi.fn(async (s: { enabled: boolean; email: string | null }) => s),
+    jiraSaveToken: vi.fn(async (host: string) => ({ host, saved: true })),
+    jiraStatus: vi.fn(async () => ({ enabled: true, systems: [], unconfigured: [], problems: [] })),
+    jiraTicket: vi.fn(async () => ({ key: 'SHOP-7', summary: 'Fix checkout', description: '', issueType: 'Story', status: 'To Do', url: 'https://acme.atlassian.net/browse/SHOP-7', fields: [] })),
+    jiraTransitions: vi.fn(async () => [{ id: '21', name: 'Start', to: 'In Progress' }]),
+    jiraMove: vi.fn(async () => ({ key: 'SHOP-7', summary: 'Fix checkout', description: '', issueType: 'Story', status: 'In Progress', url: 'https://acme.atlassian.net/browse/SHOP-7', fields: [] })),
+    jiraSaveSite: vi.fn(async () => ({ enabled: true, systems: [], unconfigured: [], problems: [] })),
+    jiraWhoami: vi.fn(async () => 'Alex Rivera'),
   } as unknown as RepoChangesOperations;
 }
 
@@ -53,12 +62,40 @@ describe('DojoKataChangesBackend', () => {
     expect(ops.runSpec).toHaveBeenCalledWith('greeter', { kind: 'context', system: 'demo' });
   });
 
+  it('delegates Kata 4.9.0 Jira settings, token login, sites, tickets, transitions, moves, and whoami', async () => {
+    const ops = operations();
+    const backend = new DojoKataChangesBackend(ops);
+    await backend.repo('greeter');
+
+    expect(await backend.jira.settings?.()).toEqual({ enabled: false, email: null });
+    expect(await backend.jira.saveSettings?.({ enabled: true, email: 'alex@example.com' })).toEqual({
+      enabled: true,
+      email: 'alex@example.com',
+    });
+    await backend.jira.saveToken?.('https://acme.atlassian.net', 'tok-123');
+    await backend.jira.status('/ignored');
+    await backend.jira.saveSite?.('/ignored', 'demo', 'https://acme.atlassian.net', 'SHOP');
+    await backend.jira.ticket('/ignored', 'demo', 'SHOP-7');
+    await backend.jira.transitions('/ignored', 'demo', 'SHOP-7');
+    await backend.jira.move('/ignored', 'demo', 'SHOP-7', '21');
+    expect(await backend.jira.whoami?.('/ignored', 'demo')).toBe('Alex Rivera');
+
+    expect(ops.jiraSaveToken).toHaveBeenCalledWith('https://acme.atlassian.net', 'tok-123');
+    expect(ops.jiraStatus).toHaveBeenCalledWith('greeter');
+    expect(ops.jiraSaveSite).toHaveBeenCalledWith('greeter', 'demo', 'https://acme.atlassian.net', 'SHOP');
+    expect(ops.jiraTicket).toHaveBeenCalledWith('greeter', 'demo', 'SHOP-7');
+    expect(ops.jiraTransitions).toHaveBeenCalledWith('greeter', 'demo', 'SHOP-7');
+    expect(ops.jiraMove).toHaveBeenCalledWith('greeter', 'demo', 'SHOP-7', '21');
+    expect(ops.jiraWhoami).toHaveBeenCalledWith('greeter', 'demo');
+  });
+
   it('asks for a repository when none is open, and turns a transport error into an Error', async () => {
     const ops = operations();
     (ops.repo as ReturnType<typeof vi.fn>).mockRejectedValueOnce({ message: 'Sign in to start or steer a run.' });
     const backend = new DojoKataChangesBackend(ops);
     await expect(backend.ready(null)).rejects.toThrow(NO_SOURCE_MESSAGE);
     await expect(backend.show('/r', 'demo', 'x')).rejects.toThrow(NO_SOURCE_MESSAGE);
+    await expect(backend.jira.status('/r')).rejects.toThrow(NO_SOURCE_MESSAGE);
     await expect(backend.repo('greeter')).rejects.toThrow('Sign in to start or steer a run.');
   });
 });

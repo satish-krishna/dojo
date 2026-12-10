@@ -583,6 +583,126 @@ async fn repo_changes_run_spec(
     forward_post(&state, &path, json!({ "request": request })).await
 }
 
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_settings(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/modules/changes/jira/settings").await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_save_settings(
+    enabled: bool,
+    email: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    forward_put(
+        &state,
+        "/api/modules/changes/jira/settings",
+        json!({ "enabled": enabled, "email": email }),
+    )
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_save_token(
+    host: String,
+    token: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    forward_post(
+        &state,
+        "/api/modules/changes/jira/token",
+        json!({ "host": host, "token": token }),
+    )
+    .await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_status(
+    repo_id: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/jira/status", repo_changes_path(&repo_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_ticket(
+    repo_id: String,
+    system: String,
+    key: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/jira/{}/tickets/{}",
+        repo_changes_path(&repo_id),
+        encode(&system),
+        encode(&key)
+    );
+    forward_get(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_transitions(
+    repo_id: String,
+    system: String,
+    key: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/jira/{}/tickets/{}/transitions",
+        repo_changes_path(&repo_id),
+        encode(&system),
+        encode(&key)
+    );
+    forward_get(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_move(
+    repo_id: String,
+    system: String,
+    key: String,
+    transition: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/jira/{}/tickets/{}/move",
+        repo_changes_path(&repo_id),
+        encode(&system),
+        encode(&key)
+    );
+    forward_post(&state, &path, json!({ "transition": transition })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_save_site(
+    repo_id: String,
+    system: String,
+    host: String,
+    project: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/jira/{}/site",
+        repo_changes_path(&repo_id),
+        encode(&system)
+    );
+    forward_put(&state, &path, json!({ "host": host, "project": project })).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_jira_whoami(
+    repo_id: String,
+    system: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/jira/{}/whoami",
+        repo_changes_path(&repo_id),
+        encode(&system)
+    );
+    forward_get(&state, &path).await
+}
+
 // --- Desktop settings commands (sidecar URL & Knowledge Base folder configuration) ---
 
 #[tauri::command]
@@ -855,6 +975,15 @@ pub fn run() {
             repo_changes_delete,
             repo_changes_check,
             repo_changes_run_spec,
+            repo_changes_jira_settings,
+            repo_changes_jira_save_settings,
+            repo_changes_jira_save_token,
+            repo_changes_jira_status,
+            repo_changes_jira_ticket,
+            repo_changes_jira_transitions,
+            repo_changes_jira_move,
+            repo_changes_jira_save_site,
+            repo_changes_jira_whoami,
             desktop_get_settings,
             desktop_save_settings,
             desktop_reset_settings,

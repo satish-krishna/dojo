@@ -96,6 +96,7 @@ export class DojoHostHandle {
         Host__Knowledge__AllowLocalRepositories: String(options.allowLocalKnowledgeRepos ?? true),
         Host__Repos__AllowLocalUrls: String(options.allowLocalRepos ?? true),
         Kata__BinaryPath: options.kataBinaryPath ?? FAKE_KATA_PATH,
+        KATA_FAKE_KEYRING: join(tempRoot, 'fake-kata-keyring.json'),
         ...(options.extraEnv ?? {}),
       },
       stdio: ['ignore', 'pipe', 'pipe'],

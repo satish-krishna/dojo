@@ -47,10 +47,18 @@ import type {
   HoshinReadiness,
   HoshinRepoView,
   HoshinRunRequest,
+  KataChangesBackend,
   KataRunInfo,
   KataRunnerBackend,
   RunSpec,
 } from '@satish-krishna/kata-runner';
+
+/** Kata 4.9.0 Jira backend port derived from `KataChangesBackend['jira']`. */
+export type KataJiraBackendPort = NonNullable<KataChangesBackend['jira']>;
+export type JiraSettings = Awaited<ReturnType<NonNullable<KataJiraBackendPort['settings']>>>;
+export type JiraStatus = Awaited<ReturnType<KataJiraBackendPort['status']>>;
+export type JiraTicket = Awaited<ReturnType<KataJiraBackendPort['ticket']>>;
+export type JiraTransition = Awaited<ReturnType<KataJiraBackendPort['transitions']>>[number];
 
 /** One Git repository cloned under `<dataDir>/repos/<id>/` for Hoshin SDLC changes. */
 export interface ClonedRepository {
@@ -128,6 +136,27 @@ export interface Operations {
   'repoChanges.delete': { req: { repoId: string; system: string; change: string }; res: HoshinRepoView };
   'repoChanges.check': { req: { repoId: string; system: string; change: string }; res: readonly HoshinCheck[] };
   'repoChanges.runSpec': { req: { repoId: string; request: HoshinRunRequest }; res: RunSpec };
+  'repoChanges.jiraSettings': { req: undefined; res: JiraSettings };
+  'repoChanges.jiraSaveSettings': { req: JiraSettings; res: JiraSettings };
+  'repoChanges.jiraSaveToken': {
+    req: { host: string; token: string };
+    res: { readonly host: string; readonly saved: boolean };
+  };
+  'repoChanges.jiraStatus': { req: { repoId: string }; res: JiraStatus };
+  'repoChanges.jiraTicket': { req: { repoId: string; system: string; key: string }; res: JiraTicket };
+  'repoChanges.jiraTransitions': {
+    req: { repoId: string; system: string; key: string };
+    res: readonly JiraTransition[];
+  };
+  'repoChanges.jiraMove': {
+    req: { repoId: string; system: string; key: string; transition: string };
+    res: JiraTicket;
+  };
+  'repoChanges.jiraSaveSite': {
+    req: { repoId: string; system: string; host: string; project: string | null };
+    res: JiraStatus;
+  };
+  'repoChanges.jiraWhoami': { req: { repoId: string; system: string }; res: string };
 }
 
 export type OperationName = keyof Operations;
