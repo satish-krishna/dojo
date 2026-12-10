@@ -19,6 +19,7 @@ if [ "$cmd" = "changes" ]; then
       if [ "$6" = "reject-plan" ]; then echo "error: the change does not offer reject-plan" >&2; exit 1; fi
       printf '{"root":"%s","edit":"%s"}\n' "$3" "$6" ;;
     check) echo '[]' ;;
+    delete) printf '{"root":"%s","branch":"main","systems":[],"deleted":"%s/%s"}\n' "$3" "$4" "$5" ;;
     context) printf '[{"system":"demo","root":"%s","policies":null,"repositories":[]}]\n' "$3" ;;
     diff) printf '{"root":"%s","system":"%s","change":"%s","files":[]}\n' "$3" "$4" "$5" ;;
     runspec) printf '{"workdir":"%s","task":"/hoshin:intent"}\n' "$3" ;;

@@ -111,13 +111,13 @@ public sealed class CatalogAdmissionService(
     private volatile bool _initialized;
     private int _definitionVersion;
 
-    /// <summary>The catalog folder, or null when this host has none configured.</summary>
-    public CatalogFolder? Folder { get; } = ResolveFolder(hostOptions.Value.AgentCatalog.Path, environment);
+    /// <summary>The catalog folder, or null when neither Host:AgentCatalog:Path nor Host:DataPath is configured.</summary>
+    public CatalogFolder? Folder { get; } = ResolveFolder(hostOptions.Value, environment);
 
     /// <summary>Admission needs the embedded engine (the entry's statechart and its Gate child) and a catalog folder.</summary>
     public string? Unavailable =>
         !hostOptions.Value.Shokunin.IsEmbedded ? "Catalog admission needs the embedded workflow engine."
-        : Folder is null ? "No agent catalog folder is configured (Host:AgentCatalog:Path)."
+        : Folder is null ? "No agent catalog folder is configured (Host:AgentCatalog:Path or Host:DataPath)."
         : null;
 
     public static string EntityIdFor(string entryId) => EntityPrefix + entryId;
@@ -556,7 +556,7 @@ public sealed class CatalogAdmissionService(
     {
         if (action == CatalogEntryRules.ActionUpdate && current is not null && entry is not null)
         {
-            var diff = LineDiff($"entries/{entryId}.json", CatalogEntryRules.Canonical(current), CatalogEntryRules.Canonical(entry));
+            var diff = LineDiff($"{entryId}/{CatalogFolder.AgentFileName}", CatalogEntryRules.Canonical(current), CatalogEntryRules.Canonical(entry));
             return new GatePreview("diff", JsonSerializer.SerializeToElement(diff, JsonOptions));
         }
 
@@ -655,14 +655,6 @@ public sealed class CatalogAdmissionService(
         return string.Join('\n', lines);
     }
 
-    private static CatalogFolder? ResolveFolder(string? configured, IHostEnvironment environment)
-    {
-        if (string.IsNullOrWhiteSpace(configured))
-        {
-            return null;
-        }
-
-        var path = Path.IsPathRooted(configured) ? configured : Path.GetFullPath(Path.Combine(environment.ContentRootPath, configured));
-        return new CatalogFolder(path);
-    }
+    private static CatalogFolder? ResolveFolder(DojoHostOptions options, IHostEnvironment environment) =>
+        DojoDataPaths.ResolveCatalogPath(options, environment) is { } path ? new CatalogFolder(path) : null;
 }

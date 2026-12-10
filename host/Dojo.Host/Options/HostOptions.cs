@@ -4,6 +4,13 @@ public sealed class DojoHostOptions
 {
     public const string SectionName = "Host";
 
+    /// <summary>
+    /// Optional unified Dojo data folder root. When set, derives <c>workflows/</c> (SQLite store), <c>catalog/</c>
+    /// (one subfolder per agent), <c>context/</c> (Knowledge Base clones and registry), and <c>repos/</c>
+    /// (cloned repositories for Hoshin SDLC changes) unless an individual subsystem path overrides it.
+    /// </summary>
+    public string? DataPath { get; set; }
+
     /// <summary>Folder containing the active deployment's brand.json, modules.json, and assets.</summary>
     public string DeploymentPath { get; set; } = "../../shell/deployments/dojo";
 
@@ -30,14 +37,152 @@ public sealed class DojoHostOptions
     /// <summary>The Gate: how an approved change is retried, and whether a host without the embedded engine may keep the Gate in memory.</summary>
     public GateOptions Gate { get; set; } = new();
 
-    /// <summary>The agent catalog: a folder of entries the host reads and changes only through the Gate.</summary>
+    /// <summary>The agent catalog: a folder with one subfolder per agent (<c>&lt;id&gt;/agent.json</c> and <c>retired/&lt;id&gt;/agent.json</c>).</summary>
     public AgentCatalogOptions AgentCatalog { get; set; } = new();
+
+    /// <summary>Cloned Git repositories worked in the Hoshin SDLC changes module (<c>&lt;DataPath&gt;/repos/</c>).</summary>
+    public ReposOptions Repos { get; set; } = new();
 }
 
 public sealed class AgentCatalogOptions
 {
-    /// <summary>The catalog folder (usually a clone of the deployment's catalog repository), holding <c>entries/</c> and <c>retired/</c>. Unset means no catalog.</summary>
+    /// <summary>The catalog folder holding <c>&lt;id&gt;/agent.json</c> and <c>retired/&lt;id&gt;/agent.json</c>. Defaults to <c>&lt;Host:DataPath&gt;/catalog</c> when DataPath is set.</summary>
     public string? Path { get; set; }
+}
+
+public sealed class ReposOptions
+{
+    /// <summary>Writable folder where the Changes module clones user-supplied Git repositories (one subfolder per repo). Defaults to <c>&lt;Host:DataPath&gt;/repos</c>.</summary>
+    public string? Path { get; set; }
+
+    /// <summary>Whether <c>file://</c> repository URLs may be cloned into the repos folder. Off on a shared host; on in the desktop app.</summary>
+    public bool AllowLocalUrls { get; set; }
+}
+
+/// <summary>
+/// Resolves Dojo's unified data directory layout (<c>workflows/</c>, <c>catalog/</c>, <c>context/</c>, <c>repos/</c>)
+/// under <see cref="DojoHostOptions.DataPath"/> while still honoring explicit per-subsystem overrides.
+/// </summary>
+public static class DojoDataPaths
+{
+    public const string WorkflowsFolder = "workflows";
+    public const string CatalogFolderName = "catalog";
+    public const string ContextFolder = "context";
+    public const string ReposFolder = "repos";
+    public const string RegistryFileName = "kb-registry.json";
+
+    public static string? ResolveDataRoot(DojoHostOptions options, IHostEnvironment environment) =>
+        ResolveOptional(options.DataPath, environment.ContentRootPath);
+
+    public static string ResolveWorkflowsPath(DojoHostOptions options, IHostEnvironment environment)
+    {
+        if (ResolveOptional(options.Shokunin.DataPath, environment.ContentRootPath) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        if (ResolveDataRoot(options, environment) is { } dataRoot)
+        {
+            return Path.Combine(dataRoot, WorkflowsFolder);
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "Dojo", WorkflowsFolder);
+        }
+
+        return Path.Combine(Path.GetTempPath(), "dojo-workflows");
+    }
+
+    public static string? ResolveCatalogPath(DojoHostOptions options, IHostEnvironment environment)
+    {
+        if (ResolveOptional(options.AgentCatalog.Path, environment.ContentRootPath) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        return ResolveDataRoot(options, environment) is { } dataRoot
+            ? Path.Combine(dataRoot, CatalogFolderName)
+            : null;
+    }
+
+    public static string? ResolveContextCachePath(DojoHostOptions options, IHostEnvironment environment)
+    {
+        if (ResolveOptional(options.Knowledge.CachePath, environment.ContentRootPath) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        return ResolveDataRoot(options, environment) is { } dataRoot
+            ? Path.Combine(dataRoot, ContextFolder)
+            : null;
+    }
+
+    public static string? ResolveContextRegistryPath(DojoHostOptions options, IHostEnvironment environment)
+    {
+        if (ResolveOptional(options.Knowledge.RegistryPath, environment.ContentRootPath) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        return ResolveDataRoot(options, environment) is { } dataRoot
+            ? Path.Combine(dataRoot, ContextFolder, RegistryFileName)
+            : null;
+    }
+
+    public static string ResolveContextRepositoriesPath(DojoHostOptions options, string contentRoot)
+    {
+        if (ResolveOptional(options.Knowledge.RepositoriesPath, contentRoot) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        if (ResolveOptional(options.DataPath, contentRoot) is { } dataRoot)
+        {
+            return Path.Combine(dataRoot, ContextFolder);
+        }
+
+        if (ResolveOptional(options.Knowledge.CachePath, contentRoot) is { } cachePath)
+        {
+            return cachePath;
+        }
+
+        return Path.Combine(Path.GetTempPath(), "dojo-host", ContextFolder);
+    }
+
+    public static string ResolveReposPath(DojoHostOptions options, IHostEnvironment environment)
+    {
+        if (ResolveOptional(options.Repos.Path, environment.ContentRootPath) is { } explicitPath)
+        {
+            return explicitPath;
+        }
+
+        if (ResolveDataRoot(options, environment) is { } dataRoot)
+        {
+            return Path.Combine(dataRoot, ReposFolder);
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            return Path.Combine(localAppData, "Dojo", ReposFolder);
+        }
+
+        return Path.Combine(Path.GetTempPath(), "dojo-repos");
+    }
+
+    private static string? ResolveOptional(string? configured, string contentRoot)
+    {
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return null;
+        }
+
+        return Path.IsPathRooted(configured)
+            ? configured
+            : Path.GetFullPath(Path.Combine(contentRoot, configured));
+    }
 }
 
 public sealed class GateOptions

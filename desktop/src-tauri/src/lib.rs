@@ -85,6 +85,26 @@ async fn forward_put(state: &SidecarState, path: &str, body: Value) -> Result<Va
     serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar PUT {path}: {e}"))
 }
 
+async fn forward_delete(state: &SidecarState, path: &str) -> Result<Value, String> {
+    let url = format!("{}{}", state.base_url(), path);
+    let resp = as_person(state, state.client.delete(&url))
+        .send()
+        .await
+        .map_err(|e| format!("Sidecar DELETE {path} failed: {e}"))?;
+    let status = resp.status();
+    let text = resp
+        .text()
+        .await
+        .map_err(|e| format!("Failed to read sidecar response for {path}: {e}"))?;
+    if !status.is_success() {
+        return Err(format!("Sidecar DELETE {path} returned {status}: {text}"));
+    }
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Invalid JSON from sidecar DELETE {path}: {e}"))
+}
+
 fn body_as_json(request: Request<'_>) -> Result<Value, String> {
     match request.body() {
         InvokeBody::Json(val) => Ok(val.clone()),
@@ -454,80 +474,112 @@ async fn agent_runs_cancel(run_id: String, state: State<'_, SidecarState>) -> Re
     forward_post(&state, &path, json!({})).await
 }
 
-// --- Repository changes (Kata's change screens): the hoshin changes of a repository Knowledge Base source, picked by
-// system id, so the window never names a folder on the host. ---
+// --- Hoshin SDLC changes & cloned repositories: repositories live under <dataDir>/repos/<repoId>/,
+// picked by slug id so the window never names arbitrary host paths. ---
 
-fn repo_changes_path(system_id: &str) -> String {
-    format!("/api/modules/knowledge/systems/{}/changes", encode(system_id))
+fn repo_changes_path(repo_id: &str) -> String {
+    format!("/api/modules/changes/repos/{}", encode(repo_id))
+}
+
+#[tauri::command]
+async fn repo_changes_list_repos(state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, "/api/modules/changes/repos").await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-async fn repo_changes_ready(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
-    forward_get(&state, &format!("{}/ready", repo_changes_path(&system_id))).await
+async fn repo_changes_clone_repo(
+    url: String,
+    name: Option<String>,
+    branch: Option<String>,
+    token_env: Option<String>,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    forward_post(
+        &state,
+        "/api/modules/changes/repos/clone",
+        json!({ "url": url, "name": name, "branch": branch, "tokenEnv": token_env }),
+    )
+    .await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-async fn repo_changes_repo(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
-    forward_get(&state, &format!("{}/repo", repo_changes_path(&system_id))).await
+async fn repo_changes_ready(repo_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/ready", repo_changes_path(&repo_id))).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_repo(repo_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/repo", repo_changes_path(&repo_id))).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 async fn repo_changes_show(
-    system_id: String,
+    repo_id: String,
     system: String,
     change: String,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
-    let path = format!("{}/{}/{}", repo_changes_path(&system_id), encode(&system), encode(&change));
+    let path = format!("{}/{}/{}", repo_changes_path(&repo_id), encode(&system), encode(&change));
     forward_get(&state, &path).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-async fn repo_changes_context(system_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
-    forward_get(&state, &format!("{}/context", repo_changes_path(&system_id))).await
+async fn repo_changes_context(repo_id: String, state: State<'_, SidecarState>) -> Result<Value, String> {
+    forward_get(&state, &format!("{}/context", repo_changes_path(&repo_id))).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 async fn repo_changes_diff(
-    system_id: String,
+    repo_id: String,
     system: String,
     change: String,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
-    let path = format!("{}/{}/{}/diff", repo_changes_path(&system_id), encode(&system), encode(&change));
+    let path = format!("{}/{}/{}/diff", repo_changes_path(&repo_id), encode(&system), encode(&change));
     forward_get(&state, &path).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 async fn repo_changes_set(
-    system_id: String,
+    repo_id: String,
     system: String,
     change: String,
     action: String,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
-    let path = format!("{}/{}/{}/set", repo_changes_path(&system_id), encode(&system), encode(&change));
+    let path = format!("{}/{}/{}/set", repo_changes_path(&repo_id), encode(&system), encode(&change));
     forward_post(&state, &path, json!({ "action": action })).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
-async fn repo_changes_check(
-    system_id: String,
+async fn repo_changes_delete(
+    repo_id: String,
     system: String,
     change: String,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
-    let path = format!("{}/{}/{}/check", repo_changes_path(&system_id), encode(&system), encode(&change));
+    let path = format!("{}/{}/{}", repo_changes_path(&repo_id), encode(&system), encode(&change));
+    forward_delete(&state, &path).await
+}
+
+#[tauri::command(rename_all = "camelCase")]
+async fn repo_changes_check(
+    repo_id: String,
+    system: String,
+    change: String,
+    state: State<'_, SidecarState>,
+) -> Result<Value, String> {
+    let path = format!("{}/{}/{}/check", repo_changes_path(&repo_id), encode(&system), encode(&change));
     forward_post(&state, &path, json!({})).await
 }
 
 #[tauri::command(rename_all = "camelCase")]
 async fn repo_changes_run_spec(
-    system_id: String,
+    repo_id: String,
     request: Value,
     state: State<'_, SidecarState>,
 ) -> Result<Value, String> {
-    let path = format!("{}/runspec", repo_changes_path(&system_id));
+    let path = format!("{}/runspec", repo_changes_path(&repo_id));
     forward_post(&state, &path, json!({ "request": request })).await
 }
 
@@ -792,12 +844,15 @@ pub fn run() {
             agent_runs_decide,
             agent_runs_say,
             agent_runs_cancel,
+            repo_changes_list_repos,
+            repo_changes_clone_repo,
             repo_changes_ready,
             repo_changes_repo,
             repo_changes_show,
             repo_changes_context,
             repo_changes_diff,
             repo_changes_set,
+            repo_changes_delete,
             repo_changes_check,
             repo_changes_run_spec,
             desktop_get_settings,

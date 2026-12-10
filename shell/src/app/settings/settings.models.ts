@@ -2,12 +2,11 @@ import * as z from 'zod/mini';
 
 export interface DesktopSettings {
   readonly sidecarUrl: string;
+  readonly dataDir: string;
   readonly knowledgeWorkspaceRoot: string;
-  readonly knowledgeCatalogDir: string;
   readonly assistantName: string;
   readonly assistantLaunchCommand: string;
   readonly workflowEngineMode: string;
-  readonly workflowDataDir: string;
   readonly workflowRemoteUrl: string;
 }
 
@@ -17,12 +16,15 @@ export interface DesktopSettingsSnapshot {
   readonly settings: DesktopSettings;
   readonly activeSidecarUrl: string;
   readonly sidecarMode: SidecarRuntimeMode;
-  readonly effectiveWorkspaceRoot: string;
+  readonly effectiveDataDir: string;
+  readonly effectiveWorkflowsDir: string;
   readonly effectiveCatalogDir: string;
+  readonly effectiveContextDir: string;
+  readonly effectiveReposDir: string;
+  readonly effectiveWorkspaceRoot: string;
   readonly effectiveAssistantName: string;
   readonly effectiveAssistantCommand: string;
   readonly effectiveWorkflowEngineMode: string;
-  readonly effectiveWorkflowDataDir: string;
   readonly effectiveWorkflowRemoteUrl: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
@@ -73,12 +75,11 @@ const workflowEngineModeField = z.string().check(
 
 export const desktopSettingsSchema = z.object({
   sidecarUrl: optionalHttpUrl,
+  dataDir: z.string(),
   knowledgeWorkspaceRoot: z.string(),
-  knowledgeCatalogDir: z.string(),
   assistantName: z.string(),
   assistantLaunchCommand: z.string(),
   workflowEngineMode: workflowEngineModeField,
-  workflowDataDir: z.string(),
   workflowRemoteUrl: optionalHttpUrl,
 });
 
@@ -86,11 +87,10 @@ export type DesktopSettingsFormModel = z.infer<typeof desktopSettingsSchema>;
 
 export const EMPTY_DESKTOP_SETTINGS: DesktopSettings = {
   sidecarUrl: '',
+  dataDir: '',
   knowledgeWorkspaceRoot: '',
-  knowledgeCatalogDir: '',
   assistantName: '',
   assistantLaunchCommand: '',
   workflowEngineMode: '',
-  workflowDataDir: '',
   workflowRemoteUrl: '',
 };

@@ -25,9 +25,9 @@ public sealed class CatalogAdmissionTests : IDisposable
     public CatalogAdmissionTests()
     {
         // Start from the repository's sample catalog, as a deployment starts from its catalog repository.
-        var sample = Path.Combine(RepositoryRoot().FullName, "host", "samples", "agent-catalog", "entries", "reply-drafter.json");
-        Directory.CreateDirectory(Path.Combine(_catalogPath, "entries"));
-        File.Copy(sample, Path.Combine(_catalogPath, "entries", "reply-drafter.json"));
+        var sample = Path.Combine(RepositoryRoot().FullName, "host", "samples", "agent-catalog", "reply-drafter", "agent.json");
+        Directory.CreateDirectory(Path.Combine(_catalogPath, "reply-drafter"));
+        File.Copy(sample, Path.Combine(_catalogPath, "reply-drafter", "agent.json"));
     }
 
     public void Dispose()
@@ -130,7 +130,7 @@ public sealed class CatalogAdmissionTests : IDisposable
         throw new TimeoutException($"Catalog entry {id} stayed '{last?.Status}', expected '{status}'.");
     }
 
-    private string EntryFile(string id) => Path.Combine(_catalogPath, "entries", id + ".json");
+    private string EntryFile(string id) => Path.Combine(_catalogPath, id, "agent.json");
 
     [Fact]
     public async Task AnAgentIsAdmittedUpdatedAndRetiredOnlyThroughThePersonsApproval()
@@ -163,6 +163,11 @@ public sealed class CatalogAdmissionTests : IDisposable
         Assert.Equal("1.0.0", admitted.Entry!.Version);
         Assert.Equal(CatalogEntryRules.Canonical(Entry("triage-helper", "1.0.0")), await File.ReadAllTextAsync(EntryFile("triage-helper")));
 
+        // An optional local skills file placed inside the agent's subfolder survives updates and moves with retirement.
+        var localSkillFile = Path.Combine(_catalogPath, "triage-helper", "skills", "triage.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(localSkillFile)!);
+        await File.WriteAllTextAsync(localSkillFile, "# Local skill\n");
+
         // An update the person rejects leaves the catalog as it was.
         var update = await Propose(agent, "triage-helper", "update", Entry("triage-helper", "1.1.0"));
         Assert.Equal(CatalogAdmissionService.ChangePending, update.Entry.Status);
@@ -183,15 +188,17 @@ public sealed class CatalogAdmissionTests : IDisposable
         var updated = await WaitForEntry(agent, "triage-helper", CatalogAdmissionService.Admitted);
         Assert.Equal("1.1.0", updated.Entry!.Version);
         Assert.Contains("language detection", updated.Entry.Summary);
+        Assert.True(File.Exists(localSkillFile));
 
-        // Retired on approval: the file moves to retired/, and the agent can be admitted again later.
+        // Retired on approval: the subfolder moves intact to retired/<id>/, and the agent can be admitted again later.
         var retire = await Propose(agent, "triage-helper", "retire", null, []);
         Assert.Equal("delete", retire.GateItem.Proposal.Action);
         await Decide(person, retire.GateItem.GateItemId, "approve");
         var retired = await WaitForEntry(agent, "triage-helper", CatalogAdmissionService.Retired);
         Assert.Equal("1.1.0", retired.Entry!.Version);
         Assert.False(File.Exists(EntryFile("triage-helper")));
-        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper.json")));
+        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper", "agent.json")));
+        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper", "skills", "triage.md")));
         Assert.Equal(HttpStatusCode.Conflict, (await agent.PostAsJsonAsync("/api/catalog/entries/triage-helper/proposals", new CatalogProposalRequest("update", Entry("triage-helper", "1.2.0"), null))).StatusCode);
     }
 

@@ -11,12 +11,15 @@ interface RawDesktopSettingsSnapshot {
   readonly settings: DesktopSettings;
   readonly activeSidecarUrl: string;
   readonly sidecarMode: 'local-sidecar' | 'external-host';
+  readonly effectiveDataDir?: string;
+  readonly effectiveWorkflowsDir?: string;
+  readonly effectiveCatalogDir?: string;
+  readonly effectiveContextDir?: string;
+  readonly effectiveReposDir?: string;
   readonly effectiveWorkspaceRoot: string;
-  readonly effectiveCatalogDir: string;
   readonly effectiveAssistantName: string;
   readonly effectiveAssistantCommand: string;
   readonly effectiveWorkflowEngineMode?: string;
-  readonly effectiveWorkflowDataDir?: string;
   readonly effectiveWorkflowRemoteUrl?: string;
   readonly settingsFilePath: string;
   readonly isPortable: boolean;
@@ -26,7 +29,7 @@ const BROWSER_STORAGE_KEY = 'console.desktop.settings.v1';
 
 /**
  * Operations facade for reading, persisting, resetting, and probing desktop runtime settings
- * (sidecar URL, workflow engine mode/paths, and Knowledge Base folder locations). Uses Tauri IPC
+ * (sidecar URL, unified data folder, workflow engine mode, and workspace launcher). Uses Tauri IPC
  * commands when running inside the desktop wrapper, and persists cleanly to browser localStorage on the web.
  */
 @Injectable({ providedIn: 'root' })
@@ -111,11 +114,16 @@ export class DesktopSettingsOperations {
 
   private fromDesktopRaw(raw: RawDesktopSettingsSnapshot): DesktopSettingsSnapshot {
     const normalized = this.normalize(raw.settings);
+    const dataRoot = raw.effectiveDataDir || 'Managed by local sidecar';
     return {
       ...raw,
       settings: normalized,
+      effectiveDataDir: dataRoot,
+      effectiveWorkflowsDir: raw.effectiveWorkflowsDir || `${dataRoot}/workflows`,
+      effectiveCatalogDir: raw.effectiveCatalogDir || `${dataRoot}/catalog`,
+      effectiveContextDir: raw.effectiveContextDir || `${dataRoot}/context`,
+      effectiveReposDir: raw.effectiveReposDir || `${dataRoot}/repos`,
       effectiveWorkflowEngineMode: raw.effectiveWorkflowEngineMode || (normalized.workflowEngineMode === 'remote' ? 'remote' : 'embedded'),
-      effectiveWorkflowDataDir: raw.effectiveWorkflowDataDir || 'Managed by local sidecar',
       effectiveWorkflowRemoteUrl: raw.effectiveWorkflowRemoteUrl || '',
       isDesktop: true,
     };
@@ -125,12 +133,11 @@ export class DesktopSettingsOperations {
     const rawMode = (settings.workflowEngineMode ?? '').trim().toLowerCase();
     return {
       sidecarUrl: (settings.sidecarUrl ?? '').trim().replace(/\/+$/, ''),
+      dataDir: (settings.dataDir ?? '').trim().replace(/[\\/]+$/, ''),
       knowledgeWorkspaceRoot: (settings.knowledgeWorkspaceRoot ?? '').trim(),
-      knowledgeCatalogDir: (settings.knowledgeCatalogDir ?? '').trim(),
       assistantName: (settings.assistantName ?? '').trim(),
       assistantLaunchCommand: (settings.assistantLaunchCommand ?? '').trim(),
       workflowEngineMode: rawMode === 'remote' ? 'remote' : '',
-      workflowDataDir: (settings.workflowDataDir ?? '').trim(),
       workflowRemoteUrl: (settings.workflowRemoteUrl ?? '').trim().replace(/\/+$/, ''),
     };
   }
@@ -168,16 +175,21 @@ export class DesktopSettingsOperations {
         ? globalThis.location.origin
         : 'Same origin';
     const isRemote = settings.workflowEngineMode === 'remote' && settings.workflowRemoteUrl.length > 0;
+    const dataRoot = settings.dataDir;
+    const joinSub = (sub: string) => (dataRoot ? `${dataRoot}/${sub}` : 'Managed by connected host');
     return {
       settings,
       activeSidecarUrl: settings.sidecarUrl || origin,
       sidecarMode: 'browser',
+      effectiveDataDir: dataRoot || 'Managed by connected host',
+      effectiveWorkflowsDir: joinSub('workflows'),
+      effectiveCatalogDir: joinSub('catalog'),
+      effectiveContextDir: joinSub('context'),
+      effectiveReposDir: joinSub('repos'),
       effectiveWorkspaceRoot: settings.knowledgeWorkspaceRoot || 'Browser downloads folder',
-      effectiveCatalogDir: settings.knowledgeCatalogDir || 'Managed by connected host',
       effectiveAssistantName: settings.assistantName || 'Claude Code',
       effectiveAssistantCommand: settings.assistantLaunchCommand || 'claude',
       effectiveWorkflowEngineMode: isRemote ? 'remote' : 'embedded',
-      effectiveWorkflowDataDir: settings.workflowDataDir || 'Managed by connected host',
       effectiveWorkflowRemoteUrl: isRemote ? settings.workflowRemoteUrl : '',
       settingsFilePath: 'Browser local storage',
       isPortable: false,

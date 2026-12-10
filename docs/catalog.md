@@ -6,18 +6,18 @@ The catalog is the register of every agent Dojo may run. An agent is a list of s
 
 ## Where the catalog lives
 
-The catalog is data, not a service. It is a folder, usually a clone of the deployment's catalog repository, that `Host:AgentCatalog:Path` names. It holds one JSON file per agent: `entries/<id>.json` for admitted agents and `retired/<id>.json` for retired ones. Each file follows `host/schemas/catalog-entry.schema.json`. The desktop app keeps its catalog under its app data folder (`agent-catalog/`).
+The catalog is data, not a service. It is a folder (`<dataDir>/catalog/`, derived from `Host:DataPath` or overridden by `Host:AgentCatalog:Path`), usually backed by or synced from the deployment's catalog repository. It holds **one subfolder per agent**: `<id>/agent.json` for admitted agents and `retired/<id>/agent.json` for retired ones, alongside any optional local `skills/` or `mcp/` files belonging to that agent. Each `agent.json` follows `host/schemas/catalog-entry.schema.json`. The desktop app keeps its catalog under the user-chosen Dojo data folder (`<dataDir>/catalog/`).
 
-The host reads the folder at every request and writes it only from the Gate's effect, after the person has approved, or from a pull of the upstream. A write replaces the file whole, so a reader never sees half an entry. Committing and pushing the folder to a repository is left to the deployment.
+The host reads the folder at every request and writes it only from the Gate's effect, after the person has approved, or from a pull of the upstream. Each manifest write replaces `agent.json` atomically so a reader never sees half an entry, and retiring or re-admitting moves the agent's entire subfolder intact so optional local files travel with it. Committing and pushing the folder to a repository is left to the deployment.
 
-`host/samples/agent-catalog/` is a fictional sample with one entry.
+`host/samples/agent-catalog/` is a fictional sample with one agent subfolder (`reply-drafter/agent.json`).
 
 ## An entry
 
 | Field | Required | What it holds |
 | --- | --- | --- |
 | `schemaVersion` | yes | `1` |
-| `id` | yes | Lowercase words joined by hyphens, at most 64 characters; the file name without `.json`. |
+| `id` | yes | Lowercase words joined by hyphens, at most 64 characters; matches the agent's subfolder name. |
 | `name`, `summary` | yes | What the agent is called and what it does. `description` takes longer Markdown. |
 | `version` | yes | Semantic version of the agent's package. |
 | `owner.name` | yes | Who answers for the agent; `owner.contact` is optional. |
@@ -48,7 +48,7 @@ stateDiagram-v2
     retired --> proposed : propose admit
 ```
 
-- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of the entry file as its preview, and retire a `delete`. An admit preview lists each skill and MCP server with its source, pin, allowed tools and needed variables, and the Gate item's context names every source.
+- **Propose**: `POST /api/catalog/entries/{id}/proposals` with `action` (`admit`, `update` or `retire`), the whole `entry` for admit and update, an optional `note`, and `evidence`. Agents and the person may both propose. The answer (202) carries the entry's view and the new Gate item. Admit becomes a Gate `create`, update an `update` with a line diff of `<id>/agent.json` as its preview, and retire a `delete`. An admit preview lists each skill and MCP server with its source, pin, allowed tools and needed variables, and the Gate item's context names every source.
 - **Decide**: in the Gate inbox, as for every proposal. Only the person decides. Approving runs the Gate's `applying` state, whose effect writes the folder. The entity then moves on because its guard sees one more applied child than when it started waiting. Rejecting or withdrawing sends it back where it was, by the same count of closed children.
 - **Send back and revise**: when the person sends a proposal back, proposing the same action again files a new revision of the same Gate item rather than a new one. The entity's draft is replaced, and a decision on the old revision is refused as stale.
 - **One change at a time**: while an entry waits, another proposal for it is refused (409), unless its Gate item was sent back.
@@ -83,7 +83,7 @@ Without a host the screens fall back to clearly marked sample agents so previews
 
 ## Upstream
 
-A team usually keeps its catalog in a repository of its own, laid out like the catalog folder: `entries/<id>.json`, `retired/<id>.json`, and optionally `evidence/<id>.json`, a JSON list of evidence (`kind`, `label`, `uri`, `hash`, `summary`) for the version listed. The host's catalog follows it by pull. The person chose the upstream and trusts its own review (its pull requests, owners and evals), so a pull copies each difference straight into the catalog, without a Gate item. What stays is the trail: each pulled change is kept in the agent's history with the file it came from.
+A team usually keeps its catalog in a repository of its own, laid out with one subfolder per agent (`<id>/agent.json`, `retired/<id>/agent.json`, and optional `<id>/evidence.json` or `evidence/<id>.json` lists; the upstream reader also remains compatible with legacy flat `entries/<id>.json` and `retired/<id>.json` upstreams). The host's catalog follows it by pull. The person chose the upstream and trusts its own review (its pull requests, owners and evals), so a pull copies each difference straight into the catalog, without a Gate item. What stays is the trail: each pulled change is kept in the agent's history with the file it came from.
 
 - **Where it is.** `upstream.json` in the catalog folder: `type` is `github` (`repository` as owner/name, `ref`, default `main`) or `folder` (`path`, for example a clone the person keeps up to date); `directory` is the catalog's folder inside it; `tokenEnv` names the environment variable holding a token for a private repository, never the token. Only the person can set it (`PUT /api/catalog/upstream`). The GitHub kind resolves the ref to a commit and reads that commit's archive, so a pull is pinned to one revision.
 - **What differs.** For each agent the upstream lists: admit it when this catalog does not have it or retired it, update it when the entry differs. For each agent the upstream retired: retire it here if it is admitted. An agent the upstream does not mention is left alone, so local agents stay. An agent that already waits on the same change is skipped silently; one that waits on another change is reported and left. Files that are not valid entries are reported, never used.

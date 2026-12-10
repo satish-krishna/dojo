@@ -30,18 +30,17 @@ public static class ShokuninHostSetup
 
     public static void AddDojoShokunin(this WebApplicationBuilder builder)
     {
-        var shokuninConfig = builder.Configuration
+        var hostConfig = builder.Configuration
             .GetSection(DojoHostOptions.SectionName)
-            .Get<DojoHostOptions>()?.Shokunin ?? new ShokuninOptions();
+            .Get<DojoHostOptions>() ?? new DojoHostOptions();
+        var shokuninConfig = hostConfig.Shokunin;
 
         builder.Services.AddHttpClient("ShokuninRemote");
         builder.Services.AddSingleton<WorkflowDraftService>();
 
         if (!shokuninConfig.IsEmbedded)
         {
-            var gateOptions = builder.Configuration
-                .GetSection(DojoHostOptions.SectionName)
-                .Get<DojoHostOptions>()?.Gate ?? new GateOptions();
+            var gateOptions = hostConfig.Gate;
             if (!gateOptions.AllowInMemoryStore)
             {
                 throw new InvalidOperationException(
@@ -61,18 +60,30 @@ public static class ShokuninHostSetup
 
             if (string.Equals(persistence, "Sqlite", StringComparison.OrdinalIgnoreCase))
             {
-                var connectionString = !string.IsNullOrWhiteSpace(shokuninConfig.ConnectionString)
-                    ? shokuninConfig.ConnectionString
-                    : new SqliteConnectionStringBuilder
+                string connectionString;
+                if (!string.IsNullOrWhiteSpace(shokuninConfig.ConnectionString))
+                {
+                    connectionString = shokuninConfig.ConnectionString;
+                }
+                else
+                {
+                    var dbPath = ResolveSqliteDatabasePath(hostConfig, builder.Environment);
+                    if (Path.GetDirectoryName(dbPath) is { Length: > 0 } dbDir)
                     {
-                        DataSource = ResolveSqliteDatabasePath(shokuninConfig.DataPath, builder.Environment),
+                        Directory.CreateDirectory(dbDir);
+                    }
+
+                    connectionString = new SqliteConnectionStringBuilder
+                    {
+                        DataSource = dbPath,
                     }.ConnectionString;
+                }
 
                 shokunin.UseSqlitePersistence(connectionString);
             }
             else if (string.Equals(persistence, "FileSystem", StringComparison.OrdinalIgnoreCase))
             {
-                var dataPath = ResolveDataPath(shokuninConfig.DataPath, builder.Environment);
+                var dataPath = DojoDataPaths.ResolveWorkflowsPath(hostConfig, builder.Environment);
                 Directory.CreateDirectory(dataPath);
                 shokunin.UseFileSystemPersistence(dataPath);
             }
@@ -199,10 +210,10 @@ public static class ShokuninHostSetup
             && string.Equals(effectivePersistence, "FileSystem", StringComparison.OrdinalIgnoreCase);
 
         var resolvedDataPath = isSqliteUsingDataPath || isFileSystem
-            ? ResolveDataPath(shokunin.DataPath, app.Environment)
+            ? DojoDataPaths.ResolveWorkflowsPath(options, app.Environment)
             : null;
         var resolvedDatabasePath = isSqliteUsingDataPath
-            ? ResolveSqliteDatabasePath(shokunin.DataPath, app.Environment)
+            ? ResolveSqliteDatabasePath(options, app.Environment)
             : null;
 
         app.MapGet("/api/workflows/status", () => Results.Ok(new
@@ -248,9 +259,14 @@ public static class ShokuninHostSetup
         return Path.Combine(Path.GetTempPath(), "dojo-workflows");
     }
 
-    public static string ResolveSqliteDatabasePath(string? configuredDataPath, IHostEnvironment environment)
+    public static string ResolveSqliteDatabasePath(DojoHostOptions options, IHostEnvironment environment) =>
+        ResolveSqlitePathFromFolder(DojoDataPaths.ResolveWorkflowsPath(options, environment));
+
+    public static string ResolveSqliteDatabasePath(string? configuredDataPath, IHostEnvironment environment) =>
+        ResolveSqlitePathFromFolder(ResolveDataPath(configuredDataPath, environment));
+
+    private static string ResolveSqlitePathFromFolder(string resolved)
     {
-        var resolved = ResolveDataPath(configuredDataPath, environment);
         var ext = Path.GetExtension(resolved);
         if (string.Equals(ext, ".db", StringComparison.OrdinalIgnoreCase)
             || string.Equals(ext, ".sqlite", StringComparison.OrdinalIgnoreCase)

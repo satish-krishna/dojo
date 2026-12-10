@@ -95,7 +95,7 @@ public sealed class AgentRunTable(IKataRunner runner, EventRelayHub relay, ILogg
                 Title: notify == "ask.requested" ? "A run is waiting for an answer" : "A run is waiting for a permission decision",
                 Detail: info.Name,
                 Severity: "waiting",
-                ActionIntent: new ServerNavIntent("module", ModuleId: ModuleId, Path: info.Id));
+                ActionIntent: new ServerNavIntent("module", ModuleId: "changes"));
         relay.Publish(new ServerEventEnvelope(
             Type: "agent-runs.run.updated",
             SourceModule: ModuleId,

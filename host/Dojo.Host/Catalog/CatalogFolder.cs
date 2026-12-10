@@ -8,27 +8,47 @@ public enum CatalogFileState
 }
 
 /// <summary>
-/// The agent catalog as data: a folder, usually a clone of the deployment's catalog repository, with one JSON file per
-/// agent under <c>entries/</c> (admitted) or <c>retired/</c>. The host reads it, and writes it only when the person has
-/// approved a change through the Gate. Each write replaces the file whole, so a reader never sees half an entry.
+/// The agent catalog as data: a folder (<c>&lt;dataDir&gt;/catalog/</c>) with one subfolder per agent:
+/// <c>&lt;id&gt;/agent.json</c> for admitted agents and <c>retired/&lt;id&gt;/agent.json</c> for retired ones,
+/// alongside any optional local <c>skills/</c> or <c>mcp/</c> files in the agent's folder. The host reads it, and
+/// writes it only when the person approves a change through the Gate or pulls from a trusted upstream. Each manifest
+/// write replaces <c>agent.json</c> atomically, and retire/re-admit moves the agent's folder intact.
 /// </summary>
 public sealed class CatalogFolder(string root)
 {
-    private const string EntriesFolder = "entries";
-    private const string RetiredFolder = "retired";
+    public const string AgentFileName = "agent.json";
+    public const string RetiredFolder = "retired";
+
+    private static readonly HashSet<string> ReservedFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        RetiredFolder,
+        "entries",
+        "evidence",
+    };
 
     public string Root { get; } = root;
 
+    public string AgentDirectory(string entryId) => Path.Combine(Root, entryId);
+
+    public string RetiredDirectory(string entryId) => Path.Combine(Root, RetiredFolder, entryId);
+
+    public string AgentFilePath(string entryId) => Path.Combine(AgentDirectory(entryId), AgentFileName);
+
+    public string RetiredFilePath(string entryId) => Path.Combine(RetiredDirectory(entryId), AgentFileName);
+
     public (CatalogEntry Entry, CatalogFileState State)? Read(string entryId)
     {
-        if (!CatalogEntryRules.IsValidId(entryId))
+        if (!CatalogEntryRules.IsValidId(entryId) || ReservedFolders.Contains(entryId))
         {
             return null;
         }
 
-        foreach (var (folder, state) in new[] { (EntriesFolder, CatalogFileState.Admitted), (RetiredFolder, CatalogFileState.Retired) })
+        foreach (var (path, state) in new[]
+                 {
+                     (AgentFilePath(entryId), CatalogFileState.Admitted),
+                     (RetiredFilePath(entryId), CatalogFileState.Retired),
+                 })
         {
-            var path = PathOf(folder, entryId);
             if (File.Exists(path) && CatalogEntryRules.Parse(File.ReadAllText(path)) is { } entry)
             {
                 return (entry, state);
@@ -41,18 +61,29 @@ public sealed class CatalogFolder(string root)
     public IReadOnlyList<string> Ids()
     {
         var ids = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var folder in new[] { EntriesFolder, RetiredFolder })
+        if (Directory.Exists(Root))
         {
-            var dir = Path.Combine(Root, folder);
-            if (!Directory.Exists(dir))
+            foreach (var dir in Directory.EnumerateDirectories(Root))
             {
-                continue;
+                var id = Path.GetFileName(dir);
+                if (!ReservedFolders.Contains(id)
+                    && CatalogEntryRules.IsValidId(id)
+                    && File.Exists(Path.Combine(dir, AgentFileName)))
+                {
+                    ids.Add(id);
+                }
             }
+        }
 
-            foreach (var file in Directory.EnumerateFiles(dir, "*.json"))
+        var retiredDir = Path.Combine(Root, RetiredFolder);
+        if (Directory.Exists(retiredDir))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(retiredDir))
             {
-                var id = Path.GetFileNameWithoutExtension(file);
-                if (CatalogEntryRules.IsValidId(id))
+                var id = Path.GetFileName(dir);
+                if (!ReservedFolders.Contains(id)
+                    && CatalogEntryRules.IsValidId(id)
+                    && File.Exists(Path.Combine(dir, AgentFileName)))
                 {
                     ids.Add(id);
                 }
@@ -62,19 +93,29 @@ public sealed class CatalogFolder(string root)
         return [.. ids];
     }
 
-    /// <summary>Applies an approved change. Repeating it is harmless, so a retried effect leaves the same files.</summary>
+    /// <summary>Applies an approved change. Repeating it is harmless, so a retried effect leaves the same folders.</summary>
     public void Apply(string action, string entryId, CatalogEntry? entry)
     {
+        if (ReservedFolders.Contains(entryId))
+        {
+            throw new InvalidOperationException($"Agent id '{entryId}' is reserved.");
+        }
+
         if (action == CatalogEntryRules.ActionRetire)
         {
-            var admitted = PathOf(EntriesFolder, entryId);
-            var retired = PathOf(RetiredFolder, entryId);
-            if (File.Exists(admitted))
+            var admittedDir = AgentDirectory(entryId);
+            var retiredDir = RetiredDirectory(entryId);
+            if (File.Exists(AgentFilePath(entryId)))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(retired)!);
-                File.Move(admitted, retired, overwrite: true);
+                Directory.CreateDirectory(Path.Combine(Root, RetiredFolder));
+                if (Directory.Exists(retiredDir))
+                {
+                    Directory.Delete(retiredDir, recursive: true);
+                }
+
+                Directory.Move(admittedDir, retiredDir);
             }
-            else if (!File.Exists(retired))
+            else if (!File.Exists(RetiredFilePath(entryId)))
             {
                 throw new InvalidOperationException($"Agent '{entryId}' is not in the catalog, so it cannot be retired.");
             }
@@ -82,18 +123,23 @@ public sealed class CatalogFolder(string root)
             return;
         }
 
-        var target = PathOf(EntriesFolder, entryId);
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var targetDir = AgentDirectory(entryId);
+        var staleRetiredDir = RetiredDirectory(entryId);
+        if (!Directory.Exists(targetDir) && Directory.Exists(staleRetiredDir))
+        {
+            Directory.CreateDirectory(Root);
+            Directory.Move(staleRetiredDir, targetDir);
+        }
+
+        Directory.CreateDirectory(targetDir);
+        var target = AgentFilePath(entryId);
         var temp = target + ".tmp";
         File.WriteAllText(temp, CatalogEntryRules.Canonical(entry ?? throw new InvalidOperationException("The approved change has no entry.")));
         File.Move(temp, target, overwrite: true);
 
-        var stale = PathOf(RetiredFolder, entryId);
-        if (File.Exists(stale))
+        if (Directory.Exists(staleRetiredDir))
         {
-            File.Delete(stale);
+            Directory.Delete(staleRetiredDir, recursive: true);
         }
     }
-
-    private string PathOf(string folder, string entryId) => Path.Combine(Root, folder, entryId + ".json");
 }

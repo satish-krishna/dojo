@@ -82,14 +82,14 @@ sequenceDiagram
 | --- | --- | --- |
 | `Host:Shokunin:Mode` | `Embedded` | `Embedded` hosts Shokunin in-process under `/api/modules/workflows/v1/*`; `Remote` proxies `/api/modules/workflows/*` through YARP to `RemoteUrl`. |
 | `Host:Shokunin:Persistence` | `Sqlite` | Embedded store provider: `Sqlite` (zero-container single-file ACID database for local/desktop, default), `FileSystem`, `Postgres`, or `Mongo`. |
-| `Host:Shokunin:DataPath` | `<LocalAppData>/Dojo/workflows` | Writable directory storing `shokunin.db` for `Sqlite` persistence or store folders for `FileSystem` persistence (overridden by Tauri to `<data>/workflows` in portable or desktop app data). |
+| `Host:Shokunin:DataPath` | `<Host:DataPath>/workflows` or `<LocalAppData>/Dojo/workflows` | Writable directory storing `shokunin.db` for `Sqlite` persistence or store folders for `FileSystem` persistence (derived automatically from the user-chosen `Host:DataPath` / Data folder unless explicitly overridden). |
 | `Host:Shokunin:ConnectionString` | `""` | Connection string required when `Persistence` is `Postgres` or `Mongo`, and optionally overrides `DataPath` when `Persistence` is `Sqlite`. |
 | `Host:Shokunin:DatabaseName` | `dojo_shokunin` | Database name used when `Persistence` is `Mongo`. |
 | `Host:Shokunin:RemoteUrl` | `""` | Upstream Shokunin base URL proxied in `Remote` mode. |
 | `Host:Shokunin:RemoteBearerToken` | `""` | Optional server-side bearer token attached by YARP and `WorkflowDraftService` in `Remote` mode (never exposed to browser JS). |
 | `Host:Shokunin:AllowLocalLoopbackAuth` | `true` | When OIDC (`Host:Auth:Authority`) is unset, local callers reach the engine: the person at the desktop (desktop secret, see [gate.md](gate.md)) with every scope, any other local caller as `agent:local` with read scopes only. Entity types and definition ids starting with `dojo-` are refused on the engine's route for everyone. |
 
-In desktop mode (`desktop/src-tauri/src/sidecar.rs`), `/settings` exposes white-labelled **Workflow engine mode**, **Workflow data folder**, and **Remote workflow engine URL** fields. Saving restarts the bundled local sidecar with `Host__Shokunin__Mode`, `Host__Shokunin__Persistence=Sqlite`, `Host__Shokunin__DataPath`, and `Host__Shokunin__RemoteUrl`.
+In desktop mode (`desktop/src-tauri/src/sidecar.rs`), `/settings` exposes white-labelled **Data folder** (from which `<data>/workflows/shokunin.db` is derived), **Workflow engine mode**, and **Remote workflow engine URL** fields. Saving restarts the bundled local sidecar with `Host__DataPath`, `Host__Shokunin__Mode`, `Host__Shokunin__Persistence=Sqlite`, and `Host__Shokunin__RemoteUrl`.
 
 ## Package feeds (GitHub Packages)
 

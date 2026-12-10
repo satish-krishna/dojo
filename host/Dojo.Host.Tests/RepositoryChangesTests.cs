@@ -4,10 +4,11 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
-using Dojo.Host.Knowledge;
+using Dojo.Host.Changes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -17,8 +18,9 @@ using Xunit;
 namespace Dojo.Host.Tests;
 
 /// <summary>
-/// The hoshin changes of a repository source: the host runs <c>kata changes</c> (a fake here, <c>fixtures/fake-kata.sh</c>)
-/// in the source's work clone, picked by system so a caller never names a path, and only a person edits or composes runs.
+/// Hoshin SDLC changes over user-cloned repositories under <c>&lt;Host:DataPath&gt;/repos/&lt;repo-id&gt;/</c>:
+/// the person clones a Git URL into <c>repos/</c>, then the host runs <c>kata changes</c> (a fake here,
+/// <c>fixtures/fake-kata.sh</c>) inside that clone.
 /// </summary>
 public sealed class RepositoryChangesTests : IDisposable
 {
@@ -28,6 +30,7 @@ public sealed class RepositoryChangesTests : IDisposable
 
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         try { Directory.Delete(_temp, recursive: true); } catch { }
     }
 
@@ -63,24 +66,24 @@ public sealed class RepositoryChangesTests : IDisposable
         Assert.True(p.ExitCode == 0, $"git {string.Join(' ', args)}: {err}");
     }
 
-    private string Upstream()
+    private string Upstream(string name = "greeter")
     {
-        var root = Path.Combine(_temp, "upstream");
+        var root = Path.Combine(_temp, "upstream", name);
         Directory.CreateDirectory(root);
         Git(root, "init", "-q", "-b", "main");
         Git(root, "config", "user.name", "Test");
         Git(root, "config", "user.email", "test@example.com");
         Git(root, "config", "commit.gpgsign", "false");
-        File.WriteAllText(Path.Combine(root, "README.md"), "greeter\n");
+        File.WriteAllText(Path.Combine(root, "README.md"), $"{name}\n");
         Git(root, "add", "-A");
         Git(root, "commit", "-q", "-m", "init");
         return root;
     }
 
-    private WebApplicationFactory<Program> Host() => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+    private WebApplicationFactory<Program> Host(bool allowLocalUrls = true) => new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
     {
         b.UseEnvironment("Testing");
-        b.UseSetting("Host:Shokunin:DataPath", Path.Combine(_temp, "shokunin"));
+        b.UseSetting("Host:DataPath", Path.Combine(_temp, "dojo-data"));
         b.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Host:DeploymentPath"] = RepoPath("shell", "deployments", "dojo"),
@@ -88,10 +91,7 @@ public sealed class RepositoryChangesTests : IDisposable
             ["Host:Knowledge:CatalogPath"] = "",
             ["Host:Knowledge:SampleFixturesPath"] = "",
             ["Host:Knowledge:TemplatesRootPath"] = RepoPath("knowledge"),
-            ["Host:Knowledge:RegistryPath"] = Path.Combine(_temp, "registry.json"),
-            ["Host:Knowledge:CachePath"] = Path.Combine(_temp, "cache"),
-            ["Host:Knowledge:RepositoriesPath"] = Path.Combine(_temp, "repos"),
-            ["Host:Knowledge:AllowLocalRepositories"] = "true",
+            ["Host:Repos:AllowLocalUrls"] = allowLocalUrls ? "true" : "false",
             ["Kata:BinaryPath"] = FakeKata(),
         }));
         b.ConfigureServices(services =>
@@ -106,72 +106,118 @@ public sealed class RepositoryChangesTests : IDisposable
         return client;
     }
 
-    private async Task<string> RegisterAsync(HttpClient client)
-    {
-        var registered = await client.PostAsJsonAsync("/api/modules/knowledge/sources", new KnowledgeRegisterSourceRequest(
-            SystemId: "greeter",
-            Name: "Greeter",
-            Owner: "Demo Team",
-            Domain: "Demo",
-            Summary: "A fictional greeter used by the tests.",
-            Distribution: new KnowledgeDistributionConfig(RepositorySource.Type, new Uri(Upstream()).AbsoluteUri)));
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
-        return Path.Combine(_temp, "repos", "greeter", "work");
-    }
-
     [UnixFact]
-    public async Task The_changes_are_read_and_edited_in_the_work_clone()
+    public async Task Clones_a_user_repo_into_data_repos_and_runs_hoshin_changes_inside_it()
     {
         using var factory = Host();
         using var client = Person(factory);
-        var work = await RegisterAsync(client);
+        var upstream = Upstream("greeter");
+        var upstreamUrl = new Uri(upstream).AbsoluteUri;
 
-        var repo = await client.GetFromJsonAsync<JsonObject>("/api/modules/knowledge/systems/greeter/changes/repo");
-        Assert.Equal(work, repo!["root"]!.GetValue<string>());
-        Assert.True(Directory.Exists(Path.Combine(work, ".git")));
+        // Before cloning, repos list is empty.
+        var empty = await client.GetFromJsonAsync<List<ClonedRepository>>("/api/modules/changes/repos");
+        Assert.Empty(empty!);
 
-        var shown = await client.GetFromJsonAsync<JsonObject>("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name");
+        // Clone the user-supplied repo URL into <DataPath>/repos/greeter/.
+        var clonedResp = await client.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl));
+        Assert.Equal(HttpStatusCode.Created, clonedResp.StatusCode);
+        var cloned = (await clonedResp.Content.ReadFromJsonAsync<ClonedRepository>())!;
+        var expectedPath = Path.Combine(_temp, "dojo-data", "repos", "greeter");
+        Assert.Equal("greeter", cloned.Id);
+        Assert.Equal(expectedPath, cloned.Path);
+        Assert.Equal("main", cloned.Branch);
+        Assert.True(Directory.Exists(Path.Combine(expectedPath, ".git")));
+
+        // Duplicate clone into the same folder returns 409 Conflict.
+        var duplicate = await client.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl));
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        // Listing repos returns the cloned repo.
+        var listed = await client.GetFromJsonAsync<List<ClonedRepository>>("/api/modules/changes/repos");
+        Assert.Single(listed!, r => r.Id == "greeter" && r.Path == expectedPath);
+
+        // Unified Host:DataPath also derives workflows/shokunin.db and catalog/.
+        var wfStatus = await client.GetFromJsonAsync<JsonObject>("/api/workflows/status");
+        Assert.Equal(Path.Combine(_temp, "dojo-data", "workflows"), wfStatus!["dataPath"]!.GetValue<string>());
+        Assert.True(File.Exists(Path.Combine(_temp, "dojo-data", "workflows", "shokunin.db")));
+        var catalogStatus = await client.GetFromJsonAsync<JsonObject>("/api/catalog/entries");
+        Assert.True(catalogStatus!["available"]!.GetValue<bool>());
+
+        // Kata changes verbs execute inside <DataPath>/repos/greeter/.
+        var repo = await client.GetFromJsonAsync<JsonObject>("/api/modules/changes/repos/greeter/repo");
+        Assert.Equal(expectedPath, repo!["root"]!.GetValue<string>());
+
+        var shown = await client.GetFromJsonAsync<JsonObject>("/api/modules/changes/repos/greeter/demo/greet-by-name");
         Assert.Equal("greet-by-name", shown!["change"]!.GetValue<string>());
 
-        var context = await client.GetFromJsonAsync<JsonArray>("/api/modules/knowledge/systems/greeter/changes/context");
-        Assert.Equal(work, context![0]!["root"]!.GetValue<string>());
+        var context = await client.GetFromJsonAsync<JsonArray>("/api/modules/changes/repos/greeter/context");
+        Assert.Equal(expectedPath, context![0]!["root"]!.GetValue<string>());
 
-        var diff = await client.GetFromJsonAsync<JsonObject>("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/diff");
-        Assert.Equal(work, diff!["root"]!.GetValue<string>());
+        var diff = await client.GetFromJsonAsync<JsonObject>("/api/modules/changes/repos/greeter/demo/greet-by-name/diff");
+        Assert.Equal(expectedPath, diff!["root"]!.GetValue<string>());
         Assert.Equal("greet-by-name", diff["change"]!.GetValue<string>());
 
-        var set = await client.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/set", new { action = "acceptPlan" });
+        var set = await client.PostAsJsonAsync("/api/modules/changes/repos/greeter/demo/greet-by-name/set", new { action = "acceptPlan" });
         set.EnsureSuccessStatusCode();
         Assert.Equal("accept-plan", (await set.Content.ReadFromJsonAsync<JsonObject>())!["edit"]!.GetValue<string>());
 
-        var notOffered = await client.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/set", new { action = "rejectPlan" });
+        var notOffered = await client.PostAsJsonAsync("/api/modules/changes/repos/greeter/demo/greet-by-name/set", new { action = "rejectPlan" });
         Assert.Equal(HttpStatusCode.Conflict, notOffered.StatusCode);
 
-        var notAnEdit = await client.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/set", new { action = "build" });
+        var notAnEdit = await client.PostAsJsonAsync("/api/modules/changes/repos/greeter/demo/greet-by-name/set", new { action = "build" });
         Assert.Equal(HttpStatusCode.BadRequest, notAnEdit.StatusCode);
 
-        var spec = await client.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/runspec",
+        var deleted = await client.DeleteAsync("/api/modules/changes/repos/greeter/demo/greet-by-name");
+        deleted.EnsureSuccessStatusCode();
+        Assert.Equal("demo/greet-by-name", (await deleted.Content.ReadFromJsonAsync<JsonObject>())!["deleted"]!.GetValue<string>());
+
+        var spec = await client.PostAsJsonAsync("/api/modules/changes/repos/greeter/runspec",
             new { request = new { kind = "newChange", system = "demo", description = "Greet visitors by name" } });
         spec.EnsureSuccessStatusCode();
-        Assert.Equal(work, (await spec.Content.ReadFromJsonAsync<JsonObject>())!["workdir"]!.GetValue<string>());
+        Assert.Equal(expectedPath, (await spec.Content.ReadFromJsonAsync<JsonObject>())!["workdir"]!.GetValue<string>());
     }
 
     [UnixFact]
-    public async Task Only_a_person_edits_or_composes_a_run_and_a_non_repository_system_has_no_changes()
+    public async Task Only_a_person_clones_edits_deletes_or_composes_runs_and_embedded_credentials_are_refused()
     {
-        using var factory = Host();
+        using var factory = Host(allowLocalUrls: true);
         using var person = Person(factory);
-        await RegisterAsync(person);
+        var upstreamUrl = new Uri(Upstream("greeter")).AbsoluteUri;
 
         using var agent = factory.CreateClient();
         agent.DefaultRequestHeaders.Add("X-Test-User", "agent-bot");
-        var set = await agent.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/demo/greet-by-name/set", new { action = "acceptIntent" });
+
+        var agentClone = await agent.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl));
+        Assert.Equal(HttpStatusCode.Forbidden, agentClone.StatusCode);
+
+        (await person.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl))).EnsureSuccessStatusCode();
+
+        var set = await agent.PostAsJsonAsync("/api/modules/changes/repos/greeter/demo/greet-by-name/set", new { action = "acceptIntent" });
         Assert.Equal(HttpStatusCode.Forbidden, set.StatusCode);
-        var spec = await agent.PostAsJsonAsync("/api/modules/knowledge/systems/greeter/changes/runspec", new { request = new { kind = "context", system = "demo" } });
+
+        var del = await agent.DeleteAsync("/api/modules/changes/repos/greeter/demo/greet-by-name");
+        Assert.Equal(HttpStatusCode.Forbidden, del.StatusCode);
+
+        var spec = await agent.PostAsJsonAsync("/api/modules/changes/repos/greeter/runspec", new { request = new { kind = "context", system = "demo" } });
         Assert.Equal(HttpStatusCode.Forbidden, spec.StatusCode);
 
-        var unknown = await person.GetAsync("/api/modules/knowledge/systems/no-such-system/changes/repo");
+        var badCreds = await person.PostAsJsonAsync("/api/modules/changes/repos/clone",
+            new CloneRepositoryRequest("https://user:secret@github.com/acme/greeter.git"));
+        Assert.Equal(HttpStatusCode.BadRequest, badCreds.StatusCode);
+
+        var unknown = await person.GetAsync("/api/modules/changes/repos/no-such-repo/repo");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [UnixFact]
+    public async Task Shared_host_refuses_file_urls_when_local_urls_are_disabled()
+    {
+        using var factory = Host(allowLocalUrls: false);
+        using var person = Person(factory);
+        var upstreamUrl = new Uri(Upstream("greeter")).AbsoluteUri;
+
+        var refused = await person.PostAsJsonAsync("/api/modules/changes/repos/clone", new CloneRepositoryRequest(upstreamUrl));
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
     }
 
     private sealed class ChangesTestAuthHandler(

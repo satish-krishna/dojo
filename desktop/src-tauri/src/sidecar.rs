@@ -14,18 +14,16 @@ use tauri_plugin_shell::ShellExt;
 pub struct DesktopSettings {
     /// Optional external host base URL (e.g. `https://console.internal.example`). Empty uses the bundled local sidecar.
     pub sidecar_url: String,
+    /// User-chosen Dojo data folder root (`workflows/shokunin.db`, `catalog/`, `context/`, `repos/`). Empty uses the app data folder.
+    pub data_dir: String,
     /// Folder where downloaded/synced Knowledge Base Claude workspaces are extracted. Empty uses the default folder.
     pub knowledge_workspace_root: String,
-    /// Optional local or synced folder containing Knowledge Base kits (`systems/` and `articles/`). Empty uses bundled data.
-    pub knowledge_catalog_dir: String,
     /// Display name of the user's preferred AI assistant (e.g. "Claude Code", "Claude Desktop", "Cursor").
     pub assistant_name: String,
     /// Configurable launch command template (supports `{folder}` placeholder; also sets working directory to the KB folder).
     pub assistant_launch_command: String,
     /// Workflow engine hosting mode: empty or "embedded" (in-process SQLite store) or "remote" (external service URL).
     pub workflow_engine_mode: String,
-    /// Optional local directory for embedded workflow engine persistence. Empty uses `<data_dir>/workflows`.
-    pub workflow_data_dir: String,
     /// Optional remote workflow engine HTTP(S) base URL used when `workflow_engine_mode` is "remote".
     pub workflow_remote_url: String,
 }
@@ -36,12 +34,15 @@ pub struct DesktopSettingsSnapshot {
     pub settings: DesktopSettings,
     pub active_sidecar_url: String,
     pub sidecar_mode: String,
-    pub effective_workspace_root: String,
+    pub effective_data_dir: String,
+    pub effective_workflows_dir: String,
     pub effective_catalog_dir: String,
+    pub effective_context_dir: String,
+    pub effective_repos_dir: String,
+    pub effective_workspace_root: String,
     pub effective_assistant_name: String,
     pub effective_assistant_command: String,
     pub effective_workflow_engine_mode: String,
-    pub effective_workflow_data_dir: String,
     pub effective_workflow_remote_url: String,
     pub settings_file_path: String,
     pub is_portable: bool,
@@ -66,7 +67,6 @@ struct SidecarRuntime {
     settings_path: PathBuf,
     portable_root: Option<PathBuf>,
     default_workspace_root: PathBuf,
-    default_catalog_dir: PathBuf,
 }
 
 pub struct SidecarState {
@@ -118,10 +118,15 @@ impl SidecarState {
 
     pub fn snapshot(&self) -> DesktopSettingsSnapshot {
         let rt = self.runtime.lock().expect("sidecar runtime lock poisoned");
+        let default_data_dir = rt
+            .settings_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+        let effective_data_dir = resolve_user_path(&rt.settings.data_dir, rt.portable_root.as_deref())
+            .unwrap_or(default_data_dir);
         let effective_ws = resolve_user_path(&rt.settings.knowledge_workspace_root, rt.portable_root.as_deref())
             .unwrap_or_else(|| rt.default_workspace_root.clone());
-        let effective_cat = resolve_user_path(&rt.settings.knowledge_catalog_dir, rt.portable_root.as_deref())
-            .unwrap_or_else(|| rt.default_catalog_dir.clone());
         let effective_name = if rt.settings.assistant_name.trim().is_empty() {
             "Claude Code".to_string()
         } else {
@@ -132,10 +137,6 @@ impl SidecarState {
         } else {
             rt.settings.assistant_launch_command.trim().to_string()
         };
-        let data_dir = rt.settings_path.parent().unwrap_or_else(|| Path::new("."));
-        let default_wf_dir = data_dir.join("workflows");
-        let effective_wf_dir = resolve_user_path(&rt.settings.workflow_data_dir, rt.portable_root.as_deref())
-            .unwrap_or(default_wf_dir);
         let effective_wf_mode = if rt.settings.workflow_engine_mode.eq_ignore_ascii_case("remote")
             && !rt.settings.workflow_remote_url.trim().is_empty()
         {
@@ -152,12 +153,15 @@ impl SidecarState {
             settings: rt.settings.clone(),
             active_sidecar_url: rt.base_url.clone(),
             sidecar_mode: rt.sidecar_mode.clone(),
+            effective_data_dir: effective_data_dir.to_string_lossy().to_string(),
+            effective_workflows_dir: effective_data_dir.join("workflows").to_string_lossy().to_string(),
+            effective_catalog_dir: effective_data_dir.join("catalog").to_string_lossy().to_string(),
+            effective_context_dir: effective_data_dir.join("context").to_string_lossy().to_string(),
+            effective_repos_dir: effective_data_dir.join("repos").to_string_lossy().to_string(),
             effective_workspace_root: effective_ws.to_string_lossy().to_string(),
-            effective_catalog_dir: effective_cat.to_string_lossy().to_string(),
             effective_assistant_name: effective_name,
             effective_assistant_command: effective_cmd,
             effective_workflow_engine_mode: effective_wf_mode,
-            effective_workflow_data_dir: effective_wf_dir.to_string_lossy().to_string(),
             effective_workflow_remote_url: effective_wf_remote,
             settings_file_path: rt.settings_path.to_string_lossy().to_string(),
             is_portable: rt.portable_root.is_some(),
@@ -178,18 +182,16 @@ impl SidecarState {
 
         // Start or verify the target sidecar BEFORE tearing down the currently active one when switching to external,
         // or spawn a fresh local sidecar on a new ephemeral port, then swap cleanly.
-        let catalog_override = resolve_user_path(&clean.knowledge_catalog_dir, portable_root.as_deref());
         let (new_url, new_mode, new_child, new_secret) = if !clean.sidecar_url.is_empty() {
             (clean.sidecar_url.clone(), "external-host".to_string(), None, None)
         } else {
-            let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
-            let wf_data_override = resolve_user_path(&clean.workflow_data_dir, portable_root.as_deref());
+            let default_data_dir = settings_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+            let effective_data_dir = resolve_user_path(&clean.data_dir, portable_root.as_deref())
+                .unwrap_or(default_data_dir);
             let (url, child, secret) = launch_local_sidecar(
                 app,
-                catalog_override.as_deref(),
-                data_dir,
+                &effective_data_dir,
                 &clean.workflow_engine_mode,
-                wf_data_override.as_deref(),
                 &clean.workflow_remote_url,
             )?;
             (url, "local-sidecar".to_string(), Some(child), Some(secret))
@@ -271,12 +273,11 @@ pub fn validate_settings(input: &DesktopSettings) -> Result<DesktopSettings, Str
 
     Ok(DesktopSettings {
         sidecar_url: url,
+        data_dir: input.data_dir.trim().to_string(),
         knowledge_workspace_root: input.knowledge_workspace_root.trim().to_string(),
-        knowledge_catalog_dir: input.knowledge_catalog_dir.trim().to_string(),
         assistant_name: input.assistant_name.trim().to_string(),
         assistant_launch_command: input.assistant_launch_command.trim().to_string(),
         workflow_engine_mode: wf_mode,
-        workflow_data_dir: input.workflow_data_dir.trim().to_string(),
         workflow_remote_url: wf_remote_url,
     })
 }
@@ -396,10 +397,8 @@ fn resolve_default_workspace_root(app: &AppHandle, portable_root: Option<&Path>)
 
 fn launch_local_sidecar(
     app: &AppHandle,
-    catalog_override: Option<&Path>,
     data_dir: &Path,
     workflow_engine_mode: &str,
-    workflow_data_override: Option<&Path>,
     workflow_remote_url: &str,
 ) -> Result<(String, CommandChild, String), String> {
     let port = pick_loopback_port()?;
@@ -420,11 +419,6 @@ fn launch_local_sidecar(
     let knowledge_root = root.join("knowledge");
     let bundled_catalog_path = knowledge_root.join("catalog");
     let samples_path = knowledge_root.join("samples");
-    let registry_path = data_dir.join("kb-registry.json");
-    let cache_path = data_dir.join("catalog-cache");
-    let wf_data_path = workflow_data_override
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| data_dir.join("workflows"));
     let is_remote_wf = workflow_engine_mode.eq_ignore_ascii_case("remote") && !workflow_remote_url.trim().is_empty();
 
     let mut cmd = app
@@ -436,19 +430,15 @@ fn launch_local_sidecar(
         .env("Host__DeploymentPath", deployment_path.to_string_lossy().to_string())
         .env("Host__DeploymentsRootPath", deployments_root.to_string_lossy().to_string())
         .env("Host__ValidateBrandOnStartup", "true")
+        // Unified Dojo data folder root: derives workflows/shokunin.db, catalog/, context/, and repos/.
+        .env("Host__DataPath", data_dir.to_string_lossy().to_string())
         // The secret goes over standard input, never the environment, which other local processes can read.
         .env("Host__Auth__ReadDesktopSecretFromStdin", "true")
         .env("Host__Knowledge__TemplatesRootPath", knowledge_root.to_string_lossy().to_string())
-        .env("Host__Knowledge__RegistryPath", registry_path.to_string_lossy().to_string())
-        .env("Host__Knowledge__CachePath", cache_path.to_string_lossy().to_string())
-        // Repository sources: the host keeps its clones with the app data, and on this machine a folder may be a source too.
-        .env("Host__Knowledge__RepositoriesPath", data_dir.join("repositories").to_string_lossy().to_string())
         .env("Host__Knowledge__AllowLocalRepositories", "true")
-        // The agent catalog lives with the app data; it changes only when the person approves or on a pull from its trusted upstream.
-        .env("Host__AgentCatalog__Path", data_dir.join("agent-catalog").to_string_lossy().to_string())
+        .env("Host__Repos__AllowLocalUrls", "true")
         .env("Host__Shokunin__Mode", if is_remote_wf { "Remote" } else { "Embedded" })
         .env("Host__Shokunin__Persistence", "Sqlite")
-        .env("Host__Shokunin__DataPath", wf_data_path.to_string_lossy().to_string())
         .env(
             "Host__Shokunin__RemoteUrl",
             if is_remote_wf { workflow_remote_url.trim() } else { "" },
@@ -460,11 +450,7 @@ fn launch_local_sidecar(
             if is_remote_wf { "true" } else { "false" },
         );
 
-    if let Some(catalog) = catalog_override {
-        cmd = cmd
-            .env("Host__Knowledge__CatalogPath", catalog.to_string_lossy().to_string())
-            .env("Host__Knowledge__SampleFixturesPath", "");
-    } else if bundled_catalog_path.exists() {
+    if bundled_catalog_path.exists() {
         cmd = cmd
             .env("Host__Knowledge__CatalogPath", bundled_catalog_path.to_string_lossy().to_string())
             .env("Host__Knowledge__SampleFixturesPath", "");
@@ -522,13 +508,6 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
     let settings_path = resolve_settings_path(app, portable_root.as_deref());
     let settings = load_settings_from_path(&settings_path);
     let default_workspace_root = resolve_default_workspace_root(app, portable_root.as_deref());
-    let root = resolve_resources_root(app);
-    let catalog_candidate = root.join("knowledge").join("catalog");
-    let default_catalog_dir = if catalog_candidate.exists() {
-        catalog_candidate
-    } else {
-        root.join("knowledge").join("samples")
-    };
 
     // Precedence: saved settings sidecarUrl > DOJO_SIDECAR_URL env var > bundled local .NET 10 sidecar.
     let env_url = std::env::var("DOJO_SIDECAR_URL")
@@ -541,15 +520,13 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
     } else if let Some(existing_url) = env_url {
         (existing_url, "external-host".to_string(), None, None)
     } else {
-        let catalog_override = resolve_user_path(&settings.knowledge_catalog_dir, portable_root.as_deref());
-        let data_dir = settings_path.parent().unwrap_or_else(|| Path::new("."));
-        let wf_data_override = resolve_user_path(&settings.workflow_data_dir, portable_root.as_deref());
+        let default_data_dir = settings_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+        let effective_data_dir = resolve_user_path(&settings.data_dir, portable_root.as_deref())
+            .unwrap_or(default_data_dir);
         let (url, spawned, secret) = launch_local_sidecar(
             app,
-            catalog_override.as_deref(),
-            data_dir,
+            &effective_data_dir,
             &settings.workflow_engine_mode,
-            wf_data_override.as_deref(),
             &settings.workflow_remote_url,
         )?;
         (url, "local-sidecar".to_string(), Some(spawned), Some(secret))
@@ -566,7 +543,6 @@ pub fn spawn_sidecar(app: &AppHandle) -> Result<SidecarState, String> {
             settings_path,
             portable_root,
             default_workspace_root,
-            default_catalog_dir,
         }),
     })
 }
@@ -702,22 +678,20 @@ mod tests {
     fn validates_settings_urls_and_trims_fields() {
         let ok = validate_settings(&DesktopSettings {
             sidecar_url: "  https://console.internal.example/  ".to_string(),
+            data_dir: "  /tmp/dojo-data  ".to_string(),
             knowledge_workspace_root: "  /tmp/workspaces  ".to_string(),
-            knowledge_catalog_dir: "  /tmp/catalog  ".to_string(),
             assistant_name: "  Claude Code  ".to_string(),
             assistant_launch_command: "  claude  ".to_string(),
             workflow_engine_mode: "  Remote ".to_string(),
-            workflow_data_dir: "  ./data/workflows  ".to_string(),
             workflow_remote_url: "  https://shokunin.internal.example/  ".to_string(),
         })
         .expect("valid settings");
         assert_eq!(ok.sidecar_url, "https://console.internal.example");
+        assert_eq!(ok.data_dir, "/tmp/dojo-data");
         assert_eq!(ok.knowledge_workspace_root, "/tmp/workspaces");
-        assert_eq!(ok.knowledge_catalog_dir, "/tmp/catalog");
         assert_eq!(ok.assistant_name, "Claude Code");
         assert_eq!(ok.assistant_launch_command, "claude");
         assert_eq!(ok.workflow_engine_mode, "remote");
-        assert_eq!(ok.workflow_data_dir, "./data/workflows");
         assert_eq!(ok.workflow_remote_url, "https://shokunin.internal.example");
 
         assert!(validate_settings(&DesktopSettings {
@@ -769,12 +743,11 @@ mod tests {
 
         let saved = DesktopSettings {
             sidecar_url: "http://127.0.0.1:5200".to_string(),
+            data_dir: "./data/custom".to_string(),
             knowledge_workspace_root: "./data/workspaces".to_string(),
-            knowledge_catalog_dir: "./data/catalog".to_string(),
             assistant_name: "Cursor".to_string(),
             assistant_launch_command: "cursor \"{folder}\"".to_string(),
             workflow_engine_mode: "remote".to_string(),
-            workflow_data_dir: "./data/workflows".to_string(),
             workflow_remote_url: "https://workflows.internal.example".to_string(),
         };
         save_settings_to_path(&path, &saved).unwrap();

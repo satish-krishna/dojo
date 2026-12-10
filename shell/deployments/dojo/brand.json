@@ -130,14 +130,9 @@
       "description": "Every agent run, live or finished, with its events.",
       "icon": "seal:型"
     },
-    "agent-runs": {
-      "label": "Agent runs",
-      "description": "Start one coding-agent run, answer its questions and approve its tools while it works.",
-      "icon": "seal:稽"
-    },
     "changes": {
       "label": "Changes",
-      "description": "Take a repository's change from intent to pull request: documents, checks and the hoshin runs.",
+      "description": "Clone a repository and take changes from intent to pull request with Hoshin documents, checks, and agent runs.",
       "icon": "seal:改"
     },
     "code": {

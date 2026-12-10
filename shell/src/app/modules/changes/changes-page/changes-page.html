@@ -1,0 +1,171 @@
+@if (vm.activeRepoId()) {
+  <div class="changes-page__screen">
+    <kata-changes-screen />
+  </div>
+} @else {
+  <section class="changes-page">
+    <header class="changes-page__header">
+      <div class="changes-page__heading">
+        <h1 hlmH1 variant="compact">{{ vm.moduleLabel() }}</h1>
+        <p hlmMuted>{{ vm.moduleDescription() }}</p>
+      </div>
+      <div class="changes-page__actions">
+        <button hlmBtn size="sm" variant="outline" type="button" [disabled]="vm.loading()" (click)="vm.refreshRepos()">
+          Refresh
+        </button>
+      </div>
+    </header>
+
+    @if (vm.errorMessage(); as err) {
+      <hlm-card>
+        <hlm-card-header>
+          <div class="changes-page__inline" role="alert">
+            <span hlmBadge variant="destructive">Error</span>
+            <span hlmSmall>{{ err }}</span>
+          </div>
+        </hlm-card-header>
+      </hlm-card>
+    }
+
+    <div class="changes-page__grid">
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>Clone a repository</h2>
+          <p hlmCardDescription>
+            Enter a Git repository URL to clone into the local <code hlmCode>repos/</code> folder and open it in Hoshin
+            SDLC mode.
+          </p>
+        </hlm-card-header>
+        <div hlmCardContent class="changes-page__stack">
+          <hlm-field>
+            <label hlmFieldLabel for="changes-clone-url">Repository URL</label>
+            <input
+              hlmInput
+              id="changes-clone-url"
+              type="url"
+              placeholder="https://github.com/org/repository.git"
+              [formField]="vm.cloneForm.url"
+            />
+            <p hlmFieldDescription>
+              Use an <code hlmCode>https://</code>, <code hlmCode>ssh://</code>, or
+              <code hlmCode>git@host:owner/repo</code> URL without embedded credentials.
+            </p>
+            @if (vm.cloneForm.url().touched() && vm.cloneForm.url().invalid()) {
+              <hlm-field-error>{{ vm.cloneForm.url().errors()[0]?.message }}</hlm-field-error>
+            }
+          </hlm-field>
+
+          <hlm-field>
+            <label hlmFieldLabel for="changes-clone-branch">Branch (optional)</label>
+            <input
+              hlmInput
+              id="changes-clone-branch"
+              type="text"
+              placeholder="Blank = repository default branch"
+              [formField]="vm.cloneForm.branch"
+            />
+            @if (vm.cloneForm.branch().touched() && vm.cloneForm.branch().invalid()) {
+              <hlm-field-error>{{ vm.cloneForm.branch().errors()[0]?.message }}</hlm-field-error>
+            }
+          </hlm-field>
+
+          <hlm-field>
+            <label hlmFieldLabel for="changes-clone-name">Folder name (optional)</label>
+            <input
+              hlmInput
+              id="changes-clone-name"
+              type="text"
+              placeholder="Blank = derived from repository URL"
+              [formField]="vm.cloneForm.name"
+            />
+            <p hlmFieldDescription>
+              Subfolder created under <code hlmCode>repos/</code> (lowercase letters, numbers, and hyphens).
+            </p>
+            @if (vm.cloneForm.name().touched() && vm.cloneForm.name().invalid()) {
+              <hlm-field-error>{{ vm.cloneForm.name().errors()[0]?.message }}</hlm-field-error>
+            }
+          </hlm-field>
+
+          <hlm-field>
+            <label hlmFieldLabel for="changes-clone-token-env">Token environment variable (optional)</label>
+            <input
+              hlmInput
+              id="changes-clone-token-env"
+              type="text"
+              placeholder="e.g. GITHUB_TOKEN (for private HTTPS repos)"
+              [formField]="vm.cloneForm.tokenEnv"
+            />
+            <p hlmFieldDescription>
+              Names an environment variable on the host holding a token; never paste a token value here.
+            </p>
+            @if (vm.cloneForm.tokenEnv().touched() && vm.cloneForm.tokenEnv().invalid()) {
+              <hlm-field-error>{{ vm.cloneForm.tokenEnv().errors()[0]?.message }}</hlm-field-error>
+            }
+          </hlm-field>
+        </div>
+        <hlm-card-footer>
+          <div class="changes-page__actions">
+            <button
+              hlmBtn
+              size="sm"
+              type="button"
+              [disabled]="vm.cloning() || vm.cloneForm().invalid()"
+              (click)="vm.cloneRepository()"
+            >
+              @if (vm.cloning()) {
+                Cloning...
+              } @else {
+                Clone &amp; open
+              }
+            </button>
+          </div>
+        </hlm-card-footer>
+      </hlm-card>
+
+      <hlm-card>
+        <hlm-card-header>
+          <h2 hlmCardTitle>Cloned repositories</h2>
+          <p hlmCardDescription>
+            Repositories already cloned under <code hlmCode>repos/</code> in your configured data folder.
+          </p>
+        </hlm-card-header>
+        <div hlmCardContent class="changes-page__stack">
+          @if (vm.loading()) {
+            <p hlmMuted>Loading cloned repositories...</p>
+          } @else if (vm.repos().length === 0) {
+            <p hlmMuted>
+              No repositories cloned yet. Paste a Git repository URL on the left to clone it into
+              <code hlmCode>repos/</code> and start working changes.
+            </p>
+          } @else {
+            @for (repo of vm.repos(); track repo.id; let last = $last) {
+              <div class="changes-page__repo">
+                <div class="changes-page__repo-meta">
+                  <div class="changes-page__inline">
+                    <ng-icon hlmIcon name="lucideGitBranch" tone="muted" />
+                    <span hlmSmall>{{ repo.name }}</span>
+                    @if (repo.branch) {
+                      <span hlmBadge variant="secondary">{{ repo.branch }}</span>
+                    }
+                    @if (repo.head) {
+                      <code hlmCode>{{ repo.head }}</code>
+                    }
+                  </div>
+                  @if (repo.remoteUrl) {
+                    <span hlmMuted class="changes-page__remote">{{ repo.remoteUrl }}</span>
+                  }
+                </div>
+                <button hlmBtn size="sm" variant="outline" type="button" (click)="vm.openRepository(repo.id)">
+                  Open
+                </button>
+              </div>
+              @if (!last) {
+                <hlm-separator />
+              }
+            }
+          }
+        </div>
+      </hlm-card>
+    </div>
+  </section>
+}

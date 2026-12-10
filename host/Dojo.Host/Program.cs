@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dojo.Host.AgentRuns;
 using Dojo.Host.Brand;
 using Dojo.Host.Catalog;
+using Dojo.Host.Changes;
 using Dojo.Host.Events;
 using Dojo.Host.Gate;
 using Dojo.Host.Identity;
@@ -64,10 +65,11 @@ builder.Services.AddSingleton<RepositorySource>();
 builder.Services.AddSingleton<IKnowledgeDistributionProvider, RepositoryDistributionProvider>();
 builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
+builder.Services.AddSingleton<ChangesRepositoryService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
-// Kata runs (the agent runs module): Kata.Workflows ships the kata binary for this platform; `Kata:BinaryPath` names
-// another one, `Kata:Workdir` an optional base folder.
+// Kata runs (internal execution backend for Hoshin SDLC runs): Kata.Workflows ships the kata binary for this platform;
+// `Kata:BinaryPath` names another one, `Kata:Workdir` an optional base folder.
 builder.Services.AddKataWorkflows();
 builder.Services.AddSingleton<AgentRunTable>();
 
@@ -360,7 +362,6 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
         ?? "anonymous";
 
     var kb = app.MapGroup("/api/modules/knowledge");
-    kb.MapRepositoryChanges();
 
     kb.MapGet("/overview", (HttpContext http, KnowledgeService svc) =>
         Results.Ok(svc.GetOverview(ResolveUserSubject(http))));
@@ -465,6 +466,7 @@ if (!hostOptions.ModuleBackends.ContainsKey("knowledge"))
 }
 
 app.MapAgentRuns();
+app.MapChanges();
 
 app.MapDojoShokunin();
 
