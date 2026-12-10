@@ -10,8 +10,8 @@ A repository source in the Knowledge Base shows a button named after this module
 
 The screen is laid out like a desktop agent app, and nothing shows twice:
 
-- **The sidebar:** the runs that wait on a person, the **knowledge base** of each system (every file of each repository's context folder, with how far it is behind, and the system's `policies.md`), the changes at their stage, and the **agent manager** listing every run.
-- **One change:** one tab row over the middle is the only place a document opens: the change's conversation (its runs, with the questions to answer and the tool calls to allow), then intent, spec, plan, build and review, marked done, current or ahead. The composer under it does what the change offers where it stands; accepting or rejecting an intent, spec or plan edits that document's `status` line, and every other action is a run of a hoshin skill that opens the run preview first.
+- **The sidebar:** the runs that wait on a person, the **knowledge base** of each system (every file of each repository's context folder, with how far it is behind, and the system's `policies.md`, plus a **Build context** action when a repository has no `intent/` systems or context files yet), the changes at their stage, and the **agent manager** listing every run.
+- **One change:** one tab row over the middle is the only place a document opens: the change's conversation (its runs, with the questions to answer and the tool calls to allow), then intent, spec, plan, build and review, marked done, current or ahead. The composer under it does what the change offers where it stands; accepting or rejecting an intent, spec or plan edits that document's `status` line, and every other action is a run of a hoshin skill that opens the run preview first. Repository-level runs (context builds/refreshes and new-change runs) open in a standalone run view so they can be observed, answered, steered, cancelled, and reopened from **Agent manager** or **Needs you**, refreshing the repository automatically on completion.
 - **One pane** beside or below the middle holds one tool at a time: the changed files of the change's branch against the default branch (with each file's hunks, and the files each task's commit changed), the plugin's checks, or the change's runs. It expands to the whole window beside the sidebar.
 
 Every decision on the screen (a change's stage, the actions it offers, the run-spec of each run and its deny rules) is Kata's: the host passes `kata changes` answers to the screen unchanged.
@@ -39,7 +39,7 @@ Reading the changes is open to whoever may read the Knowledge Base. Accepting or
 
 ## What the host needs
 
-- The `kata` binary from `Kata.Workflows` 4.6.0 or later (or `Kata:BinaryPath`), and an authenticated `claude` on `PATH`, as for agent runs.
+- The `kata` binary from `Kata.Workflows` 4.7.0 or later (or `Kata:BinaryPath`), and an authenticated `claude` on `PATH`, as for agent runs.
 - The hoshin plugin 3.0.0 or later where Kata finds it (`Kata:HoshinPluginPath`), Node.js 22.18 or later or Bun for its checks, and `git` and `gh` on `PATH` for the build and Done runs. The screen shows what is missing (`kata changes ready`).
 - For a cloned source, credentials that let `git push` and `gh pr create` reach the repository from the work clone (for example `gh auth login` and `gh auth setup-git` for the host's account). The source's `authProfileRef` token is used for the host's own clone and fetch only; it is never handed to an agent run.
 
