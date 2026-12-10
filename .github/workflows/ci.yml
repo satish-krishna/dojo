@@ -157,3 +157,52 @@ jobs:
       - run: npm run check:csp
       - run: npm run check:boot
       - run: npm run check:interaction
+
+  e2e:
+    name: e2e (Playwright full-stack tests)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@satish-krishna'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Authenticate GitHub Packages NuGet feed
+        env:
+          NUGET_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet nuget update source github-satish-krishna \
+            --configfile host/NuGet.config \
+            --username satish-krishna \
+            --password "$NUGET_TOKEN" \
+            --store-password-in-clear-text
+      - name: Build Angular shell and .NET 10 host
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          npm run build:shell
+          npm run build:host
+      - name: Install Playwright E2E dependencies and Chromium
+        working-directory: e2e
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.SHOKUNIN_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run full-stack Playwright E2E suite
+        run: npm run test:e2e -- --skip-build
+      - name: Upload Playwright report and traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

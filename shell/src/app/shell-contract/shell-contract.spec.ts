@@ -181,6 +181,22 @@ describe('Shell contract (5 primitives)', () => {
     expect(auth.hasScope('dojo.requests.read')).toBe(true);
   });
 
+  it('hydrates auth identity from /api/auth/me and reports whether the live host responded', async () => {
+    const authService = TestBed.inject(ShellAuthService);
+    // Default FakeWire returns undefined for auth.me, which normalizes to null while succeeding (live host).
+    expect(await authService.hydrate()).toBe(true);
+    expect(authService.user()).toBeNull();
+
+    // When the transport errors (host-offline preview), hydrate returns false and leaves user null.
+    const transport = TestBed.inject(Transport);
+    const spy = vi.spyOn(transport, 'request').mockImplementation(() => {
+      throw new Error('offline');
+    });
+    expect(await authService.hydrate()).toBe(false);
+    expect(authService.user()).toBeNull();
+    spy.mockRestore();
+  });
+
   it('routes gated saves via jig transport and publishes a white-labelled notification through DOJO_GATED_SAVE', async () => {
     const gatedSave = TestBed.inject(DOJO_GATED_SAVE);
     const bus = TestBed.inject(ShellEventBusService);

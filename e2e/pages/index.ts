@@ -1,0 +1,16 @@
+export { DojoApp } from './dojo-app.ts';
+export { DojoBrand } from './brand.ts';
+export { DojoPage } from './dojo-page.ts';
+export { ShellChrome, type ScrollGeometry } from './components/shell-chrome.component.ts';
+export { SidebarNav } from './components/sidebar-nav.component.ts';
+export { NotificationsSheet } from './components/notifications-sheet.component.ts';
+export { CatalogUpstreamCard } from './components/catalog-upstream.component.ts';
+export { KataWorkspaceComponent } from './components/kata-workspace.component.ts';
+export { HomePage } from './home.page.ts';
+export { SettingsPage, type SettingsFormInput } from './settings.page.ts';
+export { GatePage, type GateFilterLabel } from './gate.page.ts';
+export { CatalogPage, type AgentProposalInput } from './catalog.page.ts';
+export { KnowledgePage, type KnowledgeRepoSourceInput, type KnowledgeTab } from './knowledge.page.ts';
+export { ChangesPage, type CloneRepoInput } from './changes.page.ts';
+export { ShokuninStudioPage, type ShokuninModuleId } from './shokunin-studio.page.ts';
+export { ActivityPage } from './activity.page.ts';
