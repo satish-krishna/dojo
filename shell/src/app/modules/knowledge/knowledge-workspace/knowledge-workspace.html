@@ -547,18 +547,6 @@
                         Pull latest
                       </button>
                     }
-                    @if (dist.type === 'repository' && vm.changesModule(); as changes) {
-                      <button
-                        hlmBtn
-                        size="sm"
-                        variant="outline"
-                        type="button"
-                        (click)="vm.openChanges(detail.current.systemId)"
-                      >
-                        <ng-icon hlmIcon name="lucideGitPullRequest" />
-                        {{ changes.label }}
-                      </button>
-                    }
                     <button
                       hlmBtn
                       size="sm"

@@ -14,9 +14,9 @@ export function deploymentFolder(deployment: string | null): string {
   return deployment ? `deployments/${deployment}/` : 'deployment/';
 }
 
-/** The changes API of one repository Knowledge Base source. */
-function repoChanges(systemId: string): string {
-  return `api/modules/knowledge/systems/${encodeURIComponent(systemId)}/changes`;
+/** The changes API of one cloned repository under `<dataDir>/repos/<repoId>/`. */
+function repoChanges(repoId: string): string {
+  return `api/modules/changes/repos/${encodeURIComponent(repoId)}`;
 }
 
 /**
@@ -134,30 +134,37 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
   'agentRuns.decide': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/decide`, hasBody: true },
   'agentRuns.say': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/say`, hasBody: true },
   'agentRuns.cancel': { method: 'POST', path: (req) => `api/modules/agent-runs/runs/${encodeURIComponent(req.runId)}/cancel`, hasBody: true },
-  'repoChanges.ready': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/ready`, hasBody: false },
-  'repoChanges.repo': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/repo`, hasBody: false },
+  'repoChanges.listRepos': { method: 'GET', path: () => 'api/modules/changes/repos', hasBody: false },
+  'repoChanges.cloneRepo': { method: 'POST', path: () => 'api/modules/changes/repos/clone', hasBody: true },
+  'repoChanges.ready': { method: 'GET', path: (req) => `${repoChanges(req.repoId)}/ready`, hasBody: false },
+  'repoChanges.repo': { method: 'GET', path: (req) => `${repoChanges(req.repoId)}/repo`, hasBody: false },
   'repoChanges.show': {
     method: 'GET',
-    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}`,
+    path: (req) => `${repoChanges(req.repoId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}`,
     hasBody: false,
   },
-  'repoChanges.context': { method: 'GET', path: (req) => `${repoChanges(req.systemId)}/context`, hasBody: false },
+  'repoChanges.context': { method: 'GET', path: (req) => `${repoChanges(req.repoId)}/context`, hasBody: false },
   'repoChanges.diff': {
     method: 'GET',
-    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/diff`,
+    path: (req) => `${repoChanges(req.repoId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/diff`,
     hasBody: false,
   },
   'repoChanges.set': {
     method: 'POST',
-    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/set`,
+    path: (req) => `${repoChanges(req.repoId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/set`,
     hasBody: true,
+  },
+  'repoChanges.delete': {
+    method: 'DELETE',
+    path: (req) => `${repoChanges(req.repoId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}`,
+    hasBody: false,
   },
   'repoChanges.check': {
     method: 'POST',
-    path: (req) => `${repoChanges(req.systemId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/check`,
+    path: (req) => `${repoChanges(req.repoId)}/${encodeURIComponent(req.system)}/${encodeURIComponent(req.change)}/check`,
     hasBody: false,
   },
-  'repoChanges.runSpec': { method: 'POST', path: (req) => `${repoChanges(req.systemId)}/runspec`, hasBody: true },
+  'repoChanges.runSpec': { method: 'POST', path: (req) => `${repoChanges(req.repoId)}/runspec`, hasBody: true },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -197,12 +204,15 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'agentRuns.decide': 'agent_runs_decide',
   'agentRuns.say': 'agent_runs_say',
   'agentRuns.cancel': 'agent_runs_cancel',
+  'repoChanges.listRepos': 'repo_changes_list_repos',
+  'repoChanges.cloneRepo': 'repo_changes_clone_repo',
   'repoChanges.ready': 'repo_changes_ready',
   'repoChanges.repo': 'repo_changes_repo',
   'repoChanges.show': 'repo_changes_show',
   'repoChanges.context': 'repo_changes_context',
   'repoChanges.diff': 'repo_changes_diff',
   'repoChanges.set': 'repo_changes_set',
+  'repoChanges.delete': 'repo_changes_delete',
   'repoChanges.check': 'repo_changes_check',
   'repoChanges.runSpec': 'repo_changes_run_spec',
 };

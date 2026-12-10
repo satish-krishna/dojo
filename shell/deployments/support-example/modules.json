@@ -8,8 +8,7 @@
         "requests",
         "gate",
         "entities",
-        "runs",
-        "agent-runs"
+        "runs"
       ]
     },
     {

@@ -31,9 +31,9 @@ public sealed class CatalogUpstreamTests : IDisposable
 
     public CatalogUpstreamTests()
     {
-        var sample = Path.Combine(RepositoryRoot().FullName, "host", "samples", "agent-catalog", "entries", "reply-drafter.json");
-        Directory.CreateDirectory(Path.Combine(_catalogPath, "entries"));
-        File.Copy(sample, Path.Combine(_catalogPath, "entries", "reply-drafter.json"));
+        var sample = Path.Combine(RepositoryRoot().FullName, "host", "samples", "agent-catalog", "reply-drafter", "agent.json");
+        Directory.CreateDirectory(Path.Combine(_catalogPath, "reply-drafter"));
+        File.Copy(sample, Path.Combine(_catalogPath, "reply-drafter", "agent.json"));
     }
 
     public void Dispose()
@@ -97,6 +97,15 @@ public sealed class CatalogUpstreamTests : IDisposable
         File.WriteAllText(Path.Combine(dir, id + ".json"), JsonSerializer.Serialize(value, Web));
     }
 
+    private void WriteUpstreamSubfolder(string id, object value, bool retired = false)
+    {
+        var dir = retired
+            ? Path.Combine(_upstreamPath, "catalog", "retired", id)
+            : Path.Combine(_upstreamPath, "catalog", id);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "agent.json"), JsonSerializer.Serialize(value, Web));
+    }
+
     private static readonly GateEvidence[] UpstreamEvidence =
     [
         new("evals", "Triage evals, 48 of 50 passed", "https://example.com/evals/triage", "sha256:evals", null),
@@ -111,10 +120,10 @@ public sealed class CatalogUpstreamTests : IDisposable
         await using var factory = CreateFactory();
         var (agent, person) = Clients(factory);
 
-        // Upstream: a new agent with its evidence, a newer reply drafter, and a file that is not a valid entry.
-        WriteUpstream("entries", "triage-helper", Entry("triage-helper", "1.0.0"));
+        // Upstream: a new agent in subfolder layout with its evidence, a newer reply drafter in legacy layout, and a broken file.
+        WriteUpstreamSubfolder("triage-helper", Entry("triage-helper", "1.0.0"));
         WriteUpstream("evidence", "triage-helper", UpstreamEvidence);
-        var drafter = CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "reply-drafter.json")))!;
+        var drafter = CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "reply-drafter", "agent.json")))!;
         WriteUpstream("entries", "reply-drafter", drafter with { Version = "1.1.0" });
         WriteUpstream("entries", "broken", new { id = "broken" });
 
@@ -137,16 +146,16 @@ public sealed class CatalogUpstreamTests : IDisposable
             new (string, string, string?, string?)[] { ("reply-drafter", "update", "1.0.0", "1.1.0"), ("triage-helper", "admit", null, "1.0.0") },
             check.Changes.Select(c => (c.Id, c.Action, c.LocalVersion, c.UpstreamVersion)).ToArray());
         Assert.Contains(check.Problems, p => p.StartsWith("entries/broken.json", StringComparison.Ordinal));
-        Assert.False(File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
+        Assert.False(File.Exists(Path.Combine(_catalogPath, "triage-helper", "agent.json")));
 
-        // The pull writes both changes into the catalog, with no Gate item.
+        // The pull writes both changes into the catalog (one subfolder per agent), with no Gate item.
         var pullResponse = await agent.PostAsync("/api/catalog/upstream/pull", null);
         Assert.True(pullResponse.IsSuccessStatusCode, await pullResponse.Content.ReadAsStringAsync());
         var pull = (await pullResponse.Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
         Assert.Equal(new[] { "reply-drafter", "triage-helper" }, pull.Applied.Select(p => p.Id).ToArray());
         Assert.Empty(pull.Skipped);
-        Assert.Equal("1.0.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "triage-helper.json")))!.Version);
-        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "reply-drafter.json")))!.Version);
+        Assert.Equal("1.0.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "triage-helper", "agent.json")))!.Version);
+        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "reply-drafter", "agent.json")))!.Version);
         Assert.Empty((await agent.GetFromJsonAsync<GateSubmissionRecord[]>("/api/gate/submissions?parentId=dojo-catalog-triage-helper"))!);
 
         // The agent's history keeps where it came from: the file's sha256, the revision and the upstream's evidence.
@@ -154,7 +163,7 @@ public sealed class CatalogUpstreamTests : IDisposable
         Assert.Equal(CatalogAdmissionService.Admitted, helper.Status);
         var record = Assert.Single(helper.Pulls!);
         Assert.Equal(("admit", "1.0.0", pull.Revision), (record.Action, record.Version, record.Revision));
-        Assert.Equal(GateEvidenceHash(Path.Combine(_upstreamPath, "catalog", "entries", "triage-helper.json")), record.Hash);
+        Assert.Equal(GateEvidenceHash(Path.Combine(_upstreamPath, "catalog", "triage-helper", "agent.json")), record.Hash);
         Assert.Contains(record.Evidence!, e => e.Kind == "evals");
 
         // Pulling again changes nothing.
@@ -166,8 +175,8 @@ public sealed class CatalogUpstreamTests : IDisposable
         (await agent.PostAsJsonAsync("/api/catalog/entries/reply-drafter/proposals", new CatalogProposalRequest("update", local, "Local fix."))).EnsureSuccessStatusCode();
 
         // The upstream retires the helper and moves the drafter on.
-        File.Delete(Path.Combine(_upstreamPath, "catalog", "entries", "triage-helper.json"));
-        WriteUpstream("retired", "triage-helper", Entry("triage-helper", "1.0.0"));
+        Directory.Delete(Path.Combine(_upstreamPath, "catalog", "triage-helper"), recursive: true);
+        WriteUpstreamSubfolder("triage-helper", Entry("triage-helper", "1.0.0"), retired: true);
         WriteUpstream("entries", "reply-drafter", drafter with { Version = "1.2.0" });
         var second = (await (await agent.PostAsync("/api/catalog/upstream/pull", null)).Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
         Assert.Equal(("triage-helper", "retire"), (Assert.Single(second.Applied).Id, second.Applied[0].Action));
@@ -175,16 +184,16 @@ public sealed class CatalogUpstreamTests : IDisposable
         Assert.Equal("reply-drafter", waits.Id);
         Assert.Contains("waits on a change in the Gate", waits.Blocked);
 
-        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper.json")));
-        Assert.False(File.Exists(Path.Combine(_catalogPath, "entries", "triage-helper.json")));
-        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "entries", "reply-drafter.json")))!.Version);
+        Assert.True(File.Exists(Path.Combine(_catalogPath, "retired", "triage-helper", "agent.json")));
+        Assert.False(File.Exists(Path.Combine(_catalogPath, "triage-helper", "agent.json")));
+        Assert.Equal("1.1.0", CatalogEntryRules.Parse(await File.ReadAllTextAsync(Path.Combine(_catalogPath, "reply-drafter", "agent.json")))!.Version);
         var retired = (await agent.GetFromJsonAsync<CatalogEntryView>("/api/catalog/entries/triage-helper"))!;
         Assert.Equal(CatalogAdmissionService.Retired, retired.Status);
         Assert.Equal(new[] { "admit", "retire" }, retired.Pulls!.Select(p => p.Action).ToArray());
 
         // The upstream brings it back: a retired agent is admitted again by the next pull.
-        File.Delete(Path.Combine(_upstreamPath, "catalog", "retired", "triage-helper.json"));
-        WriteUpstream("entries", "triage-helper", Entry("triage-helper", "1.1.0"));
+        Directory.Delete(Path.Combine(_upstreamPath, "catalog", "retired", "triage-helper"), recursive: true);
+        WriteUpstreamSubfolder("triage-helper", Entry("triage-helper", "1.1.0"));
         var third = (await (await agent.PostAsync("/api/catalog/upstream/pull", null)).Content.ReadFromJsonAsync<CatalogUpstreamPullResult>())!;
         Assert.Contains(third.Applied, a => a.Id == "triage-helper" && a.Action == "admit");
         Assert.Equal(CatalogAdmissionService.Admitted, (await agent.GetFromJsonAsync<CatalogEntryView>("/api/catalog/entries/triage-helper"))!.Status);
@@ -197,8 +206,8 @@ public sealed class CatalogUpstreamTests : IDisposable
         var archive = TarGz(new Dictionary<string, string>
         {
             ["acme-catalog-0123456/README.md"] = "# not part of the catalog",
-            ["acme-catalog-0123456/catalog/entries/triage-helper.json"] = JsonSerializer.Serialize(Entry("triage-helper", "1.0.0"), Web),
-            ["acme-catalog-0123456/catalog/evidence/triage-helper.json"] = JsonSerializer.Serialize(UpstreamEvidence, Web),
+            ["acme-catalog-0123456/catalog/triage-helper/agent.json"] = JsonSerializer.Serialize(Entry("triage-helper", "1.0.0"), Web),
+            ["acme-catalog-0123456/catalog/triage-helper/evidence.json"] = JsonSerializer.Serialize(UpstreamEvidence, Web),
             ["acme-catalog-0123456/other/entries/ignored.json"] = JsonSerializer.Serialize(Entry("ignored", "1.0.0"), Web),
         });
         var requests = new List<HttpRequestMessage>();
@@ -224,7 +233,7 @@ public sealed class CatalogUpstreamTests : IDisposable
             Assert.Equal("github:acme/catalog@release/catalog", snapshot.Source);
             var file = Assert.Single(snapshot.Files);
             Assert.Equal("triage-helper", file.Id);
-            Assert.Equal($"https://github.com/acme/catalog/blob/{Sha}/catalog/entries/triage-helper.json", file.Uri);
+            Assert.Equal($"https://github.com/acme/catalog/blob/{Sha}/catalog/triage-helper/agent.json", file.Uri);
             Assert.Equal(2, file.Evidence.Count);
             Assert.Empty(snapshot.Problems);
             Assert.All(requests, r => Assert.Equal("Bearer token-value", r.Headers.Authorization?.ToString()));

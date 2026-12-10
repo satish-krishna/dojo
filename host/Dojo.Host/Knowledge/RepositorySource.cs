@@ -15,8 +15,8 @@ public sealed record RepositoryCheckout(string Root, string? Head, string Mode);
 /// <summary>
 /// A <c>repository</c> Knowledge Base source: a git repository whose context folder
 /// (<c>intent/&lt;system&gt;/context/&lt;repository&gt;/</c>, written by the hoshin context skill) the Knowledge Base reads
-/// as it is. A source is either a URL the host clones (into <c>Host:Knowledge:RepositoriesPath</c>/<c>&lt;systemId&gt;</c>/<c>read</c>,
-/// following one branch, so the Knowledge Base shows only what is merged there), or, where
+/// as it is. A source is either a URL the host clones directly into <c>&lt;context&gt;/&lt;systemId&gt;/</c>
+/// (following one branch, so the Knowledge Base shows only what is merged there), or, where
 /// <c>Host:Knowledge:AllowLocalRepositories</c> is on (the desktop app), a folder on this machine read in place.
 /// A token for a private repository comes from a server-side auth profile and reaches git through its environment,
 /// never its command line or the clone's configuration.
@@ -30,24 +30,25 @@ public sealed partial class RepositorySource
     private readonly string _repositoriesPath;
 
     public RepositorySource(IOptions<DojoHostOptions> hostOptions, IHostEnvironment env)
-        : this(hostOptions.Value.Knowledge, env.ContentRootPath)
+        : this(hostOptions.Value, env.ContentRootPath)
     {
     }
 
-    public RepositorySource(KnowledgeOptions options, string contentRoot)
+    public RepositorySource(DojoHostOptions hostOptions, string contentRoot)
     {
-        _options = options;
-        _repositoriesPath = !string.IsNullOrWhiteSpace(options.RepositoriesPath)
-            ? Path.GetFullPath(Path.Combine(contentRoot, options.RepositoriesPath))
-            : !string.IsNullOrWhiteSpace(options.CachePath)
-                ? Path.GetFullPath(Path.Combine(contentRoot, options.CachePath, "repositories"))
-                : Path.Combine(Path.GetTempPath(), "dojo-host", "repositories");
+        _options = hostOptions.Knowledge;
+        _repositoriesPath = DojoDataPaths.ResolveContextRepositoriesPath(hostOptions, contentRoot);
+    }
+
+    public RepositorySource(KnowledgeOptions options, string contentRoot)
+        : this(new DojoHostOptions { Knowledge = options }, contentRoot)
+    {
     }
 
     /// <summary>Whether a folder on this machine may be a source, and a <c>file://</c> URL may be cloned.</summary>
     public bool AllowsLocal => _options.AllowLocalRepositories;
 
-    /// <summary>The folder the host keeps a source's clones in.</summary>
+    /// <summary>The subfolder under <c>context/</c> where this source's local clone lives.</summary>
     public string SourceFolder(string systemId) => Path.Combine(_repositoriesPath, systemId);
 
     /// <summary>
@@ -84,8 +85,9 @@ public sealed partial class RepositorySource
     }
 
     /// <summary>
-    /// Brings the source's working tree up to date and says where it is: clones the URL the first time, then fetches
-    /// the branch and resets the read clone to it; a local folder is read as it is.
+    /// Brings the source's working tree up to date and says where it is: clones the URL the first time into
+    /// <c>&lt;context&gt;/&lt;systemId&gt;/</c>, then fetches the branch and resets the clone to it; a local folder is
+    /// read as it is.
     /// </summary>
     public async Task<(RepositoryCheckout? Checkout, string? Error)> SyncAsync(
         string systemId, KnowledgeDistributionConfig config, CancellationToken ct)
@@ -102,65 +104,27 @@ public sealed partial class RepositorySource
         }
 
         var auth = AuthEnvironment(config);
-        var readDir = Path.Combine(SourceFolder(systemId), "read");
-        if (!Directory.Exists(Path.Combine(readDir, ".git")))
+        var cloneDir = SourceFolder(systemId);
+        if (!Directory.Exists(Path.Combine(cloneDir, ".git")))
         {
-            Directory.CreateDirectory(SourceFolder(systemId));
-            if (Directory.Exists(readDir)) Directory.Delete(readDir, recursive: true);
+            Directory.CreateDirectory(_repositoriesPath);
+            if (Directory.Exists(cloneDir)) Directory.Delete(cloneDir, recursive: true);
             var args = new List<string> { "clone", "--quiet", "--filter=blob:none", "--no-tags" };
             if (config.Channel is not null) args.AddRange(["--branch", config.Channel]);
-            args.AddRange(["--", config.BaseLocation, readDir]);
-            var clone = await RunGitAsync(SourceFolder(systemId), auth, ct, [.. args]);
+            args.AddRange(["--", config.BaseLocation, cloneDir]);
+            var clone = await RunGitAsync(_repositoriesPath, auth, ct, [.. args]);
             if (!clone.Ok) return (null, $"Could not clone the repository: {clone.Error}");
         }
         else
         {
-            var fetch = await RunGitAsync(readDir, auth, ct, "fetch", "--quiet", "--no-tags", "origin", config.Channel ?? "HEAD");
+            var fetch = await RunGitAsync(cloneDir, auth, ct, "fetch", "--quiet", "--no-tags", "origin", config.Channel ?? "HEAD");
             if (!fetch.Ok) return (null, $"Could not fetch the repository: {fetch.Error}");
-            var reset = await RunGitAsync(readDir, null, ct, "reset", "--quiet", "--hard", "FETCH_HEAD");
-            if (!reset.Ok) return (null, $"Could not update the read clone: {reset.Error}");
+            var reset = await RunGitAsync(cloneDir, null, ct, "reset", "--quiet", "--hard", "FETCH_HEAD");
+            if (!reset.Ok) return (null, $"Could not update the local clone: {reset.Error}");
         }
 
-        var rev = await RunGitAsync(readDir, null, ct, "rev-parse", "HEAD");
-        return (new RepositoryCheckout(readDir, rev.Ok ? rev.Output.Trim() : null, "clone"), null);
-    }
-
-    /// <summary>
-    /// The working tree hoshin and Kata work in for a source: a full clone the host keeps beside the read clone
-    /// (<c>&lt;systemId&gt;/work</c>), so a change's branches and uncommitted documents never reach what the Knowledge Base
-    /// reads; a local folder is its own working tree. An existing work clone is fetched, never reset: it holds work in
-    /// progress.
-    /// </summary>
-    public async Task<(string? Root, string? Error)> WorkTreeAsync(
-        string systemId, KnowledgeDistributionConfig config, CancellationToken ct)
-    {
-        var refusal = Refusal(config);
-        if (refusal is not null) return (null, refusal);
-        if (!IsUrl(config.BaseLocation))
-        {
-            return Directory.Exists(config.BaseLocation)
-                ? (config.BaseLocation, null)
-                : (null, $"Folder '{config.BaseLocation}' does not exist.");
-        }
-
-        var auth = AuthEnvironment(config);
-        var workDir = Path.Combine(SourceFolder(systemId), "work");
-        if (!Directory.Exists(Path.Combine(workDir, ".git")))
-        {
-            Directory.CreateDirectory(SourceFolder(systemId));
-            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
-            var args = new List<string> { "clone", "--quiet" };
-            if (config.Channel is not null) args.AddRange(["--branch", config.Channel]);
-            args.AddRange(["--", config.BaseLocation, workDir]);
-            var clone = await RunGitAsync(SourceFolder(systemId), auth, ct, [.. args]);
-            if (!clone.Ok) return (null, $"Could not clone the repository: {clone.Error}");
-        }
-        else
-        {
-            // Best effort: a stale work clone still opens, and the hoshin skills fetch what they need.
-            await RunGitAsync(workDir, auth, ct, "fetch", "--quiet", "origin");
-        }
-        return (workDir, null);
+        var rev = await RunGitAsync(cloneDir, null, ct, "rev-parse", "HEAD");
+        return (new RepositoryCheckout(cloneDir, rev.Ok ? rev.Output.Trim() : null, "clone"), null);
     }
 
     /// <summary>The working tree a source was last synced to, without touching the network; null before the first sync.</summary>
@@ -169,8 +133,8 @@ public sealed partial class RepositorySource
         if (Refusal(config) is not null) return null;
         if (!IsUrl(config.BaseLocation))
             return Directory.Exists(config.BaseLocation) ? new RepositoryCheckout(config.BaseLocation, null, "local") : null;
-        var readDir = Path.Combine(SourceFolder(systemId), "read");
-        return Directory.Exists(Path.Combine(readDir, ".git")) ? new RepositoryCheckout(readDir, null, "clone") : null;
+        var cloneDir = SourceFolder(systemId);
+        return Directory.Exists(Path.Combine(cloneDir, ".git")) ? new RepositoryCheckout(cloneDir, null, "clone") : null;
     }
 
     /// <summary>The commit a working tree is at, read locally; null when git cannot tell.</summary>

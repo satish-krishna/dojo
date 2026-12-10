@@ -77,14 +77,11 @@ public sealed partial class KnowledgeService
         _eventRelay = eventRelay;
         _distributions = distributions;
         _repositories = repositories;
-        var kbOpts = hostOptions.Value.Knowledge;
+        var opts = hostOptions.Value;
+        var kbOpts = opts.Knowledge;
         _templatesRoot = ResolvePath(env.ContentRootPath, kbOpts.TemplatesRootPath ?? "../../knowledge");
-        _registryPath = string.IsNullOrWhiteSpace(kbOpts.RegistryPath)
-            ? null
-            : ResolvePath(env.ContentRootPath, kbOpts.RegistryPath);
-        _cachePath = string.IsNullOrWhiteSpace(kbOpts.CachePath)
-            ? null
-            : ResolvePath(env.ContentRootPath, kbOpts.CachePath);
+        _registryPath = DojoDataPaths.ResolveContextRegistryPath(opts, env);
+        _cachePath = DojoDataPaths.ResolveContextCachePath(opts, env);
 
         if (!string.IsNullOrWhiteSpace(kbOpts.CatalogPath))
         {
@@ -114,7 +111,7 @@ public sealed partial class KnowledgeService
 
         if (!string.IsNullOrWhiteSpace(_cachePath) && Directory.Exists(_cachePath))
         {
-            LoadFixtures(_cachePath);
+            LoadCachedSources(_cachePath);
         }
 
         if (!string.IsNullOrWhiteSpace(_registryPath) && File.Exists(_registryPath))
@@ -421,7 +418,7 @@ public sealed partial class KnowledgeService
 
             if (!string.IsNullOrWhiteSpace(_cachePath))
             {
-                var cachedTarget = Path.Combine(_cachePath, "systems", loaded.SystemId, loaded.Version);
+                var cachedTarget = Path.Combine(_cachePath, loaded.SystemId, loaded.Version);
                 CopyDirectoryOverwrite(kitDir, cachedTarget);
             }
 
@@ -457,25 +454,6 @@ public sealed partial class KnowledgeService
         {
             try { if (Directory.Exists(tempExtract)) Directory.Delete(tempExtract, recursive: true); } catch { }
         }
-    }
-
-    /// <summary>
-    /// The working tree where a <c>repository</c> source's changes are made (see <see cref="RepositorySource.WorkTreeAsync"/>),
-    /// or why there is none: the system is unknown or its source is not a repository.
-    /// </summary>
-    public async Task<(string? Root, string? Error)> RepositoryWorkTreeAsync(string systemId, CancellationToken ct)
-    {
-        if (!_systems.TryGetValue(systemId, out var versions) || versions.Count == 0)
-            return (null, $"System '{systemId}' is not registered.");
-        KnowledgeSystemVersion latest;
-        lock (_mutationLock)
-        {
-            latest = versions.OrderBy(v => v.Version, Comparer<string>.Create(CompareSemVer)).Last();
-        }
-        var dist = EffectiveDistribution(latest);
-        if (dist is null || dist.Type != RepositorySource.Type)
-            return (null, $"System '{systemId}' does not come from a repository source.");
-        return await _repositories.WorkTreeAsync(systemId, dist, ct);
     }
 
     /// <summary>
@@ -1145,6 +1123,36 @@ public sealed partial class KnowledgeService
             }
         }
         return list;
+    }
+
+    /// <summary>
+    /// Loads cached Knowledge Base sources from <c>&lt;dataDir&gt;/context/</c>: supports direct per-source subfolders
+    /// (<c>&lt;context&gt;/&lt;source-id&gt;/</c> or <c>&lt;context&gt;/&lt;source-id&gt;/&lt;version&gt;/</c>) as well
+    /// as legacy <c>systems/</c> caches. Git clone subfolders (<c>.git/</c>) are loaded by <see cref="LoadRuntimeRegistry"/>.
+    /// </summary>
+    private void LoadCachedSources(string cacheRoot)
+    {
+        LoadFixtures(cacheRoot);
+
+        foreach (var sourceDir in Directory.EnumerateDirectories(cacheRoot).Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(sourceDir);
+            if (name is "systems" or "articles" or "repositories" || Directory.Exists(Path.Combine(sourceDir, ".git")))
+            {
+                continue;
+            }
+
+            if (LoadSystemVersionFromFolder(sourceDir) is { } direct)
+            {
+                AddLoaded(direct);
+                continue;
+            }
+
+            foreach (var versionDir in Directory.EnumerateDirectories(sourceDir).Order(StringComparer.Ordinal))
+            {
+                AddLoaded(LoadSystemVersionFromFolder(versionDir));
+            }
+        }
     }
 
     private void LoadFixtures(string fixturesRoot)

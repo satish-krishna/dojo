@@ -1,0 +1,49 @@
+@reference "../../../../styles.css";
+
+:host {
+  @apply flex min-h-0 flex-1 flex-col;
+}
+
+.changes-page__screen {
+  @apply flex min-h-0 flex-1 flex-col;
+}
+
+.changes-page {
+  @apply grid min-h-0 flex-1 content-start gap-6 overflow-y-auto p-6;
+}
+
+.changes-page__header {
+  @apply flex flex-wrap items-start justify-between gap-4;
+}
+
+.changes-page__heading {
+  @apply grid gap-1;
+}
+
+.changes-page__grid {
+  @apply grid grid-cols-1 gap-6 lg:grid-cols-2;
+}
+
+.changes-page__stack {
+  @apply grid content-start gap-4;
+}
+
+.changes-page__inline {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.changes-page__actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.changes-page__repo {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+
+.changes-page__repo-meta {
+  @apply grid min-w-0 flex-1 gap-1;
+}
+
+.changes-page__remote {
+  @apply truncate;
+}

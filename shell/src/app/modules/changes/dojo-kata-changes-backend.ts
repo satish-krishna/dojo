@@ -12,8 +12,8 @@ import type {
 } from '@satish-krishna/kata-runner';
 import type { RepoChangesOperations } from './repo-changes.operations';
 
-/** What the change screens show when no repository source is open. */
-export const NO_SOURCE_MESSAGE = 'Open a repository source from the Knowledge Base to see its changes.';
+/** What the change screens show when no cloned repository is open. */
+export const NO_SOURCE_MESSAGE = 'Clone or open a repository to work its changes.';
 
 /** The screens show a failure's `Error.message`; the transport rejects with a plain `AppError` object. */
 function asError(cause: unknown): Error {
@@ -31,13 +31,13 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * `@satish-krishna/kata-runner`'s `KataChangesBackend` over Dojo's repository changes API. The screens' "folder" is the
- * repository source's system id: the host picks the work clone from it, so the browser never names a path on the host,
- * and the `root` the screens pass back is ignored for the same reason.
+ * `@satish-krishna/kata-runner`'s `KataChangesBackend` over the host's cloned repository API. The screens' "folder" is
+ * the cloned repository's slug id under `<dataDir>/repos/<repoId>/`, so the browser never names an arbitrary path on
+ * the host, and the `root` the screens pass back is ignored for the same reason.
  */
 export class DojoKataChangesBackend implements KataChangesBackend {
-  /** The source the screens have open, from their last `repo` call. */
-  private systemId: string | null = null;
+  /** The cloned repository the screens have open, from their last `repo` call. */
+  private repoId: string | null = null;
 
   constructor(private readonly operations: RepoChangesOperations) {}
 
@@ -47,7 +47,7 @@ export class DojoKataChangesBackend implements KataChangesBackend {
   }
 
   repo(folder: string): Promise<HoshinRepoView> {
-    this.systemId = folder;
+    this.repoId = folder;
     return call(() => this.operations.repo(folder));
   }
 
@@ -67,6 +67,10 @@ export class DojoKataChangesBackend implements KataChangesBackend {
     return call(() => this.operations.set(this.source(), system, change, action));
   }
 
+  delete(_root: string, system: string, change: string): Promise<HoshinRepoView> {
+    return call(() => this.operations.delete(this.source(), system, change));
+  }
+
   check(_root: string, system: string, change: string): Promise<readonly HoshinCheck[]> {
     return call(() => this.operations.check(this.source(), system, change));
   }
@@ -76,7 +80,7 @@ export class DojoKataChangesBackend implements KataChangesBackend {
   }
 
   private source(): string {
-    if (this.systemId === null) throw new Error(NO_SOURCE_MESSAGE);
-    return this.systemId;
+    if (this.repoId === null) throw new Error(NO_SOURCE_MESSAGE);
+    return this.repoId;
   }
 }

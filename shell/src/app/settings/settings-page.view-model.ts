@@ -144,6 +144,19 @@ export class SettingsPageViewModel {
     this.logger?.action(`Selected assistant preset "${preset.name}"`, { 'settings.assistant': preset.name });
   }
 
+  async openDataFolder(): Promise<void> {
+    const dir = this.snapshot()?.effectiveDataDir;
+    if (!dir) return;
+    this.errorMessage.set(null);
+    try {
+      await (this.logger
+        ? this.logger.track('Open data folder', () => this.ops.openFolder(dir))
+        : this.ops.openFolder(dir));
+    } catch (error) {
+      this.errorMessage.set(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async openWorkspaceFolder(): Promise<void> {
     const dir = this.snapshot()?.effectiveWorkspaceRoot;
     if (!dir) return;

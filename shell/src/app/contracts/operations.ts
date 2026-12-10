@@ -52,6 +52,25 @@ import type {
   RunSpec,
 } from '@satish-krishna/kata-runner';
 
+/** One Git repository cloned under `<dataDir>/repos/<id>/` for Hoshin SDLC changes. */
+export interface ClonedRepository {
+  readonly id: string;
+  readonly name: string;
+  readonly remoteUrl: string;
+  readonly branch: string | null;
+  readonly head: string | null;
+  readonly path: string;
+  readonly clonedAt: string;
+}
+
+/** Request to clone a user-supplied Git URL into `<dataDir>/repos/`. */
+export interface CloneRepositoryRequest {
+  readonly url: string;
+  readonly name?: string | null;
+  readonly branch?: string | null;
+  readonly tokenEnv?: string | null;
+}
+
 /** What a run of a spec would start with (`kata preview`), as the run screen's preview reads it. */
 export type KataRunPreview = Awaited<ReturnType<KataRunnerBackend['preview']>>;
 
@@ -94,18 +113,21 @@ export interface Operations {
   'agentRuns.decide': { req: { runId: string; permissionId: string; allow: boolean; message: string | null }; res: null };
   'agentRuns.say': { req: { runId: string; messageId: string; text: string }; res: null };
   'agentRuns.cancel': { req: { runId: string }; res: null };
-  /** The hoshin changes of a repository Knowledge Base source, in its work clone, picked by system id. */
-  'repoChanges.ready': { req: { systemId: string }; res: HoshinReadiness };
-  'repoChanges.repo': { req: { systemId: string }; res: HoshinRepoView };
-  'repoChanges.show': { req: { systemId: string; system: string; change: string }; res: HoshinChangeView };
-  'repoChanges.context': { req: { systemId: string }; res: readonly HoshinKnowledge[] };
-  'repoChanges.diff': { req: { systemId: string; system: string; change: string }; res: HoshinDiff };
+  /** Cloned Git repositories in `<dataDir>/repos/` worked in Hoshin SDLC mode. */
+  'repoChanges.listRepos': { req: undefined; res: readonly ClonedRepository[] };
+  'repoChanges.cloneRepo': { req: CloneRepositoryRequest; res: ClonedRepository };
+  'repoChanges.ready': { req: { repoId: string }; res: HoshinReadiness };
+  'repoChanges.repo': { req: { repoId: string }; res: HoshinRepoView };
+  'repoChanges.show': { req: { repoId: string; system: string; change: string }; res: HoshinChangeView };
+  'repoChanges.context': { req: { repoId: string }; res: readonly HoshinKnowledge[] };
+  'repoChanges.diff': { req: { repoId: string; system: string; change: string }; res: HoshinDiff };
   'repoChanges.set': {
-    req: { systemId: string; system: string; change: string; action: HoshinAction };
+    req: { repoId: string; system: string; change: string; action: HoshinAction };
     res: HoshinChangeView;
   };
-  'repoChanges.check': { req: { systemId: string; system: string; change: string }; res: readonly HoshinCheck[] };
-  'repoChanges.runSpec': { req: { systemId: string; request: HoshinRunRequest }; res: RunSpec };
+  'repoChanges.delete': { req: { repoId: string; system: string; change: string }; res: HoshinRepoView };
+  'repoChanges.check': { req: { repoId: string; system: string; change: string }; res: readonly HoshinCheck[] };
+  'repoChanges.runSpec': { req: { repoId: string; request: HoshinRunRequest }; res: RunSpec };
 }
 
 export type OperationName = keyof Operations;

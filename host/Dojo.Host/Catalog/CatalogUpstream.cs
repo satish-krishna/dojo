@@ -104,6 +104,7 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
         }
 
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        // Legacy flat folders: entries/<id>.json, retired/<id>.json, evidence/<id>.json
         foreach (var folder in new[] { "entries", "retired", "evidence" })
         {
             var dir = System.IO.Path.Combine(root, folder);
@@ -118,6 +119,43 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
                 {
                     files[$"{folder}/{System.IO.Path.GetFileName(path)}"] = File.ReadAllBytes(path);
                 }
+            }
+        }
+
+        // Subfolder layout: <id>/agent.json (plus optional <id>/evidence.json) and retired/<id>/agent.json
+        foreach (var dir in System.IO.Directory.EnumerateDirectories(root))
+        {
+            var name = System.IO.Path.GetFileName(dir);
+            if (name is "entries" or "evidence")
+            {
+                continue;
+            }
+
+            if (name == CatalogFolder.RetiredFolder)
+            {
+                foreach (var retiredAgentDir in System.IO.Directory.EnumerateDirectories(dir))
+                {
+                    var retiredId = System.IO.Path.GetFileName(retiredAgentDir);
+                    var retiredManifest = System.IO.Path.Combine(retiredAgentDir, CatalogFolder.AgentFileName);
+                    if (File.Exists(retiredManifest) && new FileInfo(retiredManifest).Length <= MaxFileBytes)
+                    {
+                        files[$"{CatalogFolder.RetiredFolder}/{retiredId}/{CatalogFolder.AgentFileName}"] = File.ReadAllBytes(retiredManifest);
+                    }
+                }
+
+                continue;
+            }
+
+            var manifest = System.IO.Path.Combine(dir, CatalogFolder.AgentFileName);
+            if (File.Exists(manifest) && new FileInfo(manifest).Length <= MaxFileBytes)
+            {
+                files[$"{name}/{CatalogFolder.AgentFileName}"] = File.ReadAllBytes(manifest);
+            }
+
+            var evidenceFile = System.IO.Path.Combine(dir, "evidence.json");
+            if (File.Exists(evidenceFile) && new FileInfo(evidenceFile).Length <= MaxFileBytes)
+            {
+                files[$"{name}/evidence.json"] = File.ReadAllBytes(evidenceFile);
             }
         }
 
@@ -212,9 +250,23 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
     {
         var problems = new List<string>();
         var evidence = new Dictionary<string, IReadOnlyList<GateEvidence>>(StringComparer.Ordinal);
-        foreach (var (path, bytes) in files.Where(f => f.Key.StartsWith("evidence/", StringComparison.Ordinal)))
+        foreach (var (path, bytes) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
         {
-            var id = System.IO.Path.GetFileNameWithoutExtension(path);
+            string? id = null;
+            if (path.StartsWith("evidence/", StringComparison.Ordinal) && path.EndsWith(".json", StringComparison.Ordinal))
+            {
+                id = System.IO.Path.GetFileNameWithoutExtension(path);
+            }
+            else if (TryParseAgentSubfolderFile(path, "evidence.json", out var agentId))
+            {
+                id = agentId;
+            }
+
+            if (id is null)
+            {
+                continue;
+            }
+
             try
             {
                 var pieces = JsonSerializer.Deserialize<List<GateEvidence>>(bytes, JsonOptions) ?? [];
@@ -232,16 +284,22 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
             }
         }
 
-        var result = new Dictionary<string, CatalogUpstreamFile>(StringComparer.Ordinal);
-        foreach (var (path, bytes) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+        var candidates = new List<(string Id, bool Retired, int Priority, string Path, byte[] Bytes)>();
+        foreach (var (path, bytes) in files)
         {
-            var retired = path.StartsWith("retired/", StringComparison.Ordinal);
-            if (!retired && !path.StartsWith("entries/", StringComparison.Ordinal))
+            if (TryParseEntryPath(path, out var id, out var retired, out var priority))
             {
-                continue;
+                candidates.Add((id, retired, priority, path, bytes));
             }
+        }
 
-            var id = System.IO.Path.GetFileNameWithoutExtension(path);
+        // Evaluate listed entries before retired ones (and subfolder layout before legacy flat files) so listed wins on conflict.
+        var result = new Dictionary<string, CatalogUpstreamFile>(StringComparer.Ordinal);
+        foreach (var (id, retired, _, path, bytes) in candidates
+                     .OrderBy(c => c.Retired ? 1 : 0)
+                     .ThenBy(c => c.Priority)
+                     .ThenBy(c => c.Path, StringComparer.Ordinal))
+        {
             CatalogEntry? entry;
             try
             {
@@ -258,9 +316,13 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
                 continue;
             }
 
-            if (result.ContainsKey(id))
+            if (result.TryGetValue(id, out var existing))
             {
-                problems.Add($"{path}: the agent is both listed and retired upstream; the listed entry is used.");
+                if (existing.Retired != retired)
+                {
+                    problems.Add($"{path}: the agent is both listed and retired upstream; the listed entry is used.");
+                }
+
                 continue;
             }
 
@@ -268,7 +330,54 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
             result[id] = new CatalogUpstreamFile(id, entry!, retired, hash, uriOf(path), evidence.GetValueOrDefault(id) ?? []);
         }
 
-        return new CatalogUpstreamSnapshot(source, revision, [.. result.Values], problems);
+        return new CatalogUpstreamSnapshot(source, revision, [.. result.Values.OrderBy(f => f.Id, StringComparer.Ordinal)], problems);
+    }
+
+    private static bool TryParseEntryPath(string path, out string id, out bool retired, out int priority)
+    {
+        id = string.Empty;
+        retired = false;
+        priority = 0;
+
+        var parts = path.Split('/');
+        if (parts.Length == 2 && parts[1] == CatalogFolder.AgentFileName && parts[0] is not ("entries" or "retired" or "evidence"))
+        {
+            id = parts[0];
+            retired = false;
+            priority = 0;
+            return true;
+        }
+
+        if (parts.Length == 3 && parts[0] == CatalogFolder.RetiredFolder && parts[2] == CatalogFolder.AgentFileName)
+        {
+            id = parts[1];
+            retired = true;
+            priority = 0;
+            return true;
+        }
+
+        if (parts.Length == 2 && parts[1].EndsWith(".json", StringComparison.Ordinal) && parts[0] is "entries" or "retired")
+        {
+            id = System.IO.Path.GetFileNameWithoutExtension(parts[1]);
+            retired = parts[0] == "retired";
+            priority = 1;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryParseAgentSubfolderFile(string path, string fileName, out string id)
+    {
+        var parts = path.Split('/');
+        if (parts.Length == 2 && parts[1] == fileName && parts[0] is not ("entries" or "retired" or "evidence"))
+        {
+            id = parts[0];
+            return true;
+        }
+
+        id = string.Empty;
+        return false;
     }
 
     private static HttpRequestMessage GitHubRequest(string url, string accept, string? token)
@@ -285,14 +394,12 @@ public sealed partial class CatalogUpstreamReader(IHttpClientFactory httpClientF
         return request;
     }
 
-    private static bool IsCatalogFile(string path)
-    {
-        var slash = path.IndexOf('/', StringComparison.Ordinal);
-        return slash > 0
-            && path.IndexOf('/', slash + 1) < 0
-            && path.EndsWith(".json", StringComparison.Ordinal)
-            && path[..slash] is "entries" or "retired" or "evidence";
-    }
+    private static bool IsCatalogFile(string path) =>
+        TryParseEntryPath(path, out _, out _, out _)
+        || TryParseAgentSubfolderFile(path, "evidence.json", out _)
+        || (path.StartsWith("evidence/", StringComparison.Ordinal)
+            && path.IndexOf('/', "evidence/".Length) < 0
+            && path.EndsWith(".json", StringComparison.Ordinal));
 
     private static string ContentHash(IReadOnlyDictionary<string, byte[]> files)
     {

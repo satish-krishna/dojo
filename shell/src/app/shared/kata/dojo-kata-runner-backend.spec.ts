@@ -1,9 +1,8 @@
 import type { KataEvent } from '@satish-krishna/kata-runner';
 import { Subject } from 'rxjs';
 import type { MinimalEventSource } from '../../shell-contract';
-import { runIdFromUrl } from './agent-runs-module';
-import type { AgentRunsOperations } from '../../shared/kata/agent-runs.operations';
-import { DojoKataRunnerBackend } from '../../shared/kata/dojo-kata-runner-backend';
+import type { AgentRunsOperations } from './agent-runs.operations';
+import { DojoKataRunnerBackend } from './dojo-kata-runner-backend';
 
 class FakeSource implements MinimalEventSource {
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
@@ -54,7 +53,11 @@ function setup(origin = '') {
 describe('DojoKataRunnerBackend', () => {
   it("turns the transport's error object into an Error the run screen can show", async () => {
     const { backend, operations } = setup();
-    vi.mocked(operations.preview).mockRejectedValueOnce({ kind: 'unexpected', message: 'Sign in to start or steer a run.', operation: 'agentRuns.preview' });
+    vi.mocked(operations.preview).mockRejectedValueOnce({
+      kind: 'unexpected',
+      message: 'Sign in to start or steer a run.',
+      operation: 'agentRuns.preview',
+    });
     const spec = {} as unknown as Parameters<typeof backend.preview>[0];
 
     await expect(backend.preview(spec)).rejects.toThrowError(new Error('Sign in to start or steer a run.'));
@@ -133,13 +136,5 @@ describe('DojoKataRunnerBackend', () => {
     const { backend, operations } = setup();
     await backend.answer('r1', 'q1', [['yes']]);
     expect(operations.answer).toHaveBeenCalledWith('r1', 'q1', [['yes']]);
-  });
-});
-
-describe('runIdFromUrl', () => {
-  it('reads the run id only under the agent-runs module', () => {
-    expect(runIdFromUrl('/agent-runs/abc?x=1')).toBe('abc');
-    expect(runIdFromUrl('/agent-runs')).toBeNull();
-    expect(runIdFromUrl('/runs/abc')).toBeNull();
   });
 });

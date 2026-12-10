@@ -22,7 +22,7 @@
 
 /* 63px plus the 1px separator below it makes the 64px top bar. */
 .app__topbar {
-  @apply flex h-15.75 items-center justify-between gap-4;
+  @apply flex h-15.75 shrink-0 items-center justify-between gap-4;
 }
 
 .app__topbar-start {
