@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Deterministic Kata 4.8.0 CLI double for Dojo full-stack Playwright E2E tests.
+ * Deterministic Kata 4.9.0 CLI double for Dojo full-stack Playwright E2E tests.
  *
- * - Supports `kata changes ready|repo|show|context|diff|set|delete|check|runspec` with
- *   per-repository mutable state stored inside `<repo>/.git/fake-kata-e2e-state.json`.
+ * - Supports `kata changes ready|repo|show|context|diff|set|delete|check|runspec|ticket` with
+ *   per-repository mutable state stored inside `<repo>/.git/fake-kata-e2e-state.json` and an
+ *   isolated fake keyring file (`KATA_FAKE_KEYRING`) for `ticket login`.
  * - Supports `kata catalog`, `kata preview`, `kata validate`, and streaming `kata run`
  *   with interactive `ask_user` (`ask.requested` -> `answer q1 ...`) and `approve_tool`
  *   (`permission.requested` -> `decide p1 allow|deny`).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -18,10 +20,53 @@ function statePath(root) {
   return join(root, '.git', 'fake-kata-e2e-state.json');
 }
 
+function keyringPath() {
+  return process.env.KATA_FAKE_KEYRING || join(tmpdir(), 'dojo-fake-kata-keyring.json');
+}
+
+function normalizeHost(raw) {
+  const trimmed = String(raw ?? '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[^/\s]+/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+function loadKeyring() {
+  const file = keyringPath();
+  if (!existsSync(file)) return {};
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveKeyring(map) {
+  writeFileSync(keyringPath(), JSON.stringify(map, null, 2));
+}
+
 function defaultState(root) {
   return {
     root,
     branch: 'main',
+    jiraSites: {},
+    jiraTickets: {
+      'SHOP-12': {
+        key: 'SHOP-12',
+        summary: 'Expose lightweight service health probe',
+        description: 'Add a `/healthz` endpoint that returns `200 OK` for container readiness checks.',
+        issueType: 'Story',
+        status: 'To Do',
+        fields: [{ heading: 'Priority', text: 'Medium' }],
+      },
+      'SHOP-7': {
+        key: 'SHOP-7',
+        summary: 'Add graceful shutdown drain hook',
+        description: 'Finish in-flight HTTP requests before exiting on `SIGTERM`.',
+        issueType: 'Story',
+        status: 'To Do',
+        fields: [{ heading: 'Component', text: 'sample-api' }],
+      },
+    },
     systems: [
       {
         name: 'sample-api',
@@ -49,6 +94,7 @@ function defaultState(root) {
             completed: false,
             deletable: true,
             intentStatus: 'draft',
+            ticket: 'SHOP-12',
           },
         ],
       },
@@ -85,7 +131,7 @@ function toRepoView(state) {
     systems: state.systems.map((sys) => ({
       name: sys.name,
       contexts: sys.contexts,
-      changes: sys.changes.map(({ intentStatus: _ignored, ...row }) => row),
+      changes: sys.changes.map(({ intentStatus: _ignored, ticket: _ticket, ...row }) => row),
     })),
   };
 }
@@ -102,7 +148,7 @@ function toChangeView(state, system, change) {
     process.stderr.write(`error: change ${system}/${change} not found\n`);
     process.exit(1);
   }
-  const { intentStatus, ...row } = entry;
+  const { intentStatus, ticket, ...row } = entry;
   const accepted = intentStatus === 'accepted';
   const actions = accepted
     ? ['writeSpec', 'reviseIntent']
@@ -126,6 +172,7 @@ function toChangeView(state, system, change) {
       date: row.date,
       scope: row.scope,
       status: intentStatus,
+      ticket: ticket ?? null,
     },
     intentDocument: {
       path: `intent/${system}/${change}/intent.md`,
@@ -153,8 +200,155 @@ function toChangeView(state, system, change) {
   };
 }
 
+function buildJiraStatus(state) {
+  const enabled = process.env.KATA_JIRA_ENABLED === '1';
+  const keyring = enabled ? loadKeyring() : {};
+  const sites = state.jiraSites ?? {};
+  const systems = [];
+  const unconfigured = [];
+  for (const sys of state.systems) {
+    const site = sites[sys.name];
+    if (site && site.host) {
+      systems.push({
+        system: sys.name,
+        host: site.host,
+        project: site.project ?? null,
+        hasToken: enabled && Boolean(keyring[site.host]),
+      });
+    } else {
+      unconfigured.push(sys.name);
+    }
+  }
+  return { enabled, systems, unconfigured, problems: [] };
+}
+
+function handleTicket(ticketArgs) {
+  const [sub, ...restArgs] = ticketArgs;
+  if (sub === 'login') {
+    const hostIdx = restArgs.indexOf('--host');
+    const rawHost = hostIdx >= 0 ? restArgs[hostIdx + 1] : '';
+    const host = normalizeHost(rawHost);
+    if (!host) {
+      process.stderr.write(`${JSON.stringify(rawHost)} is not an https address\n`);
+      process.exit(2);
+    }
+    const token = readFileSync(0, 'utf8').trim();
+    const keyring = loadKeyring();
+    if (token) {
+      keyring[host] = token;
+    } else {
+      delete keyring[host];
+    }
+    saveKeyring(keyring);
+    process.stdout.write(JSON.stringify({ host, saved: Boolean(token) }) + '\n');
+    return;
+  }
+
+  const [root, ...more] = restArgs;
+  const state = loadState(root);
+
+  switch (sub) {
+    case 'status': {
+      process.stdout.write(JSON.stringify(buildJiraStatus(state)) + '\n');
+      return;
+    }
+    case 'site': {
+      const [system, ...flags] = more;
+      const hostIdx = flags.indexOf('--host');
+      const projectIdx = flags.indexOf('--project');
+      const rawHost = hostIdx >= 0 ? flags[hostIdx + 1] : '';
+      const host = normalizeHost(rawHost);
+      if (!host) {
+        process.stderr.write(`${JSON.stringify(rawHost)} is not an https address\n`);
+        process.exit(2);
+      }
+      const project = projectIdx >= 0 ? (flags[projectIdx + 1] || null) : null;
+      state.jiraSites = state.jiraSites ?? {};
+      state.jiraSites[system] = { host, project };
+      saveState(root, state);
+      process.stdout.write(JSON.stringify(buildJiraStatus(state)) + '\n');
+      return;
+    }
+    case 'whoami': {
+      const [system] = more;
+      const site = state.jiraSites?.[system];
+      if (process.env.KATA_JIRA_ENABLED !== '1' || !site) {
+        process.stderr.write(`Jira is not enabled or configured for ${system}\n`);
+        process.exit(1);
+      }
+      const email = process.env.KATA_JIRA_EMAIL;
+      process.stdout.write(JSON.stringify(email ? `Alex Rivera (${email})` : 'Alex Rivera') + '\n');
+      return;
+    }
+    case 'show': {
+      const [system, rawKey] = more;
+      const site = state.jiraSites?.[system];
+      if (process.env.KATA_JIRA_ENABLED !== '1' || !site) {
+        process.stderr.write(`Jira is not configured for ${system}\n`);
+        process.exit(1);
+      }
+      const key = String(rawKey ?? '').trim().toUpperCase();
+      const ticket = state.jiraTickets?.[key];
+      if (!ticket) {
+        process.stderr.write(`Ticket ${key} was not found in Jira\n`);
+        process.exit(1);
+      }
+      process.stdout.write(JSON.stringify({ ...ticket, url: `${site.host}/browse/${key}` }) + '\n');
+      return;
+    }
+    case 'transitions': {
+      const [system, rawKey] = more;
+      const site = state.jiraSites?.[system];
+      if (process.env.KATA_JIRA_ENABLED !== '1' || !site) {
+        process.stderr.write(`Jira is not configured for ${system}\n`);
+        process.exit(1);
+      }
+      const key = String(rawKey ?? '').trim().toUpperCase();
+      const ticket = state.jiraTickets?.[key];
+      const transitions = [
+        { id: '21', name: 'Start work', to: 'In Progress' },
+        { id: '31', name: 'Complete', to: 'Done' },
+      ].filter((t) => t.to !== ticket?.status);
+      process.stdout.write(JSON.stringify(transitions) + '\n');
+      return;
+    }
+    case 'move': {
+      const [system, rawKey, transition] = more;
+      const site = state.jiraSites?.[system];
+      if (process.env.KATA_JIRA_ENABLED !== '1' || !site) {
+        process.stderr.write(`Jira is not configured for ${system}\n`);
+        process.exit(1);
+      }
+      const key = String(rawKey ?? '').trim().toUpperCase();
+      const ticket = state.jiraTickets?.[key];
+      if (!ticket) {
+        process.stderr.write(`Ticket ${key} was not found in Jira\n`);
+        process.exit(1);
+      }
+      if (transition === '21' || transition === 'Start work' || transition === 'In Progress') {
+        ticket.status = 'In Progress';
+      } else if (transition === '31' || transition === 'Complete' || transition === 'Done') {
+        ticket.status = 'Done';
+      } else {
+        process.stderr.write(`Jira does not offer transition '${transition}' for ${key}\n`);
+        process.exit(1);
+      }
+      saveState(root, state);
+      process.stdout.write(JSON.stringify({ ...ticket, url: `${site.host}/browse/${key}` }) + '\n');
+      return;
+    }
+    default:
+      process.stderr.write(`error: unknown ticket verb ${sub}\n`);
+      process.exit(2);
+  }
+}
+
 function handleChanges(args) {
   const [verb, root, ...more] = args;
+  if (verb === 'ticket') {
+    handleTicket([root, ...more]);
+    return;
+  }
   switch (verb) {
     case 'ready': {
       process.stdout.write(

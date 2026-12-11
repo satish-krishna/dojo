@@ -66,6 +66,7 @@ builder.Services.AddSingleton<IKnowledgeDistributionProvider, RepositoryDistribu
 builder.Services.AddSingleton<KnowledgeDistributionRegistry>();
 builder.Services.AddSingleton<KnowledgeService>();
 builder.Services.AddSingleton<ChangesRepositoryService>();
+builder.Services.AddSingleton<JiraSettingsService>();
 builder.Services.AddHttpClient("GateEffectCallback");
 
 // Kata runs (internal execution backend for Hoshin SDLC runs): Kata.Workflows ships the kata binary for this platform;

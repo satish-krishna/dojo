@@ -22,7 +22,50 @@ if [ "$cmd" = "changes" ]; then
     delete) printf '{"root":"%s","branch":"main","systems":[],"deleted":"%s/%s"}\n' "$3" "$4" "$5" ;;
     context) printf '[{"system":"demo","root":"%s","policies":null,"repositories":[]}]\n' "$3" ;;
     diff) printf '{"root":"%s","system":"%s","change":"%s","files":[]}\n' "$3" "$4" "$5" ;;
-    runspec) printf '{"workdir":"%s","task":"/hoshin:intent"}\n' "$3" ;;
+    runspec) printf '{"workdir":"%s","task":"/hoshin:intent","jiraEnabled":"%s","jiraEmail":"%s"}\n' "$3" "${KATA_JIRA_ENABLED:-}" "${KATA_JIRA_EMAIL:-}" ;;
+    ticket)
+      sub="$3"
+      case "$sub" in
+        status)
+          enabled=false
+          if [ "${KATA_JIRA_ENABLED:-0}" = "1" ]; then enabled=true; fi
+          printf '{"enabled":%s,"systems":[{"system":"demo","host":"https://acme.atlassian.net","project":"SHOP","hasToken":true}],"unconfigured":[],"problems":[]}\n' "$enabled" ;;
+        show)
+          printf '{"key":"%s","summary":"Sample ticket %s","description":"Ticket body","issueType":"Story","status":"To Do","url":"https://acme.atlassian.net/browse/%s","fields":[],"system":"%s","jiraEnabled":"%s","jiraEmail":"%s"}\n' "$6" "$6" "$6" "$5" "${KATA_JIRA_ENABLED:-}" "${KATA_JIRA_EMAIL:-}" ;;
+        transitions)
+          printf '[{"id":"21","name":"Start work","to":"In Progress"},{"id":"31","name":"Done","to":"Done"}]\n' ;;
+        move)
+          printf '{"key":"%s","summary":"Sample ticket %s","description":"Ticket body","issueType":"Story","status":"In Progress","url":"https://acme.atlassian.net/browse/%s","fields":[],"movedBy":"%s"}\n' "$6" "$6" "$6" "$7" ;;
+        whoami)
+          printf '"Alex Rivera (%s)"\n' "${KATA_JIRA_EMAIL:-pat}" ;;
+        site)
+          enabled=false
+          if [ "${KATA_JIRA_ENABLED:-0}" = "1" ]; then enabled=true; fi
+          host=""; project="null"
+          shift 5
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --host) host="$2"; shift 2 ;;
+              --project) project="\"$2\""; shift 2 ;;
+              *) shift ;;
+            esac
+          done
+          printf '{"enabled":%s,"systems":[{"system":"demo","host":"%s","project":%s,"hasToken":false}],"unconfigured":[],"problems":[]}\n' "$enabled" "$host" "$project" ;;
+        login)
+          token=$(cat)
+          host=""
+          shift 3
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              --host) host="$2"; shift 2 ;;
+              *) shift ;;
+            esac
+          done
+          saved=false
+          if [ -n "$token" ]; then saved=true; fi
+          printf '{"host":"%s","saved":%s,"tokenLength":%d}\n' "$host" "$saved" "${#token}" ;;
+        *) echo "error: unknown ticket verb $sub" >&2; exit 2 ;;
+      esac ;;
     *) echo "error: unknown verb $verb" >&2; exit 2 ;;
   esac
   exit 0

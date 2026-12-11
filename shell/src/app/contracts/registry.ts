@@ -165,6 +165,38 @@ export const ROUTES: { [K in OperationName]: HttpRoute<K> } = {
     hasBody: false,
   },
   'repoChanges.runSpec': { method: 'POST', path: (req) => `${repoChanges(req.repoId)}/runspec`, hasBody: true },
+  'repoChanges.jiraSettings': { method: 'GET', path: () => 'api/modules/changes/jira/settings', hasBody: false },
+  'repoChanges.jiraSaveSettings': { method: 'PUT', path: () => 'api/modules/changes/jira/settings', hasBody: true },
+  'repoChanges.jiraSaveToken': { method: 'POST', path: () => 'api/modules/changes/jira/token', hasBody: true },
+  'repoChanges.jiraStatus': { method: 'GET', path: (req) => `${repoChanges(req.repoId)}/jira/status`, hasBody: false },
+  'repoChanges.jiraTicket': {
+    method: 'GET',
+    path: (req) =>
+      `${repoChanges(req.repoId)}/jira/${encodeURIComponent(req.system)}/tickets/${encodeURIComponent(req.key)}`,
+    hasBody: false,
+  },
+  'repoChanges.jiraTransitions': {
+    method: 'GET',
+    path: (req) =>
+      `${repoChanges(req.repoId)}/jira/${encodeURIComponent(req.system)}/tickets/${encodeURIComponent(req.key)}/transitions`,
+    hasBody: false,
+  },
+  'repoChanges.jiraMove': {
+    method: 'POST',
+    path: (req) =>
+      `${repoChanges(req.repoId)}/jira/${encodeURIComponent(req.system)}/tickets/${encodeURIComponent(req.key)}/move`,
+    hasBody: true,
+  },
+  'repoChanges.jiraSaveSite': {
+    method: 'PUT',
+    path: (req) => `${repoChanges(req.repoId)}/jira/${encodeURIComponent(req.system)}/site`,
+    hasBody: true,
+  },
+  'repoChanges.jiraWhoami': {
+    method: 'GET',
+    path: (req) => `${repoChanges(req.repoId)}/jira/${encodeURIComponent(req.system)}/whoami`,
+    hasBody: false,
+  },
 };
 
 /** The Tauri command name each operation invokes on the IPC wire. */
@@ -215,4 +247,13 @@ export const COMMANDS: { [K in OperationName]: string } = {
   'repoChanges.delete': 'repo_changes_delete',
   'repoChanges.check': 'repo_changes_check',
   'repoChanges.runSpec': 'repo_changes_run_spec',
+  'repoChanges.jiraSettings': 'repo_changes_jira_settings',
+  'repoChanges.jiraSaveSettings': 'repo_changes_jira_save_settings',
+  'repoChanges.jiraSaveToken': 'repo_changes_jira_save_token',
+  'repoChanges.jiraStatus': 'repo_changes_jira_status',
+  'repoChanges.jiraTicket': 'repo_changes_jira_ticket',
+  'repoChanges.jiraTransitions': 'repo_changes_jira_transitions',
+  'repoChanges.jiraMove': 'repo_changes_jira_move',
+  'repoChanges.jiraSaveSite': 'repo_changes_jira_save_site',
+  'repoChanges.jiraWhoami': 'repo_changes_jira_whoami',
 };

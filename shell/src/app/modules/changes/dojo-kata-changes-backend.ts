@@ -10,6 +10,7 @@ import type {
   KataChangesBackend,
   RunSpec,
 } from '@satish-krishna/kata-runner';
+import type { JiraSettings, KataJiraBackendPort } from '../../contracts';
 import type { RepoChangesOperations } from './repo-changes.operations';
 
 /** What the change screens show when no cloned repository is open. */
@@ -38,8 +39,28 @@ async function call<T>(work: () => Promise<T>): Promise<T> {
 export class DojoKataChangesBackend implements KataChangesBackend {
   /** The cloned repository the screens have open, from their last `repo` call. */
   private repoId: string | null = null;
+  readonly jira: KataJiraBackendPort;
 
-  constructor(private readonly operations: RepoChangesOperations) {}
+  constructor(private readonly operations: RepoChangesOperations) {
+    this.jira = {
+      status: (_root: string) => call(() => this.operations.jiraStatus(this.source())),
+      ticket: (_root: string, system: string, key: string) =>
+        call(() => this.operations.jiraTicket(this.source(), system, key)),
+      transitions: (_root: string, system: string, key: string) =>
+        call(() => this.operations.jiraTransitions(this.source(), system, key)),
+      move: (_root: string, system: string, key: string, transition: string) =>
+        call(() => this.operations.jiraMove(this.source(), system, key, transition)),
+      settings: () => call(() => this.operations.jiraSettings()),
+      saveSettings: (settings: JiraSettings) => call(() => this.operations.jiraSaveSettings(settings)),
+      saveToken: (host: string, token: string) =>
+        call(async () => {
+          await this.operations.jiraSaveToken(host, token);
+        }),
+      saveSite: (_root: string, system: string, host: string, project: string | null) =>
+        call(() => this.operations.jiraSaveSite(this.source(), system, host, project)),
+      whoami: (_root: string, system: string) => call(() => this.operations.jiraWhoami(this.source(), system)),
+    };
+  }
 
   ready(workdir: string | null): Promise<HoshinReadiness> {
     if (workdir === null) return Promise.reject(new Error(NO_SOURCE_MESSAGE));

@@ -1,6 +1,6 @@
 # End-to-end testing (Playwright & Dojo Pages)
 
-The `e2e/` package holds Dojo's full-stack Playwright end-to-end test suite and documentation screenshot generator. Every spec drives the real compiled Angular 22 shell (`shell/dist/shell/browser`) served by an isolated `.NET 10` `Dojo.Host` process on an ephemeral loopback port against a fresh temporary `<dataDir>` (`workflows/shokunin.db`, `catalog/`, `context/`, and `repos/`), with a deterministic Kata 4.8.0 CLI double (`e2e/fixtures/fake-kata-e2e.mjs`) for Hoshin SDLC runs.
+The `e2e/` package holds Dojo's full-stack Playwright end-to-end test suite and documentation screenshot generator. Every spec drives the real compiled Angular 22 shell (`shell/dist/shell/browser`) served by an isolated `.NET 10` `Dojo.Host` process on an ephemeral loopback port against a fresh temporary `<dataDir>` (`workflows/shokunin.db`, `catalog/`, `context/`, and `repos/`), with a deterministic Kata 4.9.0 CLI double (`e2e/fixtures/fake-kata-e2e.mjs`) for Hoshin SDLC runs and optional Jira ticket workflows.
 
 ## Architecture
 
@@ -11,7 +11,7 @@ flowchart LR
   pages --> chromium["Chromium (Playwright)"]
   chromium -- "HTTP + SSE" --> host["Isolated Dojo.Host (ephemeral loopback port)"]
   host --> data["Temp <dataDir> (workflows/shokunin.db, catalog/, context/, repos/)"]
-  host --> kata["fake-kata-e2e.mjs (deterministic Kata 4.8.0 double)"]
+  host --> kata["fake-kata-e2e.mjs (deterministic Kata 4.9.0 double)"]
   seeder["WorkspaceSeeder (e2e/fixtures/seeder.ts)"] -. "seeds fictional git repos, agents, KB repos" .-> data
 ```
 
@@ -30,7 +30,7 @@ Specs never embed raw CSS selectors or hardcoded brand copy. Instead, Playwright
 - `e2e/tests/02-settings-and-data-paths.spec.ts`: unified `Data folder` input, derived `catalog/`, `context/`, `repos/`, and `workflows/` runtime paths, fixed chrome while scrolling `/settings`, assistant presets, URL validation, and reset to defaults.
 - `e2e/tests/03-catalog-and-gate-lifecycle.spec.ts`: end-to-end **Catalog -> Gate -> Disk** agent admission and retirement (`<dataDir>/catalog/<id>/agent.json` moving intact to `retired/<id>/agent.json`), Gate decline-without-comment validation, and local folder Upstream check and pull.
 - `e2e/tests/04-knowledge-base.spec.ts`: Markdown and live Mermaid SVG rendering, Focus mode toggle, cross-system search, and registering a Git repository KB source cloned directly into `<dataDir>/context/<source-id>/`.
-- `e2e/tests/05-changes-hoshin-sdlc.spec.ts`: cloning a user-supplied Git URL into `<dataDir>/repos/<repoId>/`, credential-in-URL and duplicate-folder validation, opening `KataChangesScreen` backed by `fake-kata-e2e.mjs`, accepting intent, running a live `ask_user` Hoshin skill run over SSE, and exercising Kata 4.8.0 pre-build change deletion.
+- `e2e/tests/05-changes-hoshin-sdlc.spec.ts`: cloning a user-supplied Git URL into `<dataDir>/repos/<repoId>/`, credential-in-URL and duplicate-folder validation, opening `KataChangesScreen` backed by `fake-kata-e2e.mjs`, accepting intent, running a live `ask_user` Hoshin skill run over SSE, pre-build change deletion, and Kata 4.9.0 optional Jira integration (hidden when off, Jira settings dialog persisting `<dataDir>/repos/jira-settings.json` without tokens, `whoami` test, ticket chip + manual Move ticket, and New change ticket lookup).
 - `e2e/tests/06-workflows-gated-save.spec.ts`: verifying `<dataDir>/workflows/shokunin.db`, triggering a gated Workflow Studio publish through `/gate`, approving it, and confirming all four Shokunin Studio modules (`/workflows`, `/statecharts`, `/entities`, `/runs`) mount cleanly.
 - `e2e/tests/07-activity-and-notifications.spec.ts`: live SSE notifications in the right-hand flyout (`Mark all read`, `Clear`) and in-session OpenTelemetry log filtering, search, attribute expansion, and clear on `/activity`.
 
